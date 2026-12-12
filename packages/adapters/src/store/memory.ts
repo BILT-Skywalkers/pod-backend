@@ -1,5 +1,5 @@
 import type { BuildingStats, CartLine, DemoData, LedgerEntry, Member, Pod, Product, Share } from "@pod/core";
-import { ConflictError, type Store } from "./types.ts";
+import { ConflictError, REPLACEABLE, type Store } from "./types.ts";
 
 const c = <T>(x: T): T => structuredClone(x);
 
@@ -58,13 +58,15 @@ export class MemoryStore implements Store {
     return [...this.shares.values()].filter((s) => s.pod_id === pod_id).map(c);
   }
   async createShare(s: Share) {
-    if (this.shares.has(this.sk(s))) throw new ConflictError("share exists");
+    const old = this.shares.get(this.sk(s));
+    if (old && !REPLACEABLE.includes(old.state)) throw new ConflictError("share exists");
     this.shares.set(this.sk(s), c(s));
   }
-  async holdShare(k: Pick<Share, "pod_id" | "user_id" | "building_hash">, payment_id: string) {
+  async holdShare(k: Pick<Share, "share_id" | "pod_id" | "user_id" | "building_hash">, payment_id: string) {
     const s = this.shares.get(this.sk(k));
     const p = this.pods.get(this.pk(k));
-    if (!s || !p || p.status !== "OPEN" || !["OPEN", "RETRY"].includes(s.state)) throw new ConflictError("cannot hold");
+    if (!s || !p || s.share_id !== k.share_id || p.status !== "OPEN" || !["OPEN", "RETRY"].includes(s.state))
+      throw new ConflictError("cannot hold");
     Object.assign(s, { state: "HELD", payment_id, retry_until: null });
     p.total_cents += s.subtotal_cents;
   }

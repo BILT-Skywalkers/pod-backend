@@ -1,9 +1,172 @@
-import { expect, it } from "vitest";
+import { createAdapters, loadConfig } from "@pod/adapters";
+import { DEMO_USER_ID, demoData } from "@pod/core";
+import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
-it("reports health without leaking configuration values", async () => {
-  const r = await createApp().request("/api/health");
-  const body = (await r.json()) as { ok: boolean; products: number; modes: Record<string, string> };
-  expect(r.status).toBe(200);
-  expect(body.products).toBeGreaterThanOrEqual(150);
-  expect(new Set(Object.values(body.modes))).toEqual(new Set(["mock"]));
+
+let app: ReturnType<typeof createApp>;
+let adapters: Awaited<ReturnType<typeof createAdapters>>;
+beforeEach(async () => {
+  adapters = await createAdapters(loadConfig({}));
+  app = createApp(async () => adapters);
+});
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function call(
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<{ status: number; body: any; text: string }> {
+  const r = await app.request(path, { method, ...(body !== undefined && { body: JSON.stringify(body) }) });
+  const text = await r.text();
+  return { status: r.status, body: JSON.parse(text), text };
+}
+
+describe("the demo, end to end", () => {
+  it("shop, cart, match, make a whole, savings", async () => {
+    const home = (await call("GET", "/api/home")).body;
+    expect(home).toMatchObject({
+      building: "Riverside Lofts",
+      unit: "Apt 12F",
+      open_carts: 3,
+      saved: { month: "Dec", cents: 3811, carts: 5 },
+      cart: { count: 4, subtotal_cents: 2246 },
+    });
+    expect((await call("GET", "/api/cart")).body.alone).toMatchObject({
+      small_order_fee_cents: 300,
+      delivery_fee_cents: 499,
+      total_cents: 3045,
+    });
+
+    const m = (await call("GET", "/api/cart/matches")).body;
+    expect(m.best_match).toMatchObject({
+      pod_id: "pod_42",
+      label: "Tonight, 8 to 9 PM",
+      from_neighbors_cents: 1800,
+      cart_total_after_cents: 4046,
+      you_pay_cents: 2446,
+      saved_cents: 599,
+    });
+    expect(m.open_carts).toHaveLength(1);
+    expect(m.open_carts[0]).toMatchObject({
+      pod_id: "pod_43",
+      total_cents: 6420,
+      free_delivery: true,
+      saved_cents: 699,
+    });
+    expect(m.schedule.choices.map((x: { label: string }) => x.label)).toEqual([
+      "Tomorrow, 8 to 9 AM",
+      "Sun, 10 AM to 12 PM",
+      "Sat, 10 AM to 12 PM",
+    ]);
+    expect(m.new_cart.choices.map((x: { label: string }) => x.label)).toEqual(["Tonight, 9 to 10 PM"]);
+
+    const done = (await call("POST", "/api/cart/make-whole", { pod_id: "pod_42" })).body;
+    expect(done).toMatchObject({
+      pod: { total_cents: 4046, needed_cents: 0 },
+      share: { state: "HELD", pay_cents: 2446, saved_cents: 599 },
+      bilt_points_estimate: 24,
+    });
+    expect((await call("GET", "/api/cart")).body.count).toBe(0);
+    const s = (await call("GET", "/api/savings")).body;
+    expect(s).toMatchObject({
+      saved_cents: 4410,
+      pending_cents: 599,
+      carts: 6,
+      per_cart_cents: 735,
+      small_order_skipped_cents: 1500,
+      delivery_skipped_cents: 2495,
+      offers_cents: 415,
+    });
+    expect(s.weeks.map((w: { cents: number }) => w.cents)).toEqual([2397, 2013, 0, 0]);
+    expect((await call("GET", "/api/pods/mine")).body.pods).toHaveLength(1);
+  });
+});
+
+describe("cart", () => {
+  it("adds, changes and removes lines, pricing them on the server", async () => {
+    expect(
+      (await call("POST", "/api/cart/items", { product_id: "bananas", qty: 2, unit_price_cents: 1 })).body.alone
+        .subtotal_cents,
+    ).toBe(2246 + 398);
+    expect((await call("PATCH", "/api/cart/items/bananas", { qty: 1 })).body.alone.subtotal_cents).toBe(2246);
+    expect((await call("DELETE", "/api/cart/items/bananas")).body.count).toBe(3);
+  });
+  it("rejects bad input with one error shape", async () => {
+    for (const [body, status] of [
+      [{ product_id: "nope" }, 404],
+      [{ product_id: "bananas", qty: 1.5 }, 400],
+      [{ product_id: "bananas", qty: -1 }, 400],
+    ] as const) {
+      const r = await call("POST", "/api/cart/items", body);
+      expect(r.status).toBe(status);
+      expect(Object.keys(r.body.error).sort()).toEqual(["code", "message", "retryable"]);
+    }
+  });
+});
+
+describe("paying", () => {
+  it("keeps a declined member out of the total, then lets them retry", async () => {
+    const d = (await call("POST", "/api/cart/make-whole", { pod_id: "pod_42", confirmation_token: "decline" })).body;
+    expect(d).toMatchObject({ share: { state: "RETRY" }, pod: { total_cents: 1800 } });
+    expect(Date.parse(d.share.retry_until)).toBeGreaterThan(0);
+    expect((await call("GET", "/api/cart")).body.count).toBe(4);
+    expect((await call("POST", "/api/cart/make-whole", { pod_id: "pod_42" })).body).toMatchObject({
+      share: { state: "HELD" },
+      pod: { total_cents: 4046 },
+    });
+  });
+  it("won't join the same cart twice", async () => {
+    await call("POST", "/api/cart/make-whole", { pod_id: "pod_42" });
+    await call("POST", "/api/cart/items", { product_id: "bananas" });
+    expect((await call("GET", "/api/cart/matches")).body.best_match.pod_id).toBe("pod_43");
+    expect((await call("POST", "/api/cart/make-whole", { pod_id: "pod_42" })).body.error.code).toBe("already_joined");
+  });
+  it("refuses a locked cart, an empty cart and unreviewed agent items", async () => {
+    const pod = (await adapters.store.listPods("bldg_demo_riverside")).find((p) => p.pod_id === "pod_42")!;
+    await adapters.store.setPodStatus(pod, ["OPEN"], "LOCKED");
+    expect((await call("POST", "/api/cart/make-whole", { pod_id: "pod_42" })).body.error.code).toBe("cart_closed");
+    const line = (await adapters.store.listCart(DEMO_USER_ID))[0]!;
+    await adapters.store.putCartLine(DEMO_USER_ID, { ...line, state: "review" });
+    expect((await call("POST", "/api/cart/make-whole", { pod_id: "pod_43" })).body.error.code).toBe("review_needed");
+    for (const l of await adapters.store.listCart(DEMO_USER_ID))
+      await adapters.store.deleteCartLine(DEMO_USER_ID, l.product_id);
+    expect((await call("POST", "/api/cart/checkout-alone", {})).body.error.code).toBe("empty_cart");
+  });
+  it("checks out alone at full fees, outside the building's carts", async () => {
+    const r = (await call("POST", "/api/cart/checkout-alone", {})).body;
+    expect(r).toMatchObject({ kind: "alone", share: { state: "HELD", pay_cents: 3045, saved_cents: 0 } });
+    expect((await call("GET", "/api/home")).body.open_carts).toBe(3);
+  });
+  it("schedules into an existing cart for that window, or opens one", async () => {
+    const choices = (await call("GET", "/api/cart/matches")).body.schedule.choices as { id: string; label: string }[];
+    const pick = (l: string) => choices.find((c) => c.label.startsWith(l))!.id;
+    expect((await call("POST", "/api/cart/schedule", { window: pick("Sun") })).body.pod.pod_id).toBe("pod_43");
+    await call("POST", "/api/cart/items", { product_id: "bananas" });
+    expect((await call("POST", "/api/cart/schedule", { window: pick("Tomorrow") })).body).toMatchObject({
+      share: { state: "HELD" },
+      pod: { total_cents: 199 },
+    });
+    expect((await call("GET", "/api/home")).body.open_carts).toBe(4);
+    expect((await call("POST", "/api/cart/schedule", { window: "2020-01-01T08" })).body.error.code).toBe("bad_window");
+  });
+});
+
+it("no endpoint exposes a neighbor's items or identity", async () => {
+  const secrets = [
+    ...demoData().shares.flatMap((s) => [s.user_id, s.share_id, s.payment_id!]),
+    ...demoData()
+      .members.filter((m) => m.user_id !== DEMO_USER_ID)
+      .flatMap((m) => [m.name, m.unit]),
+    "Demo item",
+    "building_hash",
+  ];
+  const out = [
+    ...(await Promise.all(
+      ["/api/health", "/api/home", "/api/cart", "/api/cart/matches", "/api/savings"].map((p) => call("GET", p)),
+    )),
+    await call("POST", "/api/cart/make-whole", { pod_id: "pod_42" }),
+    ...(await Promise.all(
+      ["/api/pods/mine", "/api/orders/pod_42", "/api/orders/pod_43", "/api/savings"].map((p) => call("GET", p)),
+    )),
+  ];
+  for (const r of out) for (const s of secrets) expect(r.text).not.toContain(s);
 });

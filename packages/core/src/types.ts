@@ -76,7 +76,7 @@ export interface Pod {
 }
 
 export type ShareState =
-  "OPEN" | "HELD" | "CHARGED" | "PARTLY_REFUNDED" | "REFUNDED" | "RELEASED" | "RETRY" | "DROPPED";
+  "OPEN" | "HELD" | "CHARGED" | "PARTLY_REFUNDED" | "REFUNDED" | "RELEASED" | "RETRY" | "DROPPED" | "RELEASE_DUE";
 export interface Share {
   share_id: string;
   pod_id: string;

@@ -65,8 +65,11 @@ function contract(name: string, make: () => Promise<Store>) {
     it("counts a share once, and takes it back out on release", async () => {
       const s = await make();
       await s.createShare(share("a", 2246));
-      await expect(s.createShare(share("a", 2246))).rejects.toBeInstanceOf(ConflictError);
+      await expect(s.holdShare({ ...share("a", 0), share_id: "stale" }, "pay_old")).rejects.toBeInstanceOf(
+        ConflictError,
+      );
       await s.holdShare(share("a", 0), "pay_a");
+      await expect(s.createShare(share("a", 2246))).rejects.toBeInstanceOf(ConflictError);
       await expect(s.holdShare(share("a", 0), "pay_a")).rejects.toBeInstanceOf(ConflictError);
       expect((await s.getPod(DEMO_BUILDING.hash, "pod_42"))!.total_cents).toBe(4046);
       await s.releaseShare(share("a", 0), "RELEASED");

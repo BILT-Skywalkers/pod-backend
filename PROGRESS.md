@@ -4,11 +4,12 @@
 - **Phase 0:** monorepo, web shell, Netlify Server with `/api/health`, all integrations on mocks.
 - **Phase 1:** money, fees, matcher, serializers, 162-product seed catalog, demo building, memory and DynamoDB stores (same contract tests), AWS stack v1.
 
-## Not deployed yet
-- The AWS stack builds with `cdk synth` but has not been deployed, so `npm run seed` has not run against real DynamoDB.
+- **AWS deployed (Dec 12):** `PodStack` in us-east-1, seeded. The Netlify user's key is in `.env` only.
+- **Phase 2 and 3 (on mocks):** Shop, Cart, Matches, Order, Savings, Orders and Account screens; the full shopping and make-a-whole API. The whole flow was run in headless Chrome.
 
 ## Next
-- Phase 2 (Shop, Cart), Phase 3 (matches, make a whole), Phase 4 (Whop holds, webhook, live bar).
+- Phase 4: live Whop holds, webhook, and live cart totals over `/ws` (declared but not implemented; screens poll every 3 to 5 seconds for now).
+- Phase 5: lock, capture, order and refund workflow. Until then nothing closes a pod at its deadline or releases a hold.
 
 ## Blocked on keys or docs
 - Whop sandbox: API key, company ID, webhook secret
@@ -22,5 +23,6 @@
 - **Free-delivery carts charge a $1.00 share fee** instead of $2.00. That is what makes the design's $6.99 for Sunday restock add up.
 - **Demo clock:** the app runs as if it's 5:00 PM on Dec 12, so "Tonight" still works overnight. `DEMO_CLOCK=off` uses real time.
 
-## Questions
-- Screen 1 shows $44.10 saved before the member joins Tonight, but that total includes Tonight's $5.99. The seed starts at $38.11 and becomes $44.10 after joining. OK?
+## Design numbers
+- The design's figures are examples (confirmed Dec 12). Savings start at $38.11 and reach $44.10 after joining Tonight.
+- "Up to $6.99" replaces the design's "$7.99" for new and scheduled carts, because a shared cart always charges at least a $1.00 share fee.

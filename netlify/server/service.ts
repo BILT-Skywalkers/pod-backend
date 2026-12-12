@@ -1,0 +1,461 @@
+import { ConflictError, type Adapters } from "@pod/adapters";
+import {
+  DEFAULT_FEES,
+  STORE,
+  matchPods,
+  pointsEstimate,
+  quoteAlone,
+  quoteShare,
+  sameWindow,
+  searchCatalog,
+  serializeOwnShare,
+  serializePod,
+  subtotalCents,
+  upcomingWindows,
+  type CartLine,
+  type DeliveryWindow,
+  type Member,
+  type Pod,
+  type Product,
+  type Share,
+  type ShareState,
+} from "@pod/core";
+
+export class ApiError extends Error {
+  code: string;
+  status: 400 | 401 | 404 | 409;
+  retryable: boolean;
+  constructor(status: 400 | 401 | 404 | 409, code: string, message: string, retryable = false) {
+    super(message);
+    Object.assign(this, { status, code, retryable });
+    this.status = status;
+    this.code = code;
+    this.retryable = retryable;
+  }
+}
+const ACTIVE: ShareState[] = ["OPEN", "RETRY", "HELD", "CHARGED", "PARTLY_REFUNDED"];
+const RETRY_MS = 15 * 60_000;
+const MAX_SAVING =
+  DEFAULT_FEES.small_order_fee_cents + DEFAULT_FEES.delivery_fee_cents - DEFAULT_FEES.free_delivery_share_fee_cents;
+const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
+const CATEGORIES = [
+  { slug: "produce", label: "Produce" },
+  { slug: "dairy", label: "Dairy" },
+  { slug: "bakery", label: "Bakery" },
+  { slug: "household", label: "Household" },
+  { slug: "pantry", label: "Pantry" },
+  { slug: "drinks", label: "Drinks" },
+  { slug: "snacks", label: "Snacks" },
+  { slug: "frozen", label: "Frozen" },
+];
+const BUY_AGAIN = ["oat-milk", "bananas", "large-eggs", "coffee-beans", "sourdough-loaf", "greek-yogurt"];
+
+export function createService(a: Adapters) {
+  const { store, whop } = a;
+  let products: Promise<Map<string, Product>> | undefined;
+  const catalog = () =>
+    (products ??= store.listProducts().then(
+      (ps) => new Map(ps.map((p) => [p.product_id, p])),
+      (e) => {
+        products = undefined;
+        throw e;
+      },
+    ));
+  const now = async () => new Date(Date.now() + (await store.getClockOffset()));
+
+  async function member(user_id: string): Promise<Member> {
+    const m = await store.getMember(user_id);
+    if (!m) throw new ApiError(401, "signed_out", "Sign in to continue.");
+    return m;
+  }
+  const publicProduct = (p: Product) => ({
+    product_id: p.product_id,
+    name: p.name,
+    size: p.size,
+    price_cents: p.price_cents,
+    category: p.category,
+    icon: p.icon,
+    in_stock: p.in_stock,
+  });
+
+  /** Lines at today's catalog price. Products that left the catalog are dropped. */
+  async function cartLines(user_id: string) {
+    const [lines, cat] = await Promise.all([store.listCart(user_id), catalog()]);
+    return lines.flatMap((l) => {
+      const p = cat.get(l.product_id);
+      return p
+        ? [
+            {
+              ...publicProduct(p),
+              qty: l.qty,
+              unit_price_cents: p.price_cents,
+              line_cents: l.qty * p.price_cents,
+              state: l.state,
+            },
+          ]
+        : [];
+    });
+  }
+  async function cart(user_id: string) {
+    const lines = await cartLines(user_id);
+    return {
+      store: "Gopuff",
+      count: lines.reduce((n, l) => n + l.qty, 0),
+      needs_review: lines.some((l) => l.state === "review"),
+      lines,
+      alone: quoteAlone(subtotalCents(lines)),
+    };
+  }
+
+  async function changeLine(
+    user_id: string,
+    product_id: string,
+    change: (old: CartLine | undefined) => Partial<CartLine>,
+  ) {
+    await member(user_id);
+    const p = (await catalog()).get(product_id);
+    if (!p) throw new ApiError(404, "unknown_product", "That item isn't in the store.");
+    const old = (await store.listCart(user_id)).find((l) => l.product_id === product_id);
+    const next: CartLine = {
+      product_id,
+      qty: 1,
+      state: "active",
+      added_by: "member",
+      added_at: (await now()).toISOString(),
+      ...old,
+      unit_price_cents: p.price_cents,
+      ...change(old),
+    };
+    if (next.qty <= 0) await store.deleteCartLine(user_id, product_id);
+    else await store.putCartLine(user_id, { ...next, qty: Math.min(next.qty, 50) });
+    return cart(user_id);
+  }
+
+  const openPods = async (m: Member, at: Date) =>
+    (await store.listPods(m.building_hash)).filter(
+      (p) => p.kind === "shared" && p.status === "OPEN" && Date.parse(p.closes_at) > at.getTime(),
+    );
+
+  async function matches(user_id: string) {
+    const [m, c, at] = await Promise.all([member(user_id), cart(user_id), now()]);
+    const subtotal = c.alone.subtotal_cents;
+    if (!subtotal) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
+    const pods = await openPods(m, at);
+    const mine = new Set<string>();
+    await Promise.all(
+      pods.map(async (p) => {
+        const s = await store.getShare(p.pod_id, user_id);
+        if (s && s.state !== "OPEN" && s.state !== "RETRY" && s.state !== "DROPPED" && s.state !== "RELEASED")
+          mine.add(p.pod_id);
+      }),
+    );
+    const { best, alternatives } = matchPods(
+      pods.filter((p) => !mine.has(p.pod_id)),
+      {
+        now: at,
+        building_hash: m.building_hash,
+        store: STORE,
+        cart_cents: subtotal,
+        accepted_slots: m.accepted_slots,
+        preferred_slot: m.preferred_slot,
+      },
+    );
+    const option = (p: Pod) => {
+      const q = quoteShare(subtotal, p);
+      return {
+        ...serializePod(p),
+        building: p.building_name,
+        from_neighbors_cents: p.total_cents,
+        you_add_cents: subtotal,
+        cart_total_after_cents: q.cart_total_after_cents,
+        needed_after_cents: Math.max(0, p.minimum_cents - q.cart_total_after_cents),
+        you_pay_cents: q.pay_cents,
+        saved_cents: q.saved_cents,
+        free_delivery: q.free_delivery,
+      };
+    };
+    const windows = upcomingWindows(at);
+    const choice = (w: DeliveryWindow) => ({ id: w.id, label: w.label });
+    const today = windows.filter((w) => w.slot === "evening" && !pods.some((p) => sameWindow(p, w)));
+    return {
+      cart_subtotal_cents: subtotal,
+      alone: c.alone,
+      best_match: best && option(best.pod),
+      open_carts: alternatives.map((x) => option(x.pod)),
+      schedule: { choices: windows.filter((w) => w.slot !== "evening").map(choice), saved_up_to_cents: MAX_SAVING },
+      new_cart: { choices: today.map(choice), saved_up_to_cents: MAX_SAVING },
+    };
+  }
+
+  /** Runs when Whop confirms a hold: directly on the mock, from the webhook when live. */
+  async function confirmHold(s: Share, payment_id: string) {
+    try {
+      await store.holdShare(s, payment_id);
+    } catch (e) {
+      if (!(e instanceof ConflictError)) throw e;
+      const current = await store.getShare(s.pod_id, s.user_id);
+      if (current?.state === "HELD" && current.payment_id === payment_id) return; // already handled
+      if (current?.share_id === s.share_id)
+        await store.setShareState(s, ["OPEN", "RETRY"], "RELEASE_DUE", { payment_id });
+      throw new ApiError(409, "cart_closed", "That cart just closed. Your hold will be released.", true);
+    }
+    const alone = quoteAlone(s.subtotal_cents);
+    const pod = await store.getPod(s.building_hash, s.pod_id);
+    if (pod?.kind === "shared")
+      await store.putLedger({
+        user_id: s.user_id,
+        at: s.joined_at,
+        pod_id: s.pod_id,
+        label: pod.label,
+        small_order_skipped_cents: alone.small_order_fee_cents,
+        delivery_skipped_cents: alone.delivery_fee_cents - s.fee_cents,
+        offers_cents: 0,
+        saved_cents: s.saved_cents,
+        status: "pending",
+        demo: s.demo,
+      });
+    await Promise.all(s.lines.map((l) => store.deleteCartLine(s.user_id, l.product_id)));
+  }
+
+  async function pay(m: Member, pod: Pod, token?: string) {
+    const c = await cart(m.user_id);
+    if (!c.lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
+    if (c.needs_review) throw new ApiError(409, "review_needed", "Review the items that were added for you first.");
+    const at = await now();
+    if (pod.status !== "OPEN" || Date.parse(pod.closes_at) <= at.getTime())
+      throw new ApiError(409, "cart_closed", "That cart just closed. Pick another one.", true);
+    const subtotal = c.alone.subtotal_cents;
+    const q =
+      pod.kind === "alone"
+        ? { fee_cents: c.alone.fees_cents, pay_cents: c.alone.total_cents, saved_cents: 0 }
+        : quoteShare(subtotal, pod);
+    const share: Share = {
+      share_id: newId("shr"),
+      pod_id: pod.pod_id,
+      building_hash: pod.building_hash,
+      user_id: m.user_id,
+      lines: c.lines.map(({ product_id, name, qty, unit_price_cents }) => ({
+        product_id,
+        name,
+        qty,
+        unit_price_cents,
+      })),
+      subtotal_cents: subtotal,
+      fee_cents: q.fee_cents,
+      pay_cents: q.pay_cents,
+      saved_cents: q.saved_cents,
+      state: "OPEN",
+      payment_id: null,
+      retry_until: null,
+      refunded_cents: 0,
+      joined_at: at.toISOString(),
+      demo: m.demo,
+    };
+    try {
+      await store.createShare(share);
+    } catch (e) {
+      if (e instanceof ConflictError)
+        throw new ApiError(409, "already_joined", "You're already in that cart. Pick another one for this order.");
+      throw e;
+    }
+    const hold = await whop.createHold({
+      share_id: share.share_id,
+      pod_id: pod.pod_id,
+      amount_cents: share.pay_cents,
+      idempotency_key: `hold_${share.share_id}`,
+      ...(token && { confirmation_token: token }),
+    });
+    if (hold.status === "failed")
+      await store.setShareState(share, ["OPEN"], "RETRY", {
+        retry_until: new Date(at.getTime() + RETRY_MS).toISOString(),
+      });
+    else if (hold.status === "authorized") await confirmHold(share, hold.payment_id);
+    return order(m.user_id, pod.pod_id);
+  }
+
+  async function order(user_id: string, pod_id: string) {
+    const m = await member(user_id);
+    const [pod, share] = await Promise.all([store.getPod(m.building_hash, pod_id), store.getShare(pod_id, user_id)]);
+    if (!pod || !share) throw new ApiError(404, "not_found", "We couldn't find that order.");
+    return {
+      pod: serializePod(pod),
+      kind: pod.kind,
+      share: serializeOwnShare(share, user_id),
+      dropoff: m.dropoff,
+      card: m.card,
+      bilt_points_estimate: pointsEstimate(share.pay_cents),
+    };
+  }
+
+  async function openPod(m: Member, w: DeliveryWindow, at: Date): Promise<Pod> {
+    const taken = (await openPods(m, at)).find((p) => sameWindow(p, w) && p.store === STORE);
+    if (taken) return taken;
+    // The ID comes from the window, so two neighbors opening it at once land in the same cart.
+    const pod: Pod = {
+      pod_id: `pod_${m.building_hash.slice(-12)}_${w.id.replace(/\D/g, "")}`,
+      building_hash: m.building_hash,
+      building_name: m.building_name,
+      store: STORE,
+      label: w.label,
+      window_label: w.label,
+      slot: w.slot,
+      window_start: w.window_start,
+      window_end: w.window_end,
+      closes_at: w.closes_at,
+      created_at: at.toISOString(),
+      total_cents: 0,
+      minimum_cents: DEFAULT_FEES.small_order_minimum_cents,
+      free_delivery_at_cents: 7500,
+      status: "OPEN",
+      kind: "shared",
+      demo: m.demo,
+    };
+    try {
+      await store.createPod(pod);
+      return pod;
+    } catch (e) {
+      const existing = e instanceof ConflictError ? await store.getPod(m.building_hash, pod.pod_id) : null;
+      if (existing) return existing;
+      throw e;
+    }
+  }
+
+  return {
+    async home(user_id: string) {
+      const [m, c, cat, ledger, at] = await Promise.all([
+        member(user_id),
+        cart(user_id),
+        catalog(),
+        store.listLedger(user_id),
+        now(),
+      ]);
+      const month = ledger.filter((e) => e.at.slice(0, 7) === at.toISOString().slice(0, 7));
+      return {
+        building: m.building_name,
+        unit: m.unit,
+        open_carts: (await openPods(m, at)).length,
+        saved: {
+          month: at.toLocaleDateString("en-US", { month: "short", timeZone: "America/New_York" }),
+          cents: month.reduce((n, e) => n + e.saved_cents, 0),
+          carts: month.length,
+        },
+        categories: CATEGORIES,
+        buy_again: BUY_AGAIN.flatMap((id) => cat.get(id) ?? []).map(publicProduct),
+        cart: {
+          count: c.count,
+          subtotal_cents: c.alone.subtotal_cents,
+          qty: Object.fromEntries(c.lines.map((l) => [l.product_id, l.qty])),
+        },
+      };
+    },
+    async search(q: string, category?: string) {
+      const all = [...(await catalog()).values()].filter((p) => !category || p.category === category);
+      return { products: searchCatalog(all, q.slice(0, 80), category ? 60 : 24).map(publicProduct) };
+    },
+    cart: async (user_id: string) => (await member(user_id), cart(user_id)),
+    addItem: (u: string, id: string, qty: number) =>
+      changeLine(u, id, (old) => ({ qty: (old?.qty ?? 0) + qty, state: "active" })),
+    setItem: (u: string, id: string, qty: number) => changeLine(u, id, () => ({ qty, state: "active" })),
+    matches,
+    async makeWhole(user_id: string, pod_id: string, token?: string) {
+      const m = await member(user_id);
+      const pod = await store.getPod(m.building_hash, pod_id);
+      if (!pod || pod.kind !== "shared") throw new ApiError(404, "not_found", "We couldn't find that cart.");
+      return pay(m, pod, token);
+    },
+    async schedule(user_id: string, window_id: string, token?: string) {
+      const [m, at, c] = await Promise.all([member(user_id), now(), cart(user_id)]);
+      const w = upcomingWindows(at).find((x) => x.id === window_id);
+      if (!w) throw new ApiError(400, "bad_window", "That time is no longer available. Pick another.");
+      if (!c.lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
+      return pay(m, await openPod(m, w, at), token);
+    },
+    async checkoutAlone(user_id: string, token?: string) {
+      const [m, at, c] = await Promise.all([member(user_id), now(), cart(user_id)]);
+      if (!c.lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
+      const soon = new Date(at.getTime() + 10 * 60_000).toISOString();
+      const pod: Pod = {
+        pod_id: newId("solo"),
+        building_hash: m.building_hash,
+        building_name: m.building_name,
+        store: STORE,
+        label: "Just your order",
+        window_label: "As soon as possible",
+        slot: "evening",
+        window_start: soon,
+        window_end: soon,
+        closes_at: soon,
+        created_at: at.toISOString(),
+        total_cents: 0,
+        minimum_cents: 0,
+        free_delivery_at_cents: null,
+        status: "OPEN",
+        kind: "alone",
+        demo: m.demo,
+      };
+      await store.createPod(pod);
+      return pay(m, pod, token);
+    },
+    order,
+    async myPods(user_id: string) {
+      const m = await member(user_id);
+      const pods = await store.listPods(m.building_hash);
+      const mine = await Promise.all(
+        pods.map(async (p) =>
+          ((s) =>
+            s && ACTIVE.includes(s.state) ? { pod: serializePod(p), share: serializeOwnShare(s, user_id) } : null)(
+            await store.getShare(p.pod_id, user_id),
+          ),
+        ),
+      );
+      return { pods: mine.filter((x) => x !== null).sort((a, b) => a.pod.closes_at.localeCompare(b.pod.closes_at)) };
+    },
+    async savings(user_id: string) {
+      const [m, ledger, at] = await Promise.all([member(user_id), store.listLedger(user_id), now()]);
+      const ym = at.toISOString().slice(0, 7);
+      const month = ledger.filter((e) => e.at.startsWith(ym));
+      const sum = (
+        k: "saved_cents" | "small_order_skipped_cents" | "delivery_skipped_cents" | "offers_cents",
+        xs = month,
+      ) => xs.reduce((n, e) => n + e[k], 0);
+      const monthName = at.toLocaleDateString("en-US", { month: "short", timeZone: "America/New_York" });
+      const today = Number(at.toLocaleDateString("en-US", { day: "numeric", timeZone: "America/New_York" }));
+      const dayOf = (iso: string) =>
+        Number(new Date(iso).toLocaleDateString("en-US", { day: "numeric", timeZone: "America/New_York" }));
+      const stats = await store.getBuildingStats(m.building_hash, ym);
+      return {
+        month: at.toLocaleDateString("en-US", { month: "long", timeZone: "America/New_York" }),
+        saved_cents: sum("saved_cents"),
+        pending_cents: sum(
+          "saved_cents",
+          month.filter((e) => e.status === "pending"),
+        ),
+        carts: month.length,
+        per_cart_cents: month.length ? Math.round(sum("saved_cents") / month.length) : 0,
+        weeks: [1, 8, 15, 22, 29]
+          .filter((d) => d < 29 || today >= 29)
+          .map((d) => ({
+            label: `${monthName} ${d}`,
+            current: today >= d && today < d + 7,
+            cents: sum(
+              "saved_cents",
+              month.filter((e) => dayOf(e.at) >= d && dayOf(e.at) < d + 7),
+            ),
+          })),
+        small_order_skipped_cents: sum("small_order_skipped_cents"),
+        delivery_skipped_cents: sum("delivery_skipped_cents"),
+        offers_cents: sum("offers_cents"),
+        building: stats && {
+          name: m.building_name,
+          saved_cents: stats.saved_cents,
+          carts: stats.carts,
+          demo: stats.demo,
+        },
+        recent: ledger
+          .slice(0, 6)
+          .map((e) => ({ label: e.label, at: e.at, saved_cents: e.saved_cents, status: e.status })),
+      };
+    },
+  };
+}
+export type Service = ReturnType<typeof createService>;

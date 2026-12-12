@@ -14,6 +14,9 @@ import type {
 /** Thrown when a conditional write loses: the caller re-reads and decides. */
 export class ConflictError extends Error {}
 
+/** States with no hold or charge behind them. */
+export const REPLACEABLE: ShareState[] = ["OPEN", "RETRY", "RELEASED", "DROPPED"];
+
 export interface Store {
   getMember(user_id: string): Promise<Member | null>;
   putMember(m: Member): Promise<void>;
@@ -30,10 +33,10 @@ export interface Store {
 
   getShare(pod_id: string, user_id: string): Promise<Share | null>;
   listShares(pod_id: string): Promise<Share[]>;
-  /** One share per member per pod. */
+  /** One share per member per pod. Replaces an earlier attempt only if no money is attached to it. */
   createShare(s: Share): Promise<void>;
   /** OPEN|RETRY -> HELD and pod total += subtotal, atomically, only while the pod is OPEN. */
-  holdShare(s: Pick<Share, "pod_id" | "user_id" | "building_hash">, payment_id: string): Promise<void>;
+  holdShare(s: Pick<Share, "share_id" | "pod_id" | "user_id" | "building_hash">, payment_id: string): Promise<void>;
   /** HELD -> RELEASED|DROPPED and pod total -= subtotal, atomically. */
   releaseShare(s: Pick<Share, "pod_id" | "user_id" | "building_hash">, to: "RELEASED" | "DROPPED"): Promise<void>;
   /** Any other state change; never touches the pod total. */

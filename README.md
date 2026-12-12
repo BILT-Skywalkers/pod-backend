@@ -11,7 +11,7 @@ Needs Node 24 or later. No keys are needed: every integration starts on a mock.
 ```
 npm install
 cp .env.example .env
-npm run dev        # http://localhost:8888
+npm run dev        # open http://localhost:5173 (not 8888)
 npm test
 ```
 

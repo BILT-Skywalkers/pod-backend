@@ -10,7 +10,7 @@ import {
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import type { BuildingStats, CartLine, DemoData, LedgerEntry, Member, Pod, Product, Share } from "@pod/core";
-import { ConflictError, type Store } from "./types.ts";
+import { ConflictError, REPLACEABLE, type Store } from "./types.ts";
 
 type Item = Record<string, unknown>;
 const key = {
@@ -134,17 +134,20 @@ export class DynamoStore implements Store {
   getShare = (pod_id: string, user_id: string) => this.get<Share>(key.share({ pod_id, user_id }));
   listShares = (pod_id: string) => this.query<Share>(`POD#${pod_id}`, "SHARE#");
   async createShare(s: Share) {
+    const f = inList(REPLACEABLE);
     await this.conditional(() =>
       this.db.send(
         new PutCommand({
           TableName: this.table,
           Item: { ...key.share(s), ...s },
-          ConditionExpression: "attribute_not_exists(PK)",
+          ConditionExpression: `attribute_not_exists(PK) OR #s IN (${f.expr})`,
+          ExpressionAttributeNames: { "#s": "state" },
+          ExpressionAttributeValues: f.values,
         }),
       ),
     );
   }
-  async holdShare(k: Pick<Share, "pod_id" | "user_id" | "building_hash">, payment_id: string) {
+  async holdShare(k: Pick<Share, "share_id" | "pod_id" | "user_id" | "building_hash">, payment_id: string) {
     const s = await this.getShare(k.pod_id, k.user_id);
     if (!s) throw new ConflictError("no such share");
     await this.conditional(() =>
@@ -156,13 +159,14 @@ export class DynamoStore implements Store {
                 TableName: this.table,
                 Key: key.share(k),
                 UpdateExpression: "SET #s = :held, payment_id = :pay, retry_until = :null",
-                ConditionExpression: "#s IN (:open, :retry) AND subtotal_cents = :sub",
+                ConditionExpression: "#s IN (:open, :retry) AND subtotal_cents = :sub AND share_id = :id",
                 ExpressionAttributeNames: { "#s": "state" },
                 ExpressionAttributeValues: {
                   ":held": "HELD",
                   ":pay": payment_id,
                   ":null": null,
                   ":open": "OPEN",
+                  ":id": k.share_id,
                   ":retry": "RETRY",
                   ":sub": s.subtotal_cents,
                 },
