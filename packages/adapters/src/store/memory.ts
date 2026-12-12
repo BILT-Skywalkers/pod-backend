@@ -1,0 +1,123 @@
+import type { BuildingStats, CartLine, DemoData, LedgerEntry, Member, Pod, Product, Share } from "@pod/core";
+import { ConflictError, type Store } from "./types.ts";
+
+const c = <T>(x: T): T => structuredClone(x);
+
+/** In-process store for DATA_MODE=mock. Same semantics as DynamoStore (shared contract test). */
+export class MemoryStore implements Store {
+  private members = new Map<string, Member>();
+  private carts = new Map<string, Map<string, CartLine>>();
+  private pods = new Map<string, Pod>();
+  private shares = new Map<string, Share>();
+  private events = new Set<string>();
+  private ledger = new Map<string, LedgerEntry>();
+  private stats = new Map<string, BuildingStats>();
+  private products = new Map<string, Product>();
+  private offset = 0;
+
+  private sk = (s: { pod_id: string; user_id: string }) => `${s.pod_id}|${s.user_id}`;
+  private pk = (p: { building_hash: string; pod_id: string }) => `${p.building_hash}|${p.pod_id}`;
+  private cart = (u: string) => this.carts.get(u) ?? this.carts.set(u, new Map()).get(u)!;
+
+  async getMember(u: string) {
+    return c(this.members.get(u) ?? null);
+  }
+  async putMember(m: Member) {
+    this.members.set(m.user_id, c(m));
+  }
+  async listCart(u: string) {
+    return [...this.cart(u).values()].map(c).sort((a, b) => a.added_at.localeCompare(b.added_at));
+  }
+  async putCartLine(u: string, l: CartLine) {
+    this.cart(u).set(l.product_id, c(l));
+  }
+  async deleteCartLine(u: string, id: string) {
+    this.cart(u).delete(id);
+  }
+
+  async listPods(b: string) {
+    return [...this.pods.values()].filter((p) => p.building_hash === b).map(c);
+  }
+  async getPod(building_hash: string, pod_id: string) {
+    return c(this.pods.get(this.pk({ building_hash, pod_id })) ?? null);
+  }
+  async createPod(p: Pod) {
+    if (this.pods.has(this.pk(p))) throw new ConflictError("pod exists");
+    this.pods.set(this.pk(p), c(p));
+  }
+  async setPodStatus(p: Pick<Pod, "building_hash" | "pod_id">, from: Pod["status"][], to: Pod["status"]) {
+    const x = this.pods.get(this.pk(p));
+    if (!x || !from.includes(x.status)) throw new ConflictError(`pod is not ${from.join("/")}`);
+    x.status = to;
+  }
+
+  async getShare(pod_id: string, user_id: string) {
+    return c(this.shares.get(this.sk({ pod_id, user_id })) ?? null);
+  }
+  async listShares(pod_id: string) {
+    return [...this.shares.values()].filter((s) => s.pod_id === pod_id).map(c);
+  }
+  async createShare(s: Share) {
+    if (this.shares.has(this.sk(s))) throw new ConflictError("share exists");
+    this.shares.set(this.sk(s), c(s));
+  }
+  async holdShare(k: Pick<Share, "pod_id" | "user_id" | "building_hash">, payment_id: string) {
+    const s = this.shares.get(this.sk(k));
+    const p = this.pods.get(this.pk(k));
+    if (!s || !p || p.status !== "OPEN" || !["OPEN", "RETRY"].includes(s.state)) throw new ConflictError("cannot hold");
+    Object.assign(s, { state: "HELD", payment_id, retry_until: null });
+    p.total_cents += s.subtotal_cents;
+  }
+  async releaseShare(k: Pick<Share, "pod_id" | "user_id" | "building_hash">, to: "RELEASED" | "DROPPED") {
+    const s = this.shares.get(this.sk(k));
+    const p = this.pods.get(this.pk(k));
+    if (!s || !p || s.state !== "HELD") throw new ConflictError("cannot release");
+    s.state = to;
+    p.total_cents -= s.subtotal_cents;
+  }
+  async setShareState(...[k, from, to, patch = {}]: Parameters<Store["setShareState"]>) {
+    const s = this.shares.get(this.sk(k));
+    if (!s || !from.includes(s.state)) throw new ConflictError(`share is not ${from.join("/")}`);
+    Object.assign(s, patch, { state: to });
+  }
+
+  async claimEvent(id: string) {
+    return !this.events.has(id) && !!this.events.add(id);
+  }
+  async listLedger(u: string) {
+    return [...this.ledger.values()]
+      .filter((e) => e.user_id === u)
+      .map(c)
+      .sort((a, b) => b.at.localeCompare(a.at));
+  }
+  async putLedger(e: LedgerEntry) {
+    this.ledger.set(`${e.user_id}|${e.at}`, c(e));
+  }
+  async getBuildingStats(b: string, month: string) {
+    return c(this.stats.get(`${b}|${month}`) ?? null);
+  }
+  async listProducts() {
+    return [...this.products.values()];
+  }
+  async getClockOffset() {
+    return this.offset;
+  }
+
+  async seed(d: DemoData, offset: number) {
+    for (const m of d.members) {
+      this.members.set(m.user_id, c(m));
+      this.carts.delete(m.user_id);
+    }
+    for (const [k, e] of this.ledger) if (d.members.some((m) => m.user_id === e.user_id)) this.ledger.delete(k);
+    for (const p of d.pods) {
+      this.pods.set(this.pk(p), c(p));
+      for (const [k, s] of this.shares) if (s.pod_id === p.pod_id) this.shares.delete(k);
+    }
+    for (const s of d.shares) this.shares.set(this.sk(s), c(s));
+    for (const l of d.cart) this.cart(d.members[0]!.user_id).set(l.product_id, c(l));
+    for (const e of d.ledger) await this.putLedger(e);
+    for (const p of d.catalog) this.products.set(p.product_id, c(p));
+    this.stats.set(`${d.stats.building_hash}|${d.stats.month}`, c(d.stats));
+    this.offset = offset;
+  }
+}

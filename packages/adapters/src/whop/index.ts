@@ -1,0 +1,63 @@
+/** Amounts are integer cents here; the live client converts to Whop's decimal units at the edge. */
+export interface HoldRequest {
+  share_id: string;
+  pod_id: string;
+  amount_cents: number;
+  /** From Whop's payment form. Omitted when charging a saved card. */
+  confirmation_token?: string;
+  saved?: { member_id: string; payment_method_id: string };
+  idempotency_key: string;
+}
+export type PaymentStatus = "authorized" | "paid" | "voided" | "failed" | "pending" | "refunded";
+export interface WhopPayments {
+  readonly mode: "mock" | "live";
+  createHold(r: HoldRequest): Promise<{ payment_id: string; status: PaymentStatus }>;
+  capture(payment_id: string, idempotency_key: string): Promise<{ status: PaymentStatus }>;
+  void(payment_id: string, idempotency_key: string): Promise<{ status: PaymentStatus }>;
+  refund(
+    payment_id: string,
+    amount_cents: number | "full",
+    idempotency_key: string,
+  ): Promise<{ status: PaymentStatus }>;
+}
+
+/** Use confirmation_token "decline" to exercise the declined-card path. */
+export class MockWhop implements WhopPayments {
+  readonly mode = "mock" as const;
+  private payments = new Map<string, { amount: number; refunded: number; status: PaymentStatus }>();
+  private seen = new Map<string, { payment_id: string; status: PaymentStatus }>();
+  private done = new Set<string>();
+
+  async createHold(r: HoldRequest) {
+    const prior = this.seen.get(r.idempotency_key);
+    if (prior) return prior;
+    const out = {
+      payment_id: `mock_pay_${r.share_id}_${this.seen.size + 1}`,
+      status: (r.confirmation_token === "decline" ? "failed" : "authorized") as PaymentStatus,
+    };
+    this.payments.set(out.payment_id, { amount: r.amount_cents, refunded: 0, status: out.status });
+    this.seen.set(r.idempotency_key, out);
+    return out;
+  }
+  private move(id: string, from: PaymentStatus, to: PaymentStatus) {
+    const p = this.payments.get(id) ?? { amount: 0, refunded: 0, status: from }; // seeded demo payments
+    this.payments.set(id, p);
+    if (p.status === to) return { status: to };
+    if (p.status !== from) throw new Error(`payment ${id} is ${p.status}, expected ${from}`);
+    p.status = to;
+    return { status: to };
+  }
+  capture = async (id: string, _key: string) => this.move(id, "authorized", "paid");
+  void = async (id: string, _key: string) => this.move(id, "authorized", "voided");
+  async refund(id: string, amount: number | "full", key: string) {
+    const p = this.payments.get(id);
+    if (!p || !["paid", "refunded"].includes(p.status)) throw new Error(`payment ${id} cannot be refunded`);
+    if (this.done.has(key)) return { status: p.status };
+    const cents = amount === "full" ? p.amount - p.refunded : amount;
+    if (cents < 0 || p.refunded + cents > p.amount) throw new Error("refund exceeds the payment");
+    this.done.add(key);
+    p.refunded += cents;
+    if (p.refunded === p.amount) p.status = "refunded";
+    return { status: p.status };
+  }
+}

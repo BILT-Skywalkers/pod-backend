@@ -1,0 +1,52 @@
+{
+  "name": "pod",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "infra"
+  ],
+  "scripts": {
+    "dev": "cd netlify && netlify dev --cwd ..",
+    "dev:web": "npm run dev -w @pod/web",
+    "build": "npm run build -w @pod/web",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write .",
+    "seed": "tsx --env-file-if-exists=.env scripts/seed.ts",
+    "cdk:synth": "npm run synth -w @pod/infra",
+    "cdk:deploy": "npm run deploy -w @pod/infra",
+    "deploy": "cd netlify && netlify deploy --prod --cwd .."
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "aws-cdk": "^2.1150.0",
+    "aws-cdk-lib": "^2.279.0",
+    "constructs": "^10.8.1",
+    "netlify-cli": "^27.29.0",
+    "prettier": "^3.10.2",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1189.0",
+    "@aws-sdk/lib-dynamodb": "^3.1189.0",
+    "@netlify/server": "^0.2.1",
+    "@whop/sdk": "^2.8.1",
+    "hono": "^5.0.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  }
+}

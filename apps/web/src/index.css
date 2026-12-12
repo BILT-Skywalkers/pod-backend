@@ -1,0 +1,7 @@
+@import "tailwindcss";
+@theme {
+  --color-ink: #111111;
+  --color-sun: #f5d748;
+  --color-leaf: #3a7d4f;
+  --color-mist: #f3f3f3;
+}

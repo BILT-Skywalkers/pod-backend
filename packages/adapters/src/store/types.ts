@@ -1,0 +1,58 @@
+import type {
+  BuildingStats,
+  CartLine,
+  DemoData,
+  LedgerEntry,
+  Member,
+  Pod,
+  PodStatus,
+  Product,
+  Share,
+  ShareState,
+} from "@pod/core";
+
+/** Thrown when a conditional write loses: the caller re-reads and decides. */
+export class ConflictError extends Error {}
+
+export interface Store {
+  getMember(user_id: string): Promise<Member | null>;
+  putMember(m: Member): Promise<void>;
+
+  listCart(user_id: string): Promise<CartLine[]>;
+  putCartLine(user_id: string, line: CartLine): Promise<void>;
+  deleteCartLine(user_id: string, product_id: string): Promise<void>;
+
+  listPods(building_hash: string): Promise<Pod[]>;
+  getPod(building_hash: string, pod_id: string): Promise<Pod | null>;
+  createPod(p: Pod): Promise<void>;
+  /** Moves a pod between states only if it is currently in one of `from`. */
+  setPodStatus(p: Pick<Pod, "building_hash" | "pod_id">, from: PodStatus[], to: PodStatus): Promise<void>;
+
+  getShare(pod_id: string, user_id: string): Promise<Share | null>;
+  listShares(pod_id: string): Promise<Share[]>;
+  /** One share per member per pod. */
+  createShare(s: Share): Promise<void>;
+  /** OPEN|RETRY -> HELD and pod total += subtotal, atomically, only while the pod is OPEN. */
+  holdShare(s: Pick<Share, "pod_id" | "user_id" | "building_hash">, payment_id: string): Promise<void>;
+  /** HELD -> RELEASED|DROPPED and pod total -= subtotal, atomically. */
+  releaseShare(s: Pick<Share, "pod_id" | "user_id" | "building_hash">, to: "RELEASED" | "DROPPED"): Promise<void>;
+  /** Any other state change; never touches the pod total. */
+  setShareState(
+    s: Pick<Share, "pod_id" | "user_id">,
+    from: ShareState[],
+    to: ShareState,
+    patch?: Partial<Pick<Share, "payment_id" | "retry_until" | "refunded_cents">>,
+  ): Promise<void>;
+
+  /** True the first time an event ID is seen, false on every repeat. */
+  claimEvent(event_id: string): Promise<boolean>;
+
+  listLedger(user_id: string): Promise<LedgerEntry[]>;
+  putLedger(e: LedgerEntry): Promise<void>;
+  getBuildingStats(building_hash: string, month: string): Promise<BuildingStats | null>;
+  listProducts(): Promise<Product[]>;
+  /** Milliseconds to add to real time, so the demo can run at any hour. */
+  getClockOffset(): Promise<number>;
+  /** Loads demo data, replacing earlier copies of the same demo records. */
+  seed(d: DemoData, clock_offset_ms: number): Promise<void>;
+}

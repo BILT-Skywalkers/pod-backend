@@ -1,0 +1,174 @@
+import { CreateTableCommand, DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { DEMO_BUILDING, DEMO_USER_ID, demoData, type Share } from "@pod/core";
+import { describe, expect, it } from "vitest";
+import {
+  ConflictError,
+  DynamoStore,
+  MemoryStore,
+  MockBiltCheckout,
+  MockLlm,
+  MockWhop,
+  createAdapters,
+  loadConfig,
+  type Store,
+} from "../src/index.ts";
+
+const share = (user_id: string, subtotal_cents: number): Share => ({
+  share_id: `shr_${user_id}`,
+  pod_id: "pod_42",
+  building_hash: DEMO_BUILDING.hash,
+  user_id,
+  lines: [],
+  subtotal_cents,
+  fee_cents: 200,
+  pay_cents: subtotal_cents + 200,
+  saved_cents: 599,
+  state: "OPEN",
+  payment_id: null,
+  retry_until: null,
+  refunded_cents: 0,
+  joined_at: "2026-12-12T17:00:00-05:00",
+  demo: true,
+});
+
+function contract(name: string, make: () => Promise<Store>) {
+  describe(name, () => {
+    it("seeds twice without duplicating anything", async () => {
+      const s = await make();
+      await s.seed(demoData(), 5);
+      expect((await s.listPods(DEMO_BUILDING.hash)).map((p) => p.total_cents).sort((a, b) => a - b)).toEqual([
+        798, 1800, 6420,
+      ]);
+      expect((await s.listCart(DEMO_USER_ID)).map((l) => l.product_id)).toEqual([
+        "oat-milk",
+        "bananas",
+        "large-eggs",
+        "coffee-beans",
+      ]);
+      expect(await s.listLedger(DEMO_USER_ID)).toHaveLength(5);
+      expect((await s.listProducts()).length).toBeGreaterThanOrEqual(150);
+      expect(await s.getClockOffset()).toBe(5);
+    });
+    it("keeps the total right when 12 neighbors are held at once", async () => {
+      const s = await make();
+      const shares = Array.from({ length: 12 }, (_, i) => share(`u${i}`, 100 + i));
+      await Promise.all(shares.map((x) => s.createShare(x)));
+      let left = shares;
+      for (let n = 0; left.length && n < 20; n++) {
+        const r = await Promise.allSettled(left.map((x) => s.holdShare(x, `pay_${x.user_id}`)));
+        left = left.filter((_, i) => r[i]!.status === "rejected");
+      }
+      expect((await s.getPod(DEMO_BUILDING.hash, "pod_42"))!.total_cents).toBe(
+        1800 + shares.reduce((a, x) => a + x.subtotal_cents, 0),
+      );
+    });
+    it("counts a share once, and takes it back out on release", async () => {
+      const s = await make();
+      await s.createShare(share("a", 2246));
+      await expect(s.createShare(share("a", 2246))).rejects.toBeInstanceOf(ConflictError);
+      await s.holdShare(share("a", 0), "pay_a");
+      await expect(s.holdShare(share("a", 0), "pay_a")).rejects.toBeInstanceOf(ConflictError);
+      expect((await s.getPod(DEMO_BUILDING.hash, "pod_42"))!.total_cents).toBe(4046);
+      await s.releaseShare(share("a", 0), "RELEASED");
+      expect((await s.getPod(DEMO_BUILDING.hash, "pod_42"))!.total_cents).toBe(1800);
+    });
+    it("refuses new holds once the pod locks", async () => {
+      const s = await make();
+      await s.createShare(share("a", 500));
+      const pod = { building_hash: DEMO_BUILDING.hash, pod_id: "pod_42" };
+      await s.setPodStatus(pod, ["OPEN"], "LOCKED");
+      await expect(s.setPodStatus(pod, ["OPEN"], "LOCKED")).rejects.toBeInstanceOf(ConflictError);
+      await expect(s.holdShare(share("a", 0), "pay")).rejects.toBeInstanceOf(ConflictError);
+    });
+    it("patches a declined share into RETRY", async () => {
+      const s = await make();
+      await s.createShare(share("a", 500));
+      await s.setShareState(share("a", 0), ["OPEN"], "RETRY", { retry_until: "2026-12-12T17:15:00-05:00" });
+      expect(await s.getShare("pod_42", "a")).toMatchObject({
+        state: "RETRY",
+        retry_until: "2026-12-12T17:15:00-05:00",
+      });
+    });
+    it("claims each webhook event once", async () => {
+      const s = await make();
+      expect([await s.claimEvent("evt_1"), await s.claimEvent("evt_1"), await s.claimEvent("evt_2")]).toEqual([
+        true,
+        false,
+        true,
+      ]);
+    });
+  });
+}
+contract("MemoryStore", async () => {
+  const s = new MemoryStore();
+  await s.seed(demoData(), 0);
+  return s;
+});
+
+const endpoint = process.env.TEST_DDB_ENDPOINT;
+if (endpoint) {
+  const credentials = { accessKeyId: "local", secretAccessKey: "local" };
+  const admin = new DynamoDBClient({ region: "us-east-1", endpoint, credentials });
+  contract("DynamoStore", async () => {
+    const table = `t-${crypto.randomUUID()}`;
+    await admin.send(
+      new CreateTableCommand({
+        TableName: table,
+        BillingMode: "PAY_PER_REQUEST",
+        KeySchema: [
+          { AttributeName: "PK", KeyType: "HASH" },
+          { AttributeName: "SK", KeyType: "RANGE" },
+        ],
+        AttributeDefinitions: [
+          { AttributeName: "PK", AttributeType: "S" },
+          { AttributeName: "SK", AttributeType: "S" },
+        ],
+      }),
+    );
+    const s = new DynamoStore({ table, region: "us-east-1", endpoint, credentials });
+    await s.seed(demoData(), 0);
+    return s;
+  });
+}
+
+describe("mocks", () => {
+  it("holds, captures, and refunds in parts but never past the total", async () => {
+    const w = new MockWhop();
+    const h = await w.createHold({ share_id: "s", pod_id: "p", amount_cents: 2446, idempotency_key: "k" });
+    expect(await w.createHold({ share_id: "s", pod_id: "p", amount_cents: 2446, idempotency_key: "k" })).toEqual(h);
+    await expect(w.refund(h.payment_id, 100, "r0")).rejects.toThrow();
+    await w.capture(h.payment_id, "c");
+    await w.refund(h.payment_id, 446, "r1");
+    await w.refund(h.payment_id, 446, "r1");
+    await expect(w.refund(h.payment_id, 2001, "r2")).rejects.toThrow();
+    expect((await w.refund(h.payment_id, "full", "r3")).status).toBe("refunded");
+  });
+  it("declines, and fails Bilt orders on request", async () => {
+    expect(
+      (
+        await new MockWhop().createHold({
+          share_id: "s",
+          pod_id: "p",
+          amount_cents: 1,
+          confirmation_token: "decline",
+          idempotency_key: "k",
+        })
+      ).status,
+    ).toBe("failed");
+    const b = new MockBiltCheckout(1);
+    expect([
+      (await b.placeOrder({ idempotency_key: "1" })).status,
+      (await b.placeOrder({ idempotency_key: "2" })).status,
+    ]).toEqual(["failed", "confirmed"]);
+  });
+  it("plans the demo prompt", async () => {
+    expect((await new MockLlm().plan("we're out of eggs and milk, need bread")).items.map((i) => i.query)).toEqual([
+      "eggs",
+      "milk",
+      "bread",
+    ]);
+  });
+  it("refuses live modes that aren't built, instead of silently mocking", async () => {
+    await expect(createAdapters(loadConfig({ WHOP_MODE: "live" }))).rejects.toThrow(/WHOP_MODE/);
+  });
+});

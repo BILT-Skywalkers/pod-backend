@@ -1,0 +1,21 @@
+import { z } from "zod";
+const mode = z.enum(["mock", "live"]).default("mock");
+const opt = z.preprocess((v) => (v === "" ? undefined : v), z.string().optional());
+export const ConfigSchema = z.object({
+  DATA_MODE: mode,
+  BILT_MODE: mode,
+  WHOP_MODE: mode,
+  STRING_MODE: mode,
+  LLM_MODE: mode,
+  MASSIVE_MODE: mode,
+  TWILIO_MODE: mode,
+  DDB_TABLE: z.string().default("pod-app"),
+  DDB_ENDPOINT: opt,
+  POD_AWS_REGION: z.string().default("us-east-1"),
+  POD_AWS_ACCESS_KEY_ID: opt,
+  POD_AWS_SECRET_ACCESS_KEY: opt,
+  DEMO_CLOCK: z.enum(["on", "off"]).default("on"),
+});
+export type Config = z.infer<typeof ConfigSchema>;
+export const loadConfig = (env: Record<string, string | undefined> = process.env): Config =>
+  ConfigSchema.parse(Object.fromEntries(Object.entries(env).filter(([, v]) => v !== "")));

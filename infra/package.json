@@ -1,0 +1,10 @@
+{
+  "name": "@pod/infra",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "synth": "cdk synth --quiet",
+    "deploy": "cdk deploy --all"
+  }
+}

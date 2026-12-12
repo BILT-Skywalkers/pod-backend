@@ -1,0 +1,58 @@
+import { z } from "zod";
+import type { Pod, Share } from "./types.ts";
+
+/**
+ * The only shape a pod may take outside the server. Strict: an extra field is an error, not a leak.
+ * Never add member names, units, items, counts of members, share IDs or user IDs here.
+ */
+export const PublicPodSchema = z.strictObject({
+  pod_id: z.string(),
+  label: z.string(),
+  window: z.string(),
+  closes_at: z.string(),
+  total_cents: z.number().int(),
+  minimum_cents: z.number().int(),
+  needed_cents: z.number().int().min(0),
+  status: z.enum(["OPEN", "LOCKED", "CHARGED", "ORDERED", "CONFIRMED", "CANCELED"]),
+});
+export type PublicPod = z.infer<typeof PublicPodSchema>;
+export const serializePod = (p: Pod): PublicPod =>
+  PublicPodSchema.parse({
+    pod_id: p.pod_id,
+    label: p.label,
+    window: p.window_label,
+    closes_at: p.closes_at,
+    total_cents: p.total_cents,
+    minimum_cents: p.minimum_cents,
+    needed_cents: Math.max(0, p.minimum_cents - p.total_cents),
+    status: p.status,
+  });
+
+/** A member's own share. Throws if asked to serialize someone else's. */
+export function serializeOwnShare(s: Share, viewer_id: string) {
+  if (s.user_id !== viewer_id) throw new Error("refusing to serialize another member's share");
+  const {
+    share_id,
+    pod_id,
+    lines,
+    subtotal_cents,
+    fee_cents,
+    pay_cents,
+    saved_cents,
+    state,
+    retry_until,
+    refunded_cents,
+  } = s;
+  return {
+    share_id,
+    pod_id,
+    lines,
+    subtotal_cents,
+    fee_cents,
+    pay_cents,
+    saved_cents,
+    state,
+    retry_until,
+    refunded_cents,
+  };
+}
