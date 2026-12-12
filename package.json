@@ -21,6 +21,7 @@
     "cdk:synth": "npm run synth -w @pod/infra",
     "cdk:deploy": "npm run deploy -w @pod/infra",
     "deploy": "cd netlify && netlify deploy --prod --cwd ..",
+    "photos": "tsx scripts/photos.ts",
     "smoke": "tsx scripts/smoke.ts",
     "close": "tsx --env-file-if-exists=.env scripts/close.ts"
   },

@@ -52,7 +52,7 @@ export function Cart() {
         <ul className="divide-y divide-neutral-200">
           {cart.lines.map((l) => (
             <li key={l.product_id} className="flex items-center gap-3 py-3">
-              <Art icon={l.icon} category={l.category} className="size-14 shrink-0" />
+              <Art product_id={l.product_id} icon={l.icon} category={l.category} className="size-14 shrink-0" />
               <div className="min-w-0 flex-1">
                 <p className="leading-tight font-medium">{l.name}</p>
                 <p className="text-sm text-neutral-500">{l.size}</p>

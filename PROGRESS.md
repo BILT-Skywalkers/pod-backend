@@ -41,6 +41,8 @@
 - **Free-delivery carts charge a $1.00 share fee** instead of $2.00. That is what makes the design's $6.99 for Sunday restock add up.
 - **Claude sees the whole catalog at once** instead of calling a `search_catalog` tool, as the plan had it. With 165 products that is one call, faster, and under half a cent.
 - **Which store to check:** Gopuff, Trader Joe's and FreshDirect refuse automated visits, and Wegmans' terms forbid them. Mercato's robots.txt allows its shop pages, and its terms have no rule against automated access, though they do limit reuse of its content. So Pod reads a few pages only when a member asks, shows them only to that member with a link to the source, and stops if the store shows a CAPTCHA.
+- **Gopuff isn't scraped.** It answers every automated request with a 403, even robots.txt, so we'd need its approval or a feed through Bilt. Names, sizes and prices stay demo data.
+- **Product photos** come from TheMealDB (free for development and education; a public app-store release needs its paid plan). `npm run photos` refreshes them. 102 of 165 products have one; the rest, mostly household items and sodas, keep drawn icons.
 - **Demo clock:** the app runs as if it's 5:00 PM on Dec 12, so "Tonight" still works overnight. `DEMO_CLOCK=off` uses real time.
 
 ## Design numbers

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { api, type Product } from "./api.ts";
+import { PHOTOS } from "./photos.ts";
 
 export const usd = (cents: number) =>
   `$${Math.trunc(cents / 100).toLocaleString("en-US")}.${String(Math.abs(cents) % 100).padStart(2, "0")}`;
@@ -102,16 +103,30 @@ const TINT: Record<string, string> = {
   eggs: "#f5ece6",
   coffee: "#eee4dc",
 };
-export function Art({ icon, category, className = "" }: { icon: string; category: string; className?: string }) {
+export function Art({
+  icon,
+  category,
+  product_id,
+  className = "",
+}: {
+  icon: string;
+  category: string;
+  product_id?: string;
+  className?: string;
+}) {
   return (
     <span
       aria-hidden
-      className={`grid place-items-center rounded-xl ${className}`}
+      className={`grid place-items-center overflow-hidden rounded-xl ${className}`}
       style={{ background: TINT[icon] ?? TINT[category] ?? "#f3f3f3" }}
     >
-      <svg viewBox="0 0 48 48" className="size-1/2 min-h-7 min-w-7">
-        {ART[icon] ?? ART[category]}
-      </svg>
+      {product_id && PHOTOS.has(product_id) ? (
+        <img src={`/products/${product_id}.webp`} alt="" loading="lazy" className="size-4/5 object-contain" />
+      ) : (
+        <svg viewBox="0 0 48 48" className="size-1/2 min-h-7 min-w-7">
+          {ART[icon] ?? ART[category]}
+        </svg>
+      )}
     </span>
   );
 }
@@ -242,7 +257,7 @@ export function ProductTile({ p, qty, onAdd }: { p: Product; qty: number; onAdd:
   return (
     <div>
       <div className="relative">
-        <Art icon={p.icon} category={p.category} className="aspect-[10/9] w-full" />
+        <Art product_id={p.product_id} icon={p.icon} category={p.category} className="aspect-[10/9] w-full" />
         <button
           onClick={onAdd}
           aria-label={`Add ${p.name}${qty ? `, ${qty} in cart` : ""}`}

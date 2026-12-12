@@ -2,7 +2,7 @@
 
 Groceries for Bilt buildings. Neighbors shop privately, then **Make a whole** drops each cart into a shared building cart, so small orders clear the delivery minimum. Each member pays only their own share on Whop, and Pod places one Bilt Checkout order.
 
-Built for eeg/hack. Seeded neighbors, prices and savings are demo data.
+Built for eeg/hack. Seeded neighbors, prices and savings are demo data. Ingredient photos: [TheMealDB](https://www.themealdb.com).
 
 ## Run it
 
