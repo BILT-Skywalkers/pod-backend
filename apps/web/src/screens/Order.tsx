@@ -1,11 +1,13 @@
 import { useState } from "react";
 import type { Order as Data } from "../api.ts";
 import { usePay } from "../pay.tsx";
+import { useLivePods } from "../live.ts";
 import { Button, Header, Loading, Logo, Notice, go, usd, useApi } from "../ui.tsx";
 import { time } from "./Matches.tsx";
 
 export function Order({ podId }: { podId: string }) {
   const { data: o, error, load } = useApi<Data>(`/orders/${podId}`, 3_000);
+  useLivePods([podId], load);
   const [problem, setProblem] = useState<string | null>(null);
   const { start, busy, sheet } = usePay(setProblem, () => void load());
   if (!o)
@@ -99,8 +101,8 @@ export function Order({ podId }: { podId: string }) {
         {lead}
       </p>
       <dl className="mt-8 text-sm">
-        {row("Delivery", pod.window)}
-        {row("Drop-off", o.dropoff)}
+        {!released && !refunded && row("Delivery", pod.window)}
+        {!released && !refunded && row("Drop-off", o.dropoff)}
         {!waiting && !released && !refunded && row(charged ? "Paid" : "Card hold", `${usd(share.pay_cents)}${card}`)}
         {share.state === "HELD" &&
           pod.status === "OPEN" &&

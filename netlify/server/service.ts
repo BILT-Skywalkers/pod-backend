@@ -14,6 +14,7 @@ import {
   quoteShare,
   sameWindow,
   searchCatalog,
+  serializeOwnPrompt,
   serializeOwnShare,
   serializePod,
   subtotalCents,
@@ -23,15 +24,16 @@ import {
   type Member,
   type Pod,
   type Product,
+  type PromptJob,
   type Share,
   type ShareState,
 } from "../../packages/core/src/index.ts";
 
 export class ApiError extends Error {
   code: string;
-  status: 400 | 401 | 404 | 409;
+  status: 400 | 401 | 404 | 409 | 429;
   retryable: boolean;
-  constructor(status: 400 | 401 | 404 | 409, code: string, message: string, retryable = false) {
+  constructor(status: 400 | 401 | 404 | 409 | 429, code: string, message: string, retryable = false) {
     super(message);
     Object.assign(this, { status, code, retryable });
     this.status = status;
@@ -41,6 +43,9 @@ export class ApiError extends Error {
 }
 const ACTIVE: ShareState[] = ["OPEN", "RETRY", "HELD", "CHARGED", "PARTLY_REFUNDED"];
 const FREE_DELIVERY_CENTS = 7500;
+/** The demo is public, so cap what it can spend on Claude. */
+const PROMPTS_PER_HOUR = 40;
+const PROMPTS_PER_DAY = 300;
 const RETRY_MS = 15 * 60_000;
 const MAX_SAVING =
   DEFAULT_FEES.small_order_fee_cents + DEFAULT_FEES.delivery_fee_cents - DEFAULT_FEES.free_delivery_share_fee_cents;
@@ -58,7 +63,11 @@ const CATEGORIES = [
 ];
 const BUY_AGAIN = ["oat-milk", "bananas", "large-eggs", "coffee-beans", "sourdough-loaf", "greek-yogurt"];
 
-export function createService(a: Adapters, closer: PodCloser | null = a.closer) {
+export function createService(
+  a: Adapters,
+  closer: PodCloser | null = a.closer,
+  startPrompt?: (j: PromptJob) => void | Promise<void>,
+) {
   const { store, whop } = a;
   let products: Promise<Map<string, Product>> | undefined;
   const catalog = () =>
@@ -486,6 +495,12 @@ export function createService(a: Adapters, closer: PodCloser | null = a.closer) 
     addItem: (u: string, id: string, qty: number) =>
       changeLine(u, id, (old) => ({ qty: (old?.qty ?? 0) + qty, state: "active" })),
     setItem: (u: string, id: string, qty: number) => changeLine(u, id, () => ({ qty, state: "active" })),
+    /** Accepts everything an agent added. */
+    async keepAll(user_id: string) {
+      const lines = (await store.listCart(user_id)).filter((l) => l.state === "review");
+      await Promise.all(lines.map((l) => store.putCartLine(user_id, { ...l, state: "active" })));
+      return cart(user_id);
+    },
     matches,
     async makeWhole(user_id: string, pod_id: string, token?: string) {
       const m = await member(user_id);
@@ -526,6 +541,44 @@ export function createService(a: Adapters, closer: PodCloser | null = a.closer) 
       await store.createPod(pod);
       await scheduleClose(pod);
       return pay(m, pod, token);
+    },
+    async prompt(user_id: string, text: string) {
+      await member(user_id);
+      const hour = new Date().toISOString().slice(0, 13);
+      if (
+        !(await store.takeQuota(`prompt#${user_id}#${hour}`, PROMPTS_PER_HOUR)) ||
+        !(await store.takeQuota(`prompt#${hour.slice(0, 10)}`, PROMPTS_PER_DAY))
+      )
+        throw new ApiError(
+          429,
+          "too_many",
+          "That's a lot of requests. Try again in a while, or search for items.",
+          true,
+        );
+      const job: PromptJob = {
+        prompt_id: newId("prm"),
+        user_id,
+        text,
+        stage: "queued",
+        added: [],
+        already: [],
+        missing: [],
+        note: null,
+      };
+      await store.putPrompt(job);
+      if (a.prompts) await a.prompts.send({ user_id, prompt_id: job.prompt_id });
+      else await startPrompt?.(job);
+      return serializeOwnPrompt(job, user_id);
+    },
+    async promptStatus(user_id: string, prompt_id: string) {
+      const j = await store.getPrompt(user_id, prompt_id);
+      if (!j) throw new ApiError(404, "not_found", "We couldn't find that request.");
+      return serializeOwnPrompt(j, user_id);
+    },
+    /** Totals only, for the live socket. Null if it isn't in the member's building. */
+    async publicPod(user_id: string, pod_id: string) {
+      const pod = await store.getPod((await member(user_id)).building_hash, pod_id);
+      return pod?.kind === "shared" || (pod && (await store.getShare(pod_id, user_id))) ? serializePod(pod) : null;
     },
     order,
     async myPods(user_id: string) {

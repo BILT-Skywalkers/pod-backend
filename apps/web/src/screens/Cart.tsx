@@ -87,7 +87,17 @@ export function Cart() {
         </div>
         {problem && <Notice>{problem}</Notice>}
         {cart.needs_review && (
-          <p className="text-sm text-neutral-600">Keep or remove the items added for you to continue.</p>
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-neutral-200 p-3 text-sm">
+            <p>Check the items Pod added for you.</p>
+            <button
+              onClick={() =>
+                void api<CartData>("/cart/keep-all", "POST").then(setData, (e: Error) => setProblem(e.message))
+              }
+              className="min-h-11 shrink-0 rounded-full bg-sun px-4 font-semibold"
+            >
+              Keep all
+            </button>
+          </div>
         )}
       </div>
       <div className="sticky bottom-0 space-y-2 bg-white px-5 pt-4">

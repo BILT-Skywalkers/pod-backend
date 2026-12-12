@@ -4,6 +4,8 @@ import { PolicyStatement, Role, ServicePrincipal, User } from "aws-cdk-lib/aws-i
 import { Code, Function as Lambda, Runtime } from "aws-cdk-lib/aws-lambda";
 import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
 import { BlockPublicAccess, Bucket, BucketEncryption } from "aws-cdk-lib/aws-s3";
+import { SqsEventSource } from "aws-cdk-lib/aws-lambda-event-sources";
+import { Queue, QueueEncryption } from "aws-cdk-lib/aws-sqs";
 import { CfnScheduleGroup } from "aws-cdk-lib/aws-scheduler";
 import { Secret } from "aws-cdk-lib/aws-secretsmanager";
 import {
@@ -104,6 +106,27 @@ export class PodStack extends Stack {
     bucket.grantPut(lifecycle, "packing/*");
     const machine = this.lifecycleMachine(lifecycle);
 
+    // Prompt bar: Claude plans the list. This worker has no payment key and no way to start the lifecycle.
+    const claudeKey = new Secret(this, "ClaudeKey", { secretName: "pod/anthropic-api-key" });
+    const queue = (id: string, visible: Duration) =>
+      new Queue(this, id, {
+        encryption: QueueEncryption.SQS_MANAGED,
+        enforceSSL: true,
+        visibilityTimeout: visible,
+        retentionPeriod: Duration.hours(1), // nobody is waiting for an old answer
+        deadLetterQueue: {
+          maxReceiveCount: 2,
+          queue: new Queue(this, `${id}Dead`, { encryption: QueueEncryption.SQS_MANAGED, enforceSSL: true }),
+        },
+      });
+    const prompts = queue("PromptJobs", Duration.minutes(6));
+    const prompter = worker("PromptWorker", "prompt-handler", 60, {
+      LLM_MODE: "live",
+      SECRETS: JSON.stringify({ ANTHROPIC_API_KEY: claudeKey.secretName }),
+    });
+    claudeKey.grantRead(prompter);
+    prompter.addEventSource(new SqsEventSource(prompts, { batchSize: 1 }));
+
     const group = new CfnScheduleGroup(this, "Schedules", { name: "pod" });
     const schedulerRole = new Role(this, "SchedulerRole", {
       assumedBy: new ServicePrincipal("scheduler.amazonaws.com"),
@@ -127,6 +150,8 @@ export class PodStack extends Stack {
       }),
     );
     machine.grantStartExecution(netlify);
+    prompts.grantSendMessages(netlify);
+    new CfnOutput(this, "PromptQueueUrl", { value: prompts.queueUrl });
     netlify.addToPolicy(
       new PolicyStatement({
         actions: ["scheduler:CreateSchedule", "scheduler:DeleteSchedule"],

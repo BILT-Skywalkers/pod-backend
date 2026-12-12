@@ -8,6 +8,7 @@ export type PaymentConfig = Out<"paymentConfig">;
 export type Placed = Out<"makeWhole">;
 export type Savings = Out<"savings">;
 export type MyPods = Out<"myPods">;
+export type Prompt = Out<"prompt">;
 export type Product = Home["buy_again"][number];
 
 export class RequestError extends Error {

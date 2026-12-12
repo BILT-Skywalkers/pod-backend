@@ -3,6 +3,7 @@ import { DEMO_BUILDING, DEMO_USER_ID } from "../../packages/core/src/index.ts";
 import { Hono } from "hono";
 import { z } from "zod";
 import { localCloser } from "../../workers/lifecycle.ts";
+import { runPrompt } from "../../workers/prompt.ts";
 import { ApiError, createService, type Service } from "./service.ts";
 
 const Qty = z.number().int().min(0).max(50);
@@ -19,7 +20,7 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
         if (a.cfg.DATA_MODE === "mock")
           for (const p of await a.store.listPods(DEMO_BUILDING.hash))
             await closer.schedule(p, new Date(Date.parse(p.closes_at) - (await a.store.getClockOffset())));
-        return { a, s: createService(a, closer) };
+        return { a, s: createService(a, closer, (j) => void runPrompt(a, j)) };
       },
       (e) => {
         ready = undefined;
@@ -65,6 +66,7 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
     c.json(await c.var.s.setItem(c.var.user, c.req.param("id"), z.object({ qty: Qty }).parse(await c.req.json()).qty)),
   );
   app.delete("/api/cart/items/:id", async (c) => c.json(await c.var.s.setItem(c.var.user, c.req.param("id"), 0)));
+  app.post("/api/cart/keep-all", async (c) => c.json(await c.var.s.keepAll(c.var.user)));
   app.get("/api/cart/matches", async (c) => c.json(await c.var.s.matches(c.var.user)));
   app.post("/api/cart/make-whole", async (c) => {
     const b = z.object({ pod_id: Id, confirmation_token: Token }).parse(await c.req.json());
@@ -79,9 +81,14 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
     return c.json(await c.var.s.checkoutAlone(c.var.user, b.confirmation_token));
   });
   app.get("/api/payments/config", async (c) => c.json(await c.var.s.paymentConfig(c.var.user)));
+  app.post("/api/prompt", async (c) => {
+    const { text } = z.object({ text: z.string().trim().min(1).max(500) }).parse(await c.req.json());
+    return c.json(await c.var.s.prompt(c.var.user, text));
+  });
+  app.get("/api/prompts/:id", async (c) => c.json(await c.var.s.promptStatus(c.var.user, c.req.param("id"))));
   app.get("/api/pods/mine", async (c) => c.json(await c.var.s.myPods(c.var.user)));
   app.get("/api/orders/:pod_id", async (c) => c.json(await c.var.s.order(c.var.user, c.req.param("pod_id"))));
   app.get("/api/savings", async (c) => c.json(await c.var.s.savings(c.var.user)));
   app.all("*", (c) => c.json({ error: { code: "not_found", message: "Not found", retryable: false } }, 404));
-  return app;
+  return Object.assign(app, { service: async () => (await deps()).s });
 }

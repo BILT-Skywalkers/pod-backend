@@ -141,6 +141,8 @@ Potato Chips|8 oz|429|
 Pretzels|16 oz|379|
 Popcorn|5 oz|399|
 Salsa|16 oz|429|dip
+Taco Shells|12 ct|329|tacos
+Taco Seasoning|1 oz|129|tacos spice
 Hummus|10 oz|449|dip
 Guacamole|8 oz|549|dip
 Trail Mix|10 oz|699|nuts
@@ -151,7 +153,8 @@ Chocolate Chip Cookies|13 oz|449|
 Graham Crackers|14 oz|449|
 Cheese Crackers|12 oz|449|
 Rice Cakes|4.5 oz|349|`,
-  frozen: `Vanilla Ice Cream|48 oz|599|dessert
+  frozen: `Ground Beef|1 lb|699|meat tacos burgers
+Vanilla Ice Cream|48 oz|599|dessert
 Chocolate Ice Cream|16 oz|549|dessert
 Cheese Pizza|1 ct|699|
 Pepperoni Pizza|1 ct|749|

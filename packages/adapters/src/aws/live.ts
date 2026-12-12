@@ -6,7 +6,8 @@ import {
   SchedulerClient,
 } from "@aws-sdk/client-scheduler";
 import { SFNClient, StartExecutionCommand } from "@aws-sdk/client-sfn";
-import type { CloseInput, Files, PodCloser } from "./index.ts";
+import { SendMessageCommand, SQSClient } from "@aws-sdk/client-sqs";
+import type { CloseInput, Files, PodCloser, Queue } from "./index.ts";
 
 export interface AwsOptions {
   region: string;
@@ -53,6 +54,18 @@ export class AwsCloser implements PodCloser {
         input: JSON.stringify({ building_hash, pod_id, force, drill: drill ?? "none" }),
       }),
     );
+  }
+}
+
+export class SqsQueue implements Queue {
+  private sqs: SQSClient;
+  private url: string;
+  constructor(o: AwsOptions, url: string) {
+    this.sqs = new SQSClient(o);
+    this.url = url;
+  }
+  async send(job: Record<string, string>) {
+    await this.sqs.send(new SendMessageCommand({ QueueUrl: this.url, MessageBody: JSON.stringify(job) }));
   }
 }
 

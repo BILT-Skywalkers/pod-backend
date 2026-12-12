@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { Matches as Data } from "../api.ts";
 import { usePay } from "../pay.tsx";
+import { useLivePods } from "../live.ts";
 import { Button, Header, Icon, Loading, Notice, usd, useApi } from "../ui.tsx";
 
 const time = (iso: string) =>
@@ -8,6 +9,7 @@ const time = (iso: string) =>
 
 export function Matches() {
   const { data: m, error, load } = useApi<Data>("/cart/matches", 5_000);
+  useLivePods(m ? [m.best_match, ...m.open_carts].flatMap((o) => o?.pod_id ?? []) : [], load);
   const [problem, setProblem] = useState<string | null>(null);
   const { start, busy, sheet } = usePay((message) => {
     setProblem(message);

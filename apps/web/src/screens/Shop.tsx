@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Cart, type Home, type Product } from "../api.ts";
+import { PromptBar } from "../prompt.tsx";
 import { Art, Icon, Loading, Logo, Notice, ProductTile, go, usd, useApi } from "../ui.tsx";
 
 export function Shop() {
@@ -77,6 +78,7 @@ export function Shop() {
           className="h-12 w-full bg-transparent outline-none"
         />
       </label>
+      <PromptBar onDone={() => void load()} />
       {problem && <Notice>{problem}</Notice>}
       {!searching && (
         <section className="grid grid-cols-[1.2fr_1fr] gap-3">

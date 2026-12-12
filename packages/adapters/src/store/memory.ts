@@ -7,6 +7,7 @@ import type {
   Pod,
   PodOrder,
   Product,
+  PromptJob,
   Share,
 } from "../../../core/src/index.ts";
 import { ConflictError, REPLACEABLE, type Store } from "./types.ts";
@@ -19,6 +20,8 @@ export class MemoryStore implements Store {
   private carts = new Map<string, Map<string, CartLine>>();
   private pods = new Map<string, Pod>();
   private shares = new Map<string, Share>();
+  private prompts = new Map<string, PromptJob>();
+  private quotas = new Map<string, number>();
   private orders = new Map<string, PodOrder>();
   private events = new Set<string>();
   private ledger = new Map<string, LedgerEntry>();
@@ -107,6 +110,18 @@ export class MemoryStore implements Store {
   }
   async unclaimEvent(id: string) {
     this.events.delete(id);
+  }
+  async getPrompt(u: string, id: string) {
+    return c(this.prompts.get(`${u}|${id}`) ?? null);
+  }
+  async putPrompt(j: PromptJob) {
+    this.prompts.set(`${j.user_id}|${j.prompt_id}`, c(j));
+  }
+  async takeQuota(name: string, max: number) {
+    const used = this.quotas.get(name) ?? 0;
+    if (used >= max) return false;
+    this.quotas.set(name, used + 1);
+    return true;
   }
   async listLedger(u: string) {
     return [...this.ledger.values()]

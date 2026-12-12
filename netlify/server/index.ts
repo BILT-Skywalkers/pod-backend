@@ -1,8 +1,31 @@
-import type { Config } from "@netlify/server";
+import { getWebSockets, onShutdown, upgradeWebSocket, type Config } from "@netlify/server";
+import { DEMO_USER_ID } from "../../packages/core/src/index.ts";
 import { createApp } from "./app.ts";
+import { createLive } from "./live.ts";
 
 const app = createApp();
-export default { fetch: (req: Request) => app.fetch(req) };
+async function live(req: Request) {
+  if (req.headers.get("upgrade") !== "websocket")
+    return new Response("Connect with a WebSocket client", { status: 426 });
+  // Browsers let any site open a socket here, so only accept our own pages.
+  const origin = req.headers.get("origin");
+  const host = req.headers.get("x-forwarded-host") ?? new URL(req.url).host;
+  if (origin && new URL(origin).hostname !== host.split(":")[0]) return new Response("wrong origin", { status: 403 });
+  const service = await app.service();
+  const { socket, response } = upgradeWebSocket(req, { idleTimeout: 30 });
+  const l = createLive(service, DEMO_USER_ID, socket);
+  const timer = setInterval(() => void l.tick(), 2_000);
+  socket.onmessage = (e) => {
+    l.receive(String(e.data));
+    void l.tick();
+  };
+  socket.onclose = () => clearInterval(timer);
+  return response;
+}
+onShutdown(() => getWebSockets().forEach((s) => s.close(1012, "restarting")));
+export default {
+  fetch: (req: Request) => (new URL(req.url).pathname === "/ws" ? live(req) : app.fetch(req)),
+};
 export const config: Config = {
   path: ["/api/*", "/ws"],
   // Netlify's bundler leaves out the AWS SDK because Lambda provides it. Netlify Server doesn't, so ship it here.

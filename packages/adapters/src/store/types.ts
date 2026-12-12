@@ -8,6 +8,7 @@ import type {
   PodOrder,
   PodStatus,
   Product,
+  PromptJob,
   Share,
   ShareState,
 } from "../../../core/src/index.ts";
@@ -57,6 +58,11 @@ export interface Store {
   claimEvent(event_id: string): Promise<boolean>;
   /** Forgets a claim whose handling failed, so the sender's retry is processed. */
   unclaimEvent(event_id: string): Promise<void>;
+
+  getPrompt(user_id: string, prompt_id: string): Promise<PromptJob | null>;
+  putPrompt(j: PromptJob): Promise<void>;
+  /** Counts one use of `name`. False once `max` is reached, so a public demo can't run up a bill. */
+  takeQuota(name: string, max: number): Promise<boolean>;
 
   listLedger(user_id: string): Promise<LedgerEntry[]>;
   putLedger(e: LedgerEntry): Promise<void>;

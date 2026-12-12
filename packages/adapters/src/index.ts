@@ -4,9 +4,16 @@ import { DynamoStore } from "./store/dynamo.ts";
 import { MemoryStore } from "./store/memory.ts";
 import type { Store } from "./store/types.ts";
 import { MemoryFiles, type Files, type PodCloser } from "./aws/index.ts";
-import { AwsCloser, S3Files } from "./aws/live.ts";
-import { MockBiltCheckout, type BiltCheckout, MockBiltMember, UnavailableConcierge } from "./bilt/index.ts";
-import { MockLlm } from "./llm/index.ts";
+import { AwsCloser, S3Files, SqsQueue } from "./aws/live.ts";
+import {
+  MockBiltCheckout,
+  type BiltCheckout,
+  type ConciergeClient,
+  MockBiltMember,
+  UnavailableConcierge,
+} from "./bilt/index.ts";
+import { MockLlm, type LlmClient } from "./llm/index.ts";
+import { LiveLlm } from "./llm/live.ts";
 import { MockProxyFetcher } from "./massive/index.ts";
 import { MockString } from "./string/index.ts";
 import { MockNotifier } from "./twilio/index.ts";
@@ -46,7 +53,7 @@ export const closerFromConfig = (cfg: Config): PodCloser | null =>
     ? new AwsCloser(awsOptions(cfg), cfg.POD_STATE_MACHINE_ARN, cfg.SCHEDULER_ROLE_ARN)
     : null;
 export async function createAdapters(cfg: Config = loadConfig()) {
-  for (const m of ["BILT", "STRING", "LLM", "MASSIVE", "TWILIO"] as const)
+  for (const m of ["BILT", "STRING", "MASSIVE", "TWILIO"] as const)
     if (cfg[`${m}_MODE`] === "live") throw new Error(`${m}_MODE=live isn't built yet; use mock`);
   let store: Store;
   if (cfg.DATA_MODE === "live") store = dynamoFromConfig(cfg);
@@ -63,6 +70,10 @@ export async function createAdapters(cfg: Config = loadConfig()) {
           versionDate: cfg.WHOP_API_VERSION_DATE,
         })
       : new MockWhop();
+  const llm: LlmClient =
+    cfg.LLM_MODE === "live"
+      ? new LiveLlm({ apiKey: cfg.ANTHROPIC_API_KEY, planner: cfg.MODEL_PLANNER, fast: cfg.MODEL_FAST })
+      : new MockLlm();
   const files: Files =
     cfg.DATA_MODE === "live" && cfg.S3_BUCKET ? new S3Files(awsOptions(cfg), cfg.S3_BUCKET) : new MemoryFiles();
   return {
@@ -73,8 +84,11 @@ export async function createAdapters(cfg: Config = loadConfig()) {
     whop,
     bilt: new MockBiltMember(),
     checkout: new MockBiltCheckout() as BiltCheckout,
-    concierge: new UnavailableConcierge(),
-    llm: new MockLlm(),
+    concierge: new UnavailableConcierge() as ConciergeClient,
+    llm,
+    /** Null when there is no queue: the server then runs the prompt in its own process. */
+    prompts:
+      cfg.DATA_MODE === "live" && cfg.PROMPT_QUEUE_URL ? new SqsQueue(awsOptions(cfg), cfg.PROMPT_QUEUE_URL) : null,
     string: new MockString(),
     proxy: new MockProxyFetcher(),
     notifier: new MockNotifier(),

@@ -18,6 +18,7 @@ import type {
   Pod,
   PodOrder,
   Product,
+  PromptJob,
   Share,
 } from "../../../core/src/index.ts";
 import { ConflictError, REPLACEABLE, type Store } from "./types.ts";
@@ -32,6 +33,8 @@ const key = {
   event: (id: string) => ({ PK: `EVT#${id}`, SK: "EVT" }),
   stats: (b: string, m: string) => ({ PK: `BLDG#${b}`, SK: `STATS#${m}` }),
   product: (id: string) => ({ PK: "CATALOG", SK: `PRODUCT#${id}` }),
+  prompt: (u: string, id: string) => ({ PK: `USER#${u}`, SK: `PROMPT#${id}` }),
+  quota: (name: string) => ({ PK: `QUOTA#${name}`, SK: "QUOTA" }),
   order: (id: string) => ({ PK: `ORDER#${id}`, SK: "META" }),
   clock: { PK: "META", SK: "CLOCK" },
 };
@@ -272,6 +275,29 @@ export class DynamoStore implements Store {
             TableName: this.table,
             Item: { ...key.event(id), ttl },
             ConditionExpression: "attribute_not_exists(PK)",
+          }),
+        ),
+      );
+      return true;
+    } catch (e) {
+      if (e instanceof ConflictError) return false;
+      throw e;
+    }
+  }
+  getPrompt = (u: string, id: string) => this.get<PromptJob>(key.prompt(u, id));
+  putPrompt = (j: PromptJob) =>
+    this.put({ ...key.prompt(j.user_id, j.prompt_id), ...j, ttl: Math.floor(Date.now() / 1000) + 86_400 });
+  async takeQuota(name: string, max: number) {
+    try {
+      await this.conditional(() =>
+        this.db.send(
+          new UpdateCommand({
+            TableName: this.table,
+            Key: key.quota(name),
+            UpdateExpression: "ADD used :one SET #t = :ttl",
+            ConditionExpression: "attribute_not_exists(used) OR used < :max",
+            ExpressionAttributeNames: { "#t": "ttl" },
+            ExpressionAttributeValues: { ":one": 1, ":max": max, ":ttl": Math.floor(Date.now() / 1000) + 2 * 86_400 },
           }),
         ),
       );

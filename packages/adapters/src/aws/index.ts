@@ -14,6 +14,11 @@ export interface PodCloser {
   closeNow(i: CloseInput): Promise<void>;
 }
 
+/** Hands a job to a worker. */
+export interface Queue {
+  send(job: Record<string, string>): Promise<void>;
+}
+
 /** Private files: packing lists and raw pages. */
 export interface Files {
   putJson(key: string, value: unknown): Promise<void>;

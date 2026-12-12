@@ -121,6 +121,16 @@ export interface LedgerEntry {
   status: "pending" | "saved";
   demo: boolean;
 }
+export interface PromptJob {
+  prompt_id: string;
+  user_id: string;
+  text: string;
+  stage: "queued" | "planning" | "finding" | "checking" | "done" | "failed";
+  added: string[];
+  already: string[];
+  missing: string[];
+  note: string | null;
+}
 export interface BuildingStats {
   building_hash: string;
   month: string;
