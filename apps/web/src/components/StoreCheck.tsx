@@ -1,6 +1,9 @@
 import { useState } from "react";
-import { api, type PriceCheck } from "./api.ts";
-import { Button, Notice, usd, useApi } from "./ui.tsx";
+import { api, type PriceCheck } from "../lib/api.ts";
+import { usd } from "../lib/format.ts";
+import { useApi } from "../lib/useApi.ts";
+import { Notice } from "./Status.tsx";
+import { Button } from "./ui.tsx";
 
 type Check = NonNullable<PriceCheck["check"]>;
 const STEP: Record<Check["stage"], (c: Check) => string> = {
@@ -29,22 +32,23 @@ export function StoreCheck() {
     );
   };
   return (
-    <section className="space-y-3">
-      <h2 className="font-semibold">Compare with a local store</h2>
+    <section className="check">
+      <h2 className="section-label" style={{ margin: 0 }}>
+        Compare with a local store
+      </h2>
       {problem && <Notice>{problem}</Notice>}
       {c?.stage === "failed" && <Notice>{c.note}</Notice>}
       {running ? (
-        <div className="space-y-2">
-          <p role="status" className="text-sm text-neutral-600">
+        <div className="check">
+          <p role="status" className="sub" style={{ margin: 0, fontSize: 14, lineHeight: 1.45 }}>
             {STEP[c.stage](c)}
           </p>
-          <div className="aspect-[4/3] overflow-hidden rounded-2xl border border-neutral-200 bg-mist">
+          <div className="check__view">
             {c.watch_url && (
               <iframe
                 src={c.watch_url}
                 title="Live view of the store, read only"
                 sandbox="allow-scripts allow-same-origin"
-                className="size-full border-0"
               />
             )}
           </div>
@@ -54,12 +58,12 @@ export function StoreCheck() {
           {c?.stage === "done" ? (
             <Result c={c} />
           ) : (
-            <p className="text-sm text-neutral-600">
+            <p className="sub" style={{ margin: 0, fontSize: 14, lineHeight: 1.45 }}>
               We open a nearby grocer's site and look up everything in your cart while you watch. Takes about 30
               seconds.
             </p>
           )}
-          <Button tone="line" onClick={start}>
+          <Button variant="outline" onClick={start}>
             {c?.stage === "done" ? "Check again" : "Check prices live"}
           </Button>
         </>
@@ -74,24 +78,24 @@ function Result({ c }: { c: Check }) {
   const at = new Date(c.fetched_at!);
   const all = found.length === c.items.length;
   return (
-    <div className="text-sm">
-      <table className="w-full">
-        <thead className="text-left text-neutral-500">
+    <div>
+      <table className="check__table">
+        <thead>
           <tr>
-            <th className="pb-2 pr-3 font-normal">{c.store_name}</th>
-            <th className="pb-2 pr-3 text-right align-bottom font-normal">There</th>
-            <th className="pb-2 text-right align-bottom font-normal">Pod</th>
+            <th>{c.store_name}</th>
+            <th>There</th>
+            <th>Pod</th>
           </tr>
         </thead>
-        <tbody className="align-top tabular-nums">
+        <tbody>
           {c.items.map((i) => (
-            <tr key={i.product_id} className="border-t border-neutral-200">
-              <td className="py-2 pr-3">
+            <tr key={i.product_id}>
+              <td>
                 {i.name}
                 {i.qty > 1 && ` × ${i.qty}`}
-                <span className="block text-xs text-neutral-500">
+                <span className="sub">
                   {i.found ? (
-                    <a href={i.found.url} target="_blank" rel="noreferrer" className="underline">
+                    <a href={i.found.url} target="_blank" rel="noreferrer">
                       {i.found.name}
                     </a>
                   ) : (
@@ -99,17 +103,15 @@ function Result({ c }: { c: Check }) {
                   )}
                 </span>
               </td>
-              <td className="py-2 pr-3 text-right">{i.found ? usd(i.qty * i.found.price_cents) : "–"}</td>
-              <td className={`py-2 text-right ${i.found ? "" : "text-neutral-400"}`}>
-                {usd(i.qty * i.pod_price_cents)}
-              </td>
+              <td>{i.found ? usd(i.qty * i.found.price_cents) : "–"}</td>
+              <td className={i.found ? "" : "muted"}>{usd(i.qty * i.pod_price_cents)}</td>
             </tr>
           ))}
           {found.length > 0 && (
-            <tr className="border-t border-ink font-semibold">
-              <td className="py-2 pr-3">
+            <tr className="check__total">
+              <td>
                 {all ? "All items" : `The ${found.length} we could match`}
-                <span className="block text-xs font-normal text-neutral-500">
+                <span className="sub">
                   {c.delivery_cents === null
                     ? "Delivery fee not shown"
                     : c.delivery_cents === 0
@@ -118,13 +120,13 @@ function Result({ c }: { c: Check }) {
                   {c.minimum_cents ? `, ${usd(c.minimum_cents)} minimum` : ""}
                 </span>
               </td>
-              <td className="py-2 pr-3 text-right">{usd(c.items_cents)}</td>
-              <td className="py-2 text-right">{usd(ours)}</td>
+              <td>{usd(c.items_cents)}</td>
+              <td>{usd(ours)}</td>
             </tr>
           )}
         </tbody>
       </table>
-      <p className="mt-2 text-xs leading-relaxed text-neutral-500">
+      <p className="sub" style={{ lineHeight: 1.5 }}>
         {c.demo ? "Sample prices, not a real store. " : ""}
         Read{" "}
         {at.toLocaleString("en-US", {
@@ -135,7 +137,7 @@ function Result({ c }: { c: Check }) {
           timeZone: "America/New_York",
         })}{" "}
         from{" "}
-        <a href={c.source_url!} target="_blank" rel="noreferrer" className="underline">
+        <a href={c.source_url!} target="_blank" rel="noreferrer">
           {new URL(c.source_url!).hostname.replace("www.", "")}
         </a>
         . Brands and sizes can differ. Pod's prices are demo prices.
@@ -143,7 +145,7 @@ function Result({ c }: { c: Check }) {
         {c.replay_url && Date.now() - at.getTime() < 55 * 60_000 && (
           <>
             {" "}
-            <a href={c.replay_url} target="_blank" rel="noreferrer" className="underline">
+            <a href={c.replay_url} target="_blank" rel="noreferrer">
               Watch the recording
             </a>
           </>

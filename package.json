@@ -26,7 +26,6 @@
     "close": "tsx --env-file-if-exists=.env scripts/close.ts"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
@@ -37,7 +36,6 @@
     "esbuild": "^0.28.2",
     "netlify-cli": "^27.29.0",
     "prettier": "^3.10.2",
-    "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vite": "^8.4.2",

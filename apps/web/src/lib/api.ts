@@ -1,4 +1,4 @@
-import type { Service } from "../../../netlify/server/service.ts";
+import type { Service } from "../../../../netlify/server/service.ts";
 type Out<K extends keyof Service> = Awaited<ReturnType<Service[K]>>;
 export type Home = Out<"home">;
 export type Cart = Out<"cart">;

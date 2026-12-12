@@ -1,0 +1,662 @@
+{
+  "2-pct-milk": {
+    "title": "Amazon Brand - Happy Belly 2% Reduced Fat Milk, Gallon, 128 Ounces, Pasteurized",
+    "url": "https://m.media-amazon.com/images/I/31jtEIvZoOL.jpg"
+  },
+  "aa-batteries": {
+    "title": "Energizer L91BP-8 Ultimate Lithium AA Batteries (8-Pack)",
+    "url": "https://m.media-amazon.com/images/I/61QuQTxmcJL._AC_.jpg"
+  },
+  "all-purpose-cleaner": {
+    "title": "Lysol All-Purpose Cleaner, Sanitizing and Disinfecting Spray, To Clean and Deodorize, Lemon Breeze Scent, 32oz",
+    "url": "https://m.media-amazon.com/images/I/41WMIlBNxcL._AC_.jpg"
+  },
+  "all-purpose-flour": {
+    "title": "Pillsbury All Purpose Flour, 5 lb",
+    "url": "https://m.media-amazon.com/images/I/51sk-VVEXUL.jpg"
+  },
+  "almond-butter": {
+    "title": "Barney Butter, Almond Butter, 16 Ounce",
+    "url": "https://m.media-amazon.com/images/I/41zTqTG9V6L.jpg"
+  },
+  "almond-milk": {
+    "title": "Amazon Brand - Happy Belly Original Almond Milk (Unsweetened), 64 Fl Oz",
+    "url": "https://m.media-amazon.com/images/I/31qTijQT9XL.jpg"
+  },
+  "aluminum-foil": {
+    "title": "Reynolds Wrap Aluminum Foil, 75 Square Feet",
+    "url": "https://m.media-amazon.com/images/I/31GCLUqvSZL._AC_.jpg"
+  },
+  "apple-juice": {
+    "title": "Amazon Brand - Happy Belly 100% Apple Juice, 64 Fl Oz Bottle",
+    "url": "https://m.media-amazon.com/images/I/41G8Wk2yaGL.jpg"
+  },
+  "avocados": {
+    "title": "Medium Hass Avocado Conventional, 1 Each",
+    "url": "https://m.media-amazon.com/images/I/41J6a4UBZrL.jpg"
+  },
+  "baby-carrots": {
+    "title": "365 by Whole Foods Market, Baby Carrots, 16 Ounce",
+    "url": "https://m.media-amazon.com/images/I/41zLyj25-gL.jpg"
+  },
+  "baby-spinach": {
+    "title": "Satur Farms Baby Spinach, 5 oz Clamshell",
+    "url": "https://m.media-amazon.com/images/I/515YF7JVxtL.jpg"
+  },
+  "bananas": {
+    "title": "Bananas, One Bunch",
+    "url": "https://m.media-amazon.com/images/I/41JvAoqeMfL.jpg"
+  },
+  "basil-pesto": {
+    "title": "Filippo Berio Pesto, Classic Basil, 6.7 Ounce Glass Jar",
+    "url": "https://m.media-amazon.com/images/I/515GxEc2yyL.jpg"
+  },
+  "black-beans": {
+    "title": "365 Everyday Value, Organic Black Beans, 15 oz",
+    "url": "https://m.media-amazon.com/images/I/51Y3bF4OSUL.jpg"
+  },
+  "black-pepper": {
+    "title": "Amazon Brand - Happy Belly Coarse Ground Black Pepper, 3 Oz",
+    "url": "https://m.media-amazon.com/images/I/4120S8Y9YdL.jpg"
+  },
+  "blueberries": {
+    "title": "Berry Blueberry Conventional, 12 Ounce",
+    "url": "https://m.media-amazon.com/images/I/41dy94lButL.jpg"
+  },
+  "blueberry-muffins": {
+    "title": "Fresh Brand – Blueberry Muffins, 14 oz (4 ct)",
+    "url": "https://m.media-amazon.com/images/I/51hVt-L7lRL.jpg"
+  },
+  "broccoli-crowns": {
+    "title": "Broccoli Crowns, 16 oz",
+    "url": "https://m.media-amazon.com/images/I/310IdQr-45L.jpg"
+  },
+  "brown-rice": {
+    "title": "Happy Belly Brown Rice 2 lb",
+    "url": "https://m.media-amazon.com/images/I/41KotuWZedL.jpg"
+  },
+  "celery": {
+    "title": "Celery, 1 Bunch",
+    "url": "https://m.media-amazon.com/images/I/31BAnz4xMJL.jpg"
+  },
+  "cheese-crackers": {
+    "title": "Cheez-It Baked Snack Cheese Crackers, Extra Toasty, 12.4 oz Box",
+    "url": "https://m.media-amazon.com/images/I/51WuIU7NjJL.jpg"
+  },
+  "cheese-pizza": {
+    "title": "Red Baron Classic Four Cheese Pizza (Frozen), 21.06 Oz",
+    "url": "https://m.media-amazon.com/images/I/61AaiuXM8kL.jpg"
+  },
+  "cherry-tomatoes": {
+    "title": "Fresh Brand – Cherry Tomatoes, 10 oz",
+    "url": "https://m.media-amazon.com/images/I/41NZg1P5jpL.jpg"
+  },
+  "chicken-broth": {
+    "title": "Swanson Chicken Broth, 32 oz. Carton",
+    "url": "https://m.media-amazon.com/images/I/41Yi+1u9i2L.jpg"
+  },
+  "chicken-nuggets": {
+    "title": "Tyson Fully Cooked Fun Dinosaur Chicken Nuggets, 29 oz (Frozen)",
+    "url": "https://m.media-amazon.com/images/I/51D004li1tL.jpg"
+  },
+  "chickpeas": {
+    "title": "Bush's Best Garbanzo Beans (Chickpeas) 16 oz.",
+    "url": "https://m.media-amazon.com/images/I/51PRIIklYDL.jpg"
+  },
+  "chocolate-chip-cookies": {
+    "title": "CHIPS AHOY! Original Chocolate Chip Cookies, 13 oz",
+    "url": "https://m.media-amazon.com/images/I/51lZKrZyCvL.jpg"
+  },
+  "chocolate-ice-cream": {
+    "title": "Haagen-Dazs Ice Cream, Chocolate, 14 oz (Frozen)",
+    "url": "https://m.media-amazon.com/images/I/41a+1K-qCIL.jpg"
+  },
+  "cilantro": {
+    "title": "Cilantro, 1 Bunch",
+    "url": "https://m.media-amazon.com/images/I/51et2lLxWuL.jpg"
+  },
+  "coconut-water": {
+    "title": "Vita Coco Pure Coconut Water, 33.8 Fl Oz",
+    "url": "https://m.media-amazon.com/images/I/41CDlV-C4rL.jpg"
+  },
+  "coffee-beans": {
+    "title": "Starbucks Medium Roast Whole Bean Coffee — Breakfast Blend — 100% Arabica — 1 bag (12 oz.)",
+    "url": "https://m.media-amazon.com/images/I/41QaARbE0NL.jpg"
+  },
+  "cola": {
+    "title": "Coca-Cola Soda Soft Drink, 12 fl oz, 12 Pack",
+    "url": "https://m.media-amazon.com/images/I/41WO7aO4cML.jpg"
+  },
+  "cold-brew": {
+    "title": "SToK Cold Brew Coffee, Not Too Sweet, 48 oz. Bottle",
+    "url": "https://m.media-amazon.com/images/I/41Li9J5S+SL.jpg"
+  },
+  "corn-tortillas": {
+    "title": "La Banderita White Corn Tortillas, 18 ct",
+    "url": "https://m.media-amazon.com/images/I/51bLUpg++YL.jpg"
+  },
+  "cottage-cheese": {
+    "title": "DAISY BRAND 2% Cottage Cheese, 16 oz",
+    "url": "https://m.media-amazon.com/images/I/41jmiiSIq8L.jpg"
+  },
+  "cranberry-juice": {
+    "title": "Ocean Spray Cranberry Juice Cocktail, 3 Liter Bottle",
+    "url": "https://m.media-amazon.com/images/I/41kv95tZFWL.jpg"
+  },
+  "cream-cheese": {
+    "title": "Philadelphia Original Cream Cheese Brick (8 oz Box)",
+    "url": "https://m.media-amazon.com/images/I/41hv1lyjPTL.jpg"
+  },
+  "croissants": {
+    "title": "Whole Foods Market Butter Croissant 4 Count",
+    "url": "https://m.media-amazon.com/images/I/410lwkGpNBL.jpg"
+  },
+  "crushed-tomatoes": {
+    "title": "Contadina Crushed Tomatoes, 28 Oz",
+    "url": "https://m.media-amazon.com/images/I/513Nas1LbzL.jpg"
+  },
+  "cucumber": {
+    "title": "Cucumber, 1 Each",
+    "url": "https://m.media-amazon.com/images/I/41Vwiln62qL.jpg"
+  },
+  "dark-chocolate-bar": {
+    "title": "GHIRARDELLI Intense Dark Chocolate Bar, 86% Cacao, 3.17 Oz Bar",
+    "url": "https://m.media-amazon.com/images/I/41wclWbMlZL.jpg"
+  },
+  "diet-cola": {
+    "title": "Diet Coke Soda Soft Drink, 12 fl oz, 12 Pack",
+    "url": "https://m.media-amazon.com/images/I/41qd3OlTGyL.jpg"
+  },
+  "dijon-mustard": {
+    "title": "Amazon Brand - Happy Belly Dijon Mustard, Kosher, 12 Ounce",
+    "url": "https://m.media-amazon.com/images/I/41R54drxJnL.jpg"
+  },
+  "dish-soap": {
+    "title": "Dawn Ultra Dishwashing Liquid Dish Soap, Antibacterial Apple Blossom, 21.6 oz",
+    "url": "https://m.media-amazon.com/images/I/41oI5+0VNgL.jpg"
+  },
+  "dishwasher-pods": {
+    "title": "Cascade Complete Dishwasher Pods, Actionpacs Dishwasher Detergent, Fresh Scent with Dawn Power, 43 Count",
+    "url": "https://m.media-amazon.com/images/I/517iC3qL9qL._AC_.jpg"
+  },
+  "disinfecting-wipes": {
+    "title": "Lysol 77182Ea Disinfecting Wipes,80 Wipes/Tub, Lemon/Lime Blossom",
+    "url": "https://m.media-amazon.com/images/I/4128Sy-bbeL.jpg"
+  },
+  "dryer-sheets": {
+    "title": "Gain Original Dryer Sheets, 120 Count",
+    "url": "https://m.media-amazon.com/images/I/51mVq-WEClL._AC_.jpg"
+  },
+  "egg-whites": {
+    "title": "Organic Valley Liquid Organic Egg Whites, 16 oz",
+    "url": "https://m.media-amazon.com/images/I/51wINQpzJAL.jpg"
+  },
+  "english-muffins": {
+    "title": "Thomas' Original English Muffins, Plain, 13 oz, 6 count (Pack of 1)",
+    "url": "https://m.media-amazon.com/images/I/31-fA+L+D9L.jpg"
+  },
+  "everything-bagels": {
+    "title": "365 Everyday Value, Everything Bagels, 18 oz",
+    "url": "https://m.media-amazon.com/images/I/41FSkBJ4TXL.jpg"
+  },
+  "facial-tissues": {
+    "title": "Kleenex Professional Facial Tissue Cube for Business (21286), White, 3 Boxes / Bundle",
+    "url": "https://m.media-amazon.com/images/I/51Awbw-obJL._AC_.jpg"
+  },
+  "feta-crumbles": {
+    "title": "President All Natural Crumbled Feta Cheese, 6 oz",
+    "url": "https://m.media-amazon.com/images/I/51w597MYmTL._AC_.jpg"
+  },
+  "flour-tortillas": {
+    "title": "Old El Paso Flour Tortillas, For Soft Tacos and Fajitas, 10 ct., 8.2 oz.",
+    "url": "https://m.media-amazon.com/images/I/51TLwKbRzPL.jpg"
+  },
+  "french-fries": {
+    "title": "Nathan's Famous Jumbo Crinkle Cut French Fries, 28 oz (Frozen)",
+    "url": "https://m.media-amazon.com/images/I/51CCNJESiAL.jpg"
+  },
+  "fresh-basil": {
+    "title": "FRESH GREEN ORGANICS Organic Basil Herbs, 0.75 OZ",
+    "url": "https://m.media-amazon.com/images/I/41oOVFnXU+L.jpg"
+  },
+  "fresh-ginger": {
+    "title": "Fresh Ginger Root - 1lb",
+    "url": "https://m.media-amazon.com/images/I/41e6xBDGNyL.jpg"
+  },
+  "fresh-mozzarella": {
+    "title": "BelGioioso, Fresh Mozzarella, Ball, 8 oz",
+    "url": "https://m.media-amazon.com/images/I/51Ypw13-w2L.jpg"
+  },
+  "frozen-broccoli": {
+    "title": "Amazon Brand - Happy Belly Frozen Broccoli Florets, 12 Ounce",
+    "url": "https://m.media-amazon.com/images/I/41VbbY9NtxL.jpg"
+  },
+  "frozen-mixed-berries": {
+    "title": "Dole Frozen Mixed Berries (Strawberries, Blackberries, Blueberries & Raspberries), Naturally Gluten Free Fruit, Great fo",
+    "url": "https://m.media-amazon.com/images/I/41P+mMA1bhL.jpg"
+  },
+  "frozen-peas": {
+    "title": "Amazon Brand - Happy Belly Green Peas, 12 Ounce (Frozen)",
+    "url": "https://m.media-amazon.com/images/I/41nkYN9ulcL.jpg"
+  },
+  "frozen-waffles": {
+    "title": "Eggo Frozen Waffles, Frozen Breakfast, Resealable, Homestyle, 12.3oz Box (10 Waffles)",
+    "url": "https://m.media-amazon.com/images/I/41rsfPNw6wL.jpg"
+  },
+  "gala-apples": {
+    "title": "Gala Apples Fresh Produce Fruit, 3 LB Bag",
+    "url": "https://m.media-amazon.com/images/I/51conNadQtL.jpg"
+  },
+  "garlic": {
+    "title": "Garlic, 1 ct",
+    "url": "https://m.media-amazon.com/images/I/21iIxTn-MUL.jpg"
+  },
+  "ginger-ale": {
+    "title": "Canada Dry Ginger Ale Soda, 12 fl oz cans, 12 pack",
+    "url": "https://m.media-amazon.com/images/I/51HKb1diWMS.jpg"
+  },
+  "glass-cleaner": {
+    "title": "Windex Glass and Window Cleaner Spray Bottle, Original Blue, 23 fl oz",
+    "url": "https://m.media-amazon.com/images/I/41LQViDF1bL._AC_.jpg"
+  },
+  "graham-crackers": {
+    "title": "Amazon Brand - Happy Belly Honey Graham Crackers, 14.4 Ounce",
+    "url": "https://m.media-amazon.com/images/I/51vFyimYRTL.jpg"
+  },
+  "granola": {
+    "title": "Bear Naked Granola Cereal, Whole Grain Granola, Breakfast Snacks, Maple Pecan, 12oz Bag (1 Bag)",
+    "url": "https://m.media-amazon.com/images/I/417OThMepVL.jpg"
+  },
+  "granola-bars": {
+    "title": "Nature Valley Granola Bars, Sweet And Salty Nut, Cashew, 1.2 Oz Bars, 6 Ct",
+    "url": "https://m.media-amazon.com/images/I/61Uj+2J91BL.jpg"
+  },
+  "granulated-sugar": {
+    "title": "Domino, Granulated White Sugar, 4 lb,packaging may vary",
+    "url": "https://m.media-amazon.com/images/I/41bHvP92RdL.jpg"
+  },
+  "greek-yogurt": {
+    "title": "Chobani Non-fat Greek Yogurt, Plain 32oz",
+    "url": "https://m.media-amazon.com/images/I/414lwO6do5L.jpg"
+  },
+  "green-tea": {
+    "title": "Bigelow Classic Green Tea Decaffeinated, 20 ct",
+    "url": "https://m.media-amazon.com/images/I/41-cemO7tQL.jpg"
+  },
+  "ground-beef": {
+    "title": "85% Lean Ground Beef, 1 lb",
+    "url": "https://m.media-amazon.com/images/I/41Ctksg8OCL.jpg"
+  },
+  "ground-coffee": {
+    "title": "McCafe Medium Roast Ground Coffee, Premium Roast Decaf, 12 Oz",
+    "url": "https://m.media-amazon.com/images/I/411nlmIpcaL.jpg"
+  },
+  "guacamole": {
+    "title": "365 by Whole Foods Market Guacamole, Traditional, 8 Ounce",
+    "url": "https://m.media-amazon.com/images/I/41YkuvNi1JL.jpg"
+  },
+  "half-and-half": {
+    "title": "Hood Ultra-Pasteurized Half and Half, 32 oz",
+    "url": "https://m.media-amazon.com/images/I/41uOdR9lw6L.jpg"
+  },
+  "hamburger-buns": {
+    "title": "Wonder Bread Classic Hamburger Buns - 15 oz Package",
+    "url": "https://m.media-amazon.com/images/I/516-IsyAJaL.jpg"
+  },
+  "hand-soap": {
+    "title": "Dawn Ultra Antibacterial Hand Soap, Dishwashing Liquid Dish Soap, Apple Blossom Scent, 19.4 fl oz",
+    "url": "https://m.media-amazon.com/images/I/41ytDotpNjS._AC_.jpg"
+  },
+  "heavy-cream": {
+    "title": "Amazon Brand - Happy Belly Heavy Whipping Cream, Ultra-Pasteurized, Kosher, Pint, 16 Fl Oz",
+    "url": "https://m.media-amazon.com/images/I/41zYmoAguWL.jpg"
+  },
+  "honey": {
+    "title": "Amazon Brand - Happy Belly Clover Honey, 16 Ounce",
+    "url": "https://m.media-amazon.com/images/I/41tUPNlYK8L.jpg"
+  },
+  "honeycrisp-apples": {
+    "title": "Honeycrisp Apples, 2 lb Bag",
+    "url": "https://m.media-amazon.com/images/I/510-yIy5t7L.jpg"
+  },
+  "hot-dog-buns": {
+    "title": "Wonder Bread Classic Hot Dog Buns - 13 oz",
+    "url": "https://m.media-amazon.com/images/I/51Lp8C8w2iL.jpg"
+  },
+  "hot-sauce": {
+    "title": "Tapatio Salsa Picante Hot Sauce, 10 oz",
+    "url": "https://m.media-amazon.com/images/I/414CNfwWK6L.jpg"
+  },
+  "hummus": {
+    "title": "Sabra Classic Hummus, Great Hummus for Dipping, Snacking and Sharing, 10 Oz Tub",
+    "url": "https://m.media-amazon.com/images/I/51OP2wLGfCL.jpg"
+  },
+  "ice": {
+    "title": "Arctic Glacier Ice Cubes Bag, 5lb(frozen)",
+    "url": "https://m.media-amazon.com/images/I/51JhzPF5RiL.jpg"
+  },
+  "jasmine-rice": {
+    "title": "Goya Thai Jasmine Rice 5 lbs",
+    "url": "https://m.media-amazon.com/images/I/51F72Iy7qpL.jpg"
+  },
+  "ketchup": {
+    "title": "Hunt's Tomato Ketchup, 20 oz",
+    "url": "https://m.media-amazon.com/images/I/41uBftPpH7L.jpg"
+  },
+  "kombucha": {
+    "title": "Gt's Organic Kombucha, Original, 16 Ounce",
+    "url": "https://m.media-amazon.com/images/I/417W7cI0+7L._AC_.jpg"
+  },
+  "lactose-free-milk": {
+    "title": "Fairlife 2% Reduced Fat Ultra Filtered Milk, Lactose Free, 52 Fl Oz",
+    "url": "https://m.media-amazon.com/images/I/41hlrRVdMbL.jpg"
+  },
+  "large-eggs": {
+    "title": "Vital Farms Large Grade A Eggs, 12 CT",
+    "url": "https://m.media-amazon.com/images/I/41ehbADywTL.jpg"
+  },
+  "laundry-detergent": {
+    "title": "Tide Liquid Laundry Detergent, Clean Breeze, 100 Fl Oz",
+    "url": "https://m.media-amazon.com/images/I/518tCwdh+CL._AC_.jpg"
+  },
+  "lemonade": {
+    "title": "Simply Lemonade All Natural, 52 Fl Oz Bottle",
+    "url": "https://m.media-amazon.com/images/I/31n0rveRBvL.jpg"
+  },
+  "lemons": {
+    "title": "Lemon Reg Conventional, 1 Each",
+    "url": "https://m.media-amazon.com/images/I/31f904os6YL.jpg"
+  },
+  "limes": {
+    "title": "Lime Regular Conventional, 1 Each",
+    "url": "https://m.media-amazon.com/images/I/41-YkCxo02L.jpg"
+  },
+  "maple-syrup": {
+    "title": "Maple Grove Farms Pure Maple Syrup, 12.5 Oz",
+    "url": "https://m.media-amazon.com/images/I/41N-XefjmkL.jpg"
+  },
+  "marinara-sauce": {
+    "title": "Bertolli, Pasta Sauce, Traditional Marinara, 24 oz",
+    "url": "https://m.media-amazon.com/images/I/41Ce5CobPvL.jpg"
+  },
+  "mayonnaise": {
+    "title": "Hellmann's Mayonnaise Real Mayo 1 ct For A Creamy Sandwich Spread or Condiment Rich in Omega-3 ALA, Gluten Free 30 oz",
+    "url": "https://m.media-amazon.com/images/I/41RYhW-gUdL.jpg"
+  },
+  "multigrain-bread": {
+    "title": "Amazon Brand - Happy Belly Multigrain Sandwich Bread, 24 Ounce",
+    "url": "https://m.media-amazon.com/images/I/41McgGtYIWL.jpg"
+  },
+  "naan": {
+    "title": "Stonefire, Indian Naan Bread, Original 8.8 oz",
+    "url": "https://m.media-amazon.com/images/I/51HnZs0FExL.jpg"
+  },
+  "navel-oranges": {
+    "title": "Navel Oranges, 3 lb",
+    "url": "https://m.media-amazon.com/images/I/5161vpJzbpL.jpg"
+  },
+  "oat-milk": {
+    "title": "Oatly Full Fat Oat Milk, 64 Fl Oz",
+    "url": "https://m.media-amazon.com/images/I/51CRcGP6dML.jpg"
+  },
+  "olive-oil": {
+    "title": "AmazonFresh Mediterranean Extra Virgin Olive Oil, 16.9 fl oz (500mL)",
+    "url": "https://m.media-amazon.com/images/I/41N5srhMmWL.jpg"
+  },
+  "orange-juice": {
+    "title": "Tropicana Orange Juice, No Pulp, 52 Fl Oz",
+    "url": "https://m.media-amazon.com/images/I/41WY23345QL.jpg"
+  },
+  "organic-eggs": {
+    "title": "Organic Valley Large Brown Free Range Eggs, Original 12 Count",
+    "url": "https://m.media-amazon.com/images/I/41F9rp-FicL.jpg"
+  },
+  "pancake-mix": {
+    "title": "Mrs. Butterworth's Complete Buttermilk Pancake and Waffle Mix, 32 oz",
+    "url": "https://m.media-amazon.com/images/I/51eUUFZo0+L.jpg"
+  },
+  "paper-towels": {
+    "title": "Scott Paper Towels, Choose-A-Sheet - 6 Mega Rolls = 11 Regular Rolls (102 Sheets Per Roll)",
+    "url": "https://m.media-amazon.com/images/I/51mywI6wAsL._AC_.jpg"
+  },
+  "parmesan-wedge": {
+    "title": "Parmesan",
+    "url": "https://www.themealdb.com/images/ingredients/Parmesan.png"
+  },
+  "peanut-butter": {
+    "title": "Jif Creamy Peanut Butter, 16 Ounces",
+    "url": "https://m.media-amazon.com/images/I/41cBqElBwJL.jpg"
+  },
+  "penne": {
+    "title": "Barilla Penne Pasta, 16 Oz",
+    "url": "https://m.media-amazon.com/images/I/412Xi4KRewL.jpg"
+  },
+  "pepperoni-pizza": {
+    "title": "Red Baron, Classic Pepperoni Pizza, 20.60 oz (Frozen)",
+    "url": "https://m.media-amazon.com/images/I/61q71Jh4n-L.jpg"
+  },
+  "pita-bread": {
+    "title": "Roman's Bakehouse Pita Bread Original, 8.8oz",
+    "url": "https://m.media-amazon.com/images/I/51nMEpFD0HL.jpg"
+  },
+  "plain-bagels": {
+    "title": "365 by Whole Foods Market, Bagels, Plain (6 Bagels), 18 Ounce",
+    "url": "https://m.media-amazon.com/images/I/313H5vjvEBL.jpg"
+  },
+  "plastic-wrap": {
+    "title": "Glad ClingWrap Plastic Wrap - 200 Square Foot Roll (Package May Vary)",
+    "url": "https://m.media-amazon.com/images/I/41llpLMqlzL._AC_.jpg"
+  },
+  "popcorn": {
+    "title": "Lesser Evil Avocado-Licious Popcorn, 5 Oz",
+    "url": "https://m.media-amazon.com/images/I/41EIEBCq0KL.jpg"
+  },
+  "potato-chips": {
+    "title": "Kettle Brand Potato Chips, Less Fat Sea Salt Kettle Chips, 8 Oz",
+    "url": "https://m.media-amazon.com/images/I/416YHVgm4SL.jpg"
+  },
+  "pretzels": {
+    "title": "Rold Gold Sticks Pretzels, 16 Ounce",
+    "url": "https://m.media-amazon.com/images/I/51U0T5h-efL.jpg"
+  },
+  "quinoa": {
+    "title": "365 by Whole Foods Market, Organic White Quinoa, 16 Ounce",
+    "url": "https://m.media-amazon.com/images/I/41gKTKyURYL.jpg"
+  },
+  "raspberries": {
+    "title": "Red Raspberry Conventional, 6 Ounce",
+    "url": "https://m.media-amazon.com/images/I/415cvN7L32L.jpg"
+  },
+  "red-bell-pepper": {
+    "title": "Red Bell Pepper, 1 Each",
+    "url": "https://m.media-amazon.com/images/I/31QFdkw+OaL.jpg"
+  },
+  "red-grapes": {
+    "title": "Red Seedless Grapes (Clamshell), 2 lb",
+    "url": "https://m.media-amazon.com/images/I/41EXSkox1bL.jpg"
+  },
+  "red-onion": {
+    "title": "Red Onion, 1 Each",
+    "url": "https://m.media-amazon.com/images/I/413PKvGLy2L.jpg"
+  },
+  "rice-cakes": {
+    "title": "Quaker Rice Cakes, Lightly Salted, 4.47 oz",
+    "url": "https://m.media-amazon.com/images/I/41zFMlzPAWL.jpg"
+  },
+  "roasted-almonds": {
+    "title": "Amazon Brand - Happy Belly Roasted & Lightly Salted Almonds, 24 Ounce",
+    "url": "https://m.media-amazon.com/images/I/41FBRSZ74sS.jpg"
+  },
+  "rolled-oats": {
+    "title": "365 by Whole Foods Market, Organic Old-Fashioned Rolled Oats, 42 Ounce",
+    "url": "https://m.media-amazon.com/images/I/41337nSz4UL.jpg"
+  },
+  "roma-tomatoes": {
+    "title": "Sunset Organic Roma Tomatoes, 1 lb",
+    "url": "https://m.media-amazon.com/images/I/51yLl-Ng-7L.jpg"
+  },
+  "romaine-hearts": {
+    "title": "PRODUCE Organic Romaine Hearts, 3 CT",
+    "url": "https://m.media-amazon.com/images/I/51McGMdBrjL.jpg"
+  },
+  "russet-potatoes": {
+    "title": "Fresh Brand – Russet Potatoes, 5 lb",
+    "url": "https://m.media-amazon.com/images/I/41i0kFzDj8L.jpg"
+  },
+  "salsa": {
+    "title": "Amazon Kitchen, Chunky Salsa, Medium, 16 oz",
+    "url": "https://m.media-amazon.com/images/I/51yXCkehboL.jpg"
+  },
+  "salted-butter": {
+    "title": "365 by Whole Foods Market, Butter Salted, 16 Ounce",
+    "url": "https://m.media-amazon.com/images/I/41NaSTA8ESL.jpg"
+  },
+  "sandwich-bags": {
+    "title": "Ziploc Bag, Sandwich, 100 Count",
+    "url": "https://m.media-amazon.com/images/I/41bldVS03JL._AC_.jpg"
+  },
+  "sea-salt": {
+    "title": "Amazon Brand - Happy Belly Sea Salt, Fine Ground, 16 Ounce",
+    "url": "https://m.media-amazon.com/images/I/41vTkemOFmS.jpg"
+  },
+  "shredded-cheddar": {
+    "title": "Sargento Shredded Mild Natural Cheddar Cheese, 8 oz.",
+    "url": "https://m.media-amazon.com/images/I/41UmXuX5mdL.jpg"
+  },
+  "shrimp-dumplings": {
+    "title": "Kikka Shrimp Dumpling, 6 oz",
+    "url": "https://m.media-amazon.com/images/I/51Sbhh-iuXL.jpg"
+  },
+  "skim-milk": {
+    "title": "Dairy Pure, Milk, Fat Free, Half gallon",
+    "url": "https://m.media-amazon.com/images/I/31H4lyp5UOL.jpg"
+  },
+  "sliced-provolone": {
+    "title": "Dietz & Watson Pre-Sliced Provolone Cheese, 8 Ounce",
+    "url": "https://m.media-amazon.com/images/I/41NHuWIZ8XL.jpg"
+  },
+  "sour-cream": {
+    "title": "Daisy Sour Cream, 16 oz",
+    "url": "https://m.media-amazon.com/images/I/41UG5VVO4wL.jpg"
+  },
+  "sourdough-loaf": {
+    "title": "365 by Whole Foods Market, Bread Sourdough California, 24 Ounce",
+    "url": "https://m.media-amazon.com/images/I/31RaKFahSRL.jpg"
+  },
+  "soy-sauce": {
+    "title": "Yamasa Soy Sauce, 15.5 Ounce",
+    "url": "https://m.media-amazon.com/images/I/316TR6JrheL.jpg"
+  },
+  "spaghetti": {
+    "title": "365 by Whole Foods Market, Spaghetti, 16 Ounce",
+    "url": "https://m.media-amazon.com/images/I/31InOI7cnmL.jpg"
+  },
+  "sparkling-water": {
+    "title": "365 by Whole Foods Market, Plain Sparkling Water, 12 Fl Oz",
+    "url": "https://m.media-amazon.com/images/I/31-h-yBczGL.jpg"
+  },
+  "sponges": {
+    "title": "Amazon Basics Non-Scratch Sponges, 6-Pack, Blue",
+    "url": "https://m.media-amazon.com/images/I/5160hrnt8cL._AC_.jpg"
+  },
+  "sports-drink": {
+    "title": "Gatorade Berry Thirst Quencher, 12 Fl Oz Bottles, 6 Pack",
+    "url": "https://m.media-amazon.com/images/I/51UtHA5hH8L.jpg"
+  },
+  "spring-mix": {
+    "title": "Taylor Farms Spring Mix, 5 Oz",
+    "url": "https://m.media-amazon.com/images/I/41vCQH1acBL.jpg"
+  },
+  "spring-water": {
+    "title": "Water",
+    "url": "https://www.themealdb.com/images/ingredients/Water.png"
+  },
+  "strawberries": {
+    "title": "Produce Strawberries, 1 lb",
+    "url": "https://m.media-amazon.com/images/I/512D4f4-SsL.jpg"
+  },
+  "strawberry-jam": {
+    "title": "Smucker's Seedless Strawberry Jam, 18 Ounces",
+    "url": "https://m.media-amazon.com/images/I/515tGy-At9L.jpg"
+  },
+  "strawberry-yogurt": {
+    "title": "Chobani® Non-Fat Greek Yogurt Strawberry on the Bottom 5.3oz",
+    "url": "https://m.media-amazon.com/images/I/41l96jhi-hL.jpg"
+  },
+  "string-cheese": {
+    "title": "Kraft String Cheese Mozzarella Cheese Snacks (12 ct Sticks)",
+    "url": "https://m.media-amazon.com/images/I/51nJBOmz6oL.jpg"
+  },
+  "sweet-potatoes": {
+    "title": "Sweet Potatoes (White Flesh), 2 lb",
+    "url": "https://m.media-amazon.com/images/I/51Dq+VDuWdS.jpg"
+  },
+  "taco-seasoning": {
+    "title": "McCormick, Mild Taco Seasoning Mix Packet, 1 Oz",
+    "url": "https://m.media-amazon.com/images/I/51lz3UV9gtL.jpg"
+  },
+  "taco-shells": {
+    "title": "Ortega Taco Shells Yellow Corn, 5.8 Oz, 12 Ct",
+    "url": "https://m.media-amazon.com/images/I/51+NGtPR+IL.jpg"
+  },
+  "toasted-oat-cereal": {
+    "title": "Cheerios, Gluten Free, Cereal with Whole Grain Oats, 18 oz",
+    "url": "https://m.media-amazon.com/images/I/51Z4iau65UL.jpg"
+  },
+  "toilet-paper": {
+    "title": "Cottonelle Ultra ComfortCare Soft Toilet Paper, 12 Double Rolls, Bath Tissue",
+    "url": "https://m.media-amazon.com/images/I/41fiHL5rcyL._AC_.jpg"
+  },
+  "tortilla-chips": {
+    "title": "Calidad White Corn Tortilla Chips, 12 Oz",
+    "url": "https://m.media-amazon.com/images/I/51kDxg-YHqL.jpg"
+  },
+  "trail-mix": {
+    "title": "Back To Nature Trail Mix, Cashew Almond Pistachio Blend, 9 Oz",
+    "url": "https://m.media-amazon.com/images/I/51Zua6ab-aL.jpg"
+  },
+  "trash-bags": {
+    "title": "Hefty Tall Kitchen Trash Bags, Scent Free, 45 Ct",
+    "url": "https://m.media-amazon.com/images/I/51wBbggXq2L._AC_.jpg"
+  },
+  "tuna-in-water": {
+    "title": "StarKist Chunk Light Tuna in Water - 2.6 oz Pouch (Pack of 4)",
+    "url": "https://m.media-amazon.com/images/I/51dE0yszwaL.jpg"
+  },
+  "unsalted-butter": {
+    "title": "365 by Whole Foods Market, Butter Unsalted, 16 Ounce",
+    "url": "https://m.media-amazon.com/images/I/41KX2Q6yHPL.jpg"
+  },
+  "vanilla-ice-cream": {
+    "title": "Amazon Brand - Happy Belly Vanilla Ice Cream, 48 Fl Oz (Frozen)",
+    "url": "https://m.media-amazon.com/images/I/413v0+tr+XL.jpg"
+  },
+  "vanilla-skyr": {
+    "title": "Icelandic Provisions 5.3oz Traditional Skyr Yogurt, Vanilla, Icelandic Cultured Dairy Product With 15g Protein/Serving |",
+    "url": "https://m.media-amazon.com/images/I/41zF0-xEHsL.jpg"
+  },
+  "veggie-burgers": {
+    "title": "BOCA All American Veggie Burgers, 4 ct Box",
+    "url": "https://m.media-amazon.com/images/I/51tbILqTnzL.jpg"
+  },
+  "white-mushrooms": {
+    "title": "Whole White Mushrooms, 8 oz",
+    "url": "https://m.media-amazon.com/images/I/41waEP-xDQL.jpg"
+  },
+  "white-sandwich-bread": {
+    "title": "Sara Lee Classic White Sandwich Bread, 20 Oz Loaf of White Bread With No Artificial Colors or Flavors",
+    "url": "https://m.media-amazon.com/images/I/41Kw8ZjLmmS.jpg"
+  },
+  "whole-milk": {
+    "title": "Amazon Brand - Happy Belly Whole Milk, Gallon, 128 Ounces",
+    "url": "https://m.media-amazon.com/images/I/31XWARKYtSL.jpg"
+  },
+  "whole-wheat-bread": {
+    "title": "Nature's Own 100% Whole Wheat Bread Loaf - 20 oz Bag",
+    "url": "https://m.media-amazon.com/images/I/41Xy8qAp3SL.jpg"
+  },
+  "yellow-onions": {
+    "title": "PRODUCE Bagged Yellow Onions, 32 OZ",
+    "url": "https://m.media-amazon.com/images/I/51ijXRVYl4L.jpg"
+  }
+}

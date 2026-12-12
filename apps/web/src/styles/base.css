@@ -1,0 +1,165 @@
+/*
+ * Base + primitives.
+ * The designs use the browser's default content-box sizing (only .scr is
+ * border-box), so there is deliberately no global box-sizing reset here:
+ * outlined buttons, chips and steppers come out 2px taller than filled ones,
+ * exactly as on the canvas.
+ */
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--pod-font);
+  color: var(--pod-ink);
+  background: #e9e9e7;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+a {
+  color: var(--pod-ink);
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--pod-ink);
+  outline-offset: 2px;
+}
+
+.on-dark :focus-visible {
+  outline-color: var(--pod-yellow);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Device frame ---------- */
+.device {
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 0;
+  box-sizing: border-box;
+}
+
+.device__screen {
+  position: relative;
+  width: var(--pod-device-w);
+  height: var(--pod-device-h);
+  overflow: hidden;
+  background: var(--pod-paper);
+  border-radius: 48px;
+  box-shadow:
+    0 0 0 11px #111111,
+    0 0 0 12px #2a2a2a,
+    0 40px 90px rgba(0, 0, 0, 0.22);
+  isolation: isolate;
+}
+
+/* On a phone, the app is the whole viewport. */
+@media (max-width: 500px) {
+  body {
+    background: var(--pod-paper);
+  }
+  .device {
+    padding: 0;
+    min-height: 100%;
+    height: 100%;
+  }
+  .device__screen {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+/* ---------- Screen ---------- */
+.screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.scr {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  background: var(--pod-paper);
+  font-family: var(--pod-font);
+  color: var(--pod-ink);
+  display: flex;
+  flex-direction: column;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.scr::-webkit-scrollbar {
+  display: none;
+}
+
+.scr--pad {
+  padding: 8px 16px 24px;
+}
+
+/* ---------- Type ---------- */
+.t1 {
+  font-size: 28px;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.t2 {
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.sub {
+  font-size: 13px;
+  color: var(--pod-muted);
+}
+
+.muted {
+  color: var(--pod-muted);
+}
+
+.section-label {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* ---------- Surfaces ---------- */
+.card {
+  border: 1px solid var(--pod-line);
+  border-radius: var(--pod-r-card);
+  background: var(--pod-paper);
+}
+
+.divider-row {
+  border-bottom: 1px solid var(--pod-line);
+}

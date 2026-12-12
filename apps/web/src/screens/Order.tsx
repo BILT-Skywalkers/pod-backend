@@ -1,25 +1,34 @@
-import { useState } from "react";
-import type { Order as Data } from "../api.ts";
-import { usePay } from "../pay.tsx";
-import { useLivePods } from "../live.ts";
-import { Button, Header, Loading, Logo, Notice, go, usd, useApi } from "../ui.tsx";
-import { time } from "./Matches.tsx";
+/* 4 Whole: your order, from card hold to confirmed */
+import { useState, type ReactNode } from "react";
+import { useParams } from "react-router-dom";
+import { usePay } from "../components/Pay.tsx";
+import { PodLogo } from "../components/PodLogo.tsx";
+import { Loading, Notice } from "../components/Status.tsx";
+import { ActionStack, BackLink, Button, ButtonLink, DetailRow, Screen } from "../components/ui.tsx";
+import type { Order as Data } from "../lib/api.ts";
+import { time, usd } from "../lib/format.ts";
+import { useLivePods } from "../lib/live.ts";
+import { useApi } from "../lib/useApi.ts";
 
-export function Order({ podId }: { podId: string }) {
-  const { data: o, error, load } = useApi<Data>(`/orders/${podId}`, 3_000);
+export function Order() {
+  const { podId = "" } = useParams();
+  const { data: o, error, load } = useApi<Data>(`/orders/${encodeURIComponent(podId)}`, 3_000);
   useLivePods([podId], load);
   const [problem, setProblem] = useState<string | null>(null);
   const { start, busy, sheet } = usePay(setProblem, () => void load());
-  if (!o)
-    return (
-      <>
-        <Header title="Your order" back="/" />
-        <Loading error={error} retry={load} />
-      </>
-    );
+  const shell = (children: ReactNode) => (
+    <Screen label="Your order" className="scr--pad" overlay={sheet}>
+      <div className="topbar">
+        <BackLink to="/orders" label="Back to orders" />
+        <span />
+      </div>
+      {children}
+    </Screen>
+  );
+  if (!o) return shell(<Loading error={error} retry={load} />);
+
   const { pod, share } = o;
   const alone = o.kind === "alone";
-
   const ended = pod.status === "CANCELED" || pod.status === "CONFIRMED";
   if (share.state === "RETRY" || (share.state === "DROPPED" && !ended)) {
     const retry = () =>
@@ -28,24 +37,27 @@ export function Order({ podId }: { podId: string }) {
         body: alone ? {} : { pod_id: podId },
         amount_cents: share.pay_cents,
       });
-    return (
-      <div className="flex min-h-dvh flex-col justify-center gap-4 p-6 text-center">
-        {sheet}
-        <h1 className="text-2xl font-bold">Your card didn't go through</h1>
-        <p className="text-neutral-600">
-          {share.retry_until && !alone
-            ? "Try again within 15 minutes to keep your spot."
-            : "Try again to place your order."}{" "}
-          You haven't been charged.
-        </p>
+    return shell(
+      <>
+        <div className="joined__hero" style={{ marginTop: 120 }}>
+          <h1 className="t1">Your card didn't go through</h1>
+          <div className="joined__lede">
+            {share.retry_until && !alone
+              ? "Try again within 15 minutes to keep your spot."
+              : "Try again to place your order."}{" "}
+            You haven't been charged.
+          </div>
+        </div>
         {problem && <Notice>{problem}</Notice>}
-        <Button disabled={busy} onClick={() => void retry()}>
-          {busy ? "Trying again…" : "Try again"}
-        </Button>
-        <Button tone="line" onClick={() => go("/cart")}>
-          Back to cart
-        </Button>
-      </div>
+        <ActionStack>
+          <Button variant="yellow" disabled={busy} onClick={() => void retry()}>
+            {busy ? "Trying again…" : "Try again"}
+          </Button>
+          <ButtonLink to="/cart" variant="outline">
+            Back to cart
+          </ButtonLink>
+        </ActionStack>
+      </>,
     );
   }
   const released = ["RELEASED", "RELEASE_DUE", "DROPPED"].includes(share.state);
@@ -85,45 +97,54 @@ export function Order({ podId }: { podId: string }) {
                   ? `The building cart is now at ${usd(pod.total_cents)}, so no one pays the small order fee.`
                   : `The building cart is at ${usd(pod.total_cents)}, with ${usd(pod.needed_cents)} to go.`;
   const card = o.card ? ` on ${o.card.brand[0]!.toUpperCase()}${o.card.brand.slice(1)} ${o.card.last4}` : "";
-  const row = (k: string, v: string, green = false) => (
-    <div className="flex justify-between gap-4 border-b border-neutral-200 py-3">
-      <dt className="text-neutral-500">{k}</dt>
-      <dd className={`text-right font-medium ${green ? "text-leaf" : ""}`}>{v}</dd>
-    </div>
-  );
-  return (
-    <div className="flex min-h-dvh flex-col px-5 pt-12 pb-5">
-      <div className="mx-auto grid size-36 place-items-center rounded-full bg-sun">
-        <Logo className="h-20" accent="#fff" />
+  const live = !released && !refunded;
+  return shell(
+    <>
+      <div className="joined__hero">
+        <div className="joined__badge">
+          <PodLogo width={80} height={84} strokeWidth={16} />
+        </div>
+        <h1 className="t1">{title}</h1>
+        <div className="joined__lede" aria-live="polite">
+          {lead}
+        </div>
       </div>
-      <h1 className="mt-5 text-center text-2xl font-bold">{title}</h1>
-      <p className="mx-auto mt-3 max-w-xs text-center text-neutral-600" aria-live="polite">
-        {lead}
-      </p>
-      <dl className="mt-8 text-sm">
-        {!released && !refunded && row("Delivery", pod.window)}
-        {!released && !refunded && row("Drop-off", o.dropoff)}
-        {!waiting && !released && !refunded && row(charged ? "Paid" : "Card hold", `${usd(share.pay_cents)}${card}`)}
-        {share.state === "HELD" &&
-          pod.status === "OPEN" &&
-          row("Charged", alone ? "When your order is placed" : `At ${time(pod.closes_at)}, when the cart locks`)}
-        {!waiting && !released && !refunded && share.saved_cents > 0 && row("You saved", usd(share.saved_cents), true)}
-        {!released && !refunded && row("Bilt points", `+${o.bilt_points_estimate} (would be earned)`)}
-      </dl>
+      <div style={{ marginTop: 24 }}>
+        {live && <DetailRow label="Delivery">{pod.window}</DetailRow>}
+        {live && <DetailRow label="Drop-off">{o.dropoff}</DetailRow>}
+        {live && !waiting && (
+          <DetailRow label={charged ? "Paid" : "Card hold"}>
+            {usd(share.pay_cents)}
+            {card}
+          </DetailRow>
+        )}
+        {share.state === "HELD" && pod.status === "OPEN" && (
+          <DetailRow label="Charged">
+            {alone ? "When your order is placed" : `At ${time(pod.closes_at)}, when the cart locks`}
+          </DetailRow>
+        )}
+        {live && !waiting && share.saved_cents > 0 && (
+          <DetailRow label="You saved">
+            <span style={{ color: "#14804A", fontWeight: 600 }}>{usd(share.saved_cents)}</span>
+          </DetailRow>
+        )}
+        {live && <DetailRow label="Bilt points">+{o.bilt_points_estimate} (would be earned)</DetailRow>}
+      </div>
       {share.state === "HELD" && !alone && pod.status === "OPEN" && (
-        <p className="mt-4 text-xs text-neutral-500">
+        <div style={{ marginTop: 14, fontSize: 13, lineHeight: 1.45, color: "#6B6B6B" }}>
           If the cart doesn't fill by {time(pod.closes_at)}, your hold is released automatically.
-        </p>
+        </div>
       )}
-      <div className="flex-1" />
-      {(released || refunded) && (
-        <Button className="mt-8" onClick={() => go("/matches")}>
-          Find another cart
-        </Button>
-      )}
-      <Button tone="ink" className={released || refunded ? "mt-2" : "mt-8"} onClick={() => go("/")}>
-        Done
-      </Button>
-    </div>
+      <ActionStack style={{ paddingTop: 18 }}>
+        {!live && (
+          <ButtonLink to="/cart/whole" variant="yellow">
+            Find another cart
+          </ButtonLink>
+        )}
+        <ButtonLink to="/shop" variant="dark">
+          Done
+        </ButtonLink>
+      </ActionStack>
+    </>,
   );
 }

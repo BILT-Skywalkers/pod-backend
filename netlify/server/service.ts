@@ -482,6 +482,8 @@ export function createService(
       return {
         building: m.building_name,
         unit: m.unit,
+        /** Until Bilt sign-in is live, everyone is the same sample member, and the app says so. */
+        demo_account: a.bilt.mode === "mock",
         open_carts: (await openPods(m, at)).length,
         saved: {
           month: at.toLocaleDateString("en-US", { month: "short", timeZone: "America/New_York" }),

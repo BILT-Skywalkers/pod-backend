@@ -1,91 +1,107 @@
-import type { Savings as Data } from "../api.ts";
-import { Loading, Logo, usd, useApi } from "../ui.tsx";
+/* 5 Savings */
+import { PodLogo } from "../components/PodLogo.tsx";
+import { Loading } from "../components/Status.tsx";
+import { DetailRow, Screen, TabBar } from "../components/ui.tsx";
+import type { Savings as Data } from "../lib/api.ts";
+import { day, usd, usdWhole } from "../lib/format.ts";
+import { useApi } from "../lib/useApi.ts";
 
 export function Savings() {
   const { data: s, error, load } = useApi<Data>("/savings");
-  if (!s) return <Loading error={error} retry={load} />;
+  if (!s)
+    return (
+      <Screen label="Savings" className="savings" overlay={<TabBar />}>
+        <h1 className="t1">Savings</h1>
+        <Loading error={error} retry={load} />
+      </Screen>
+    );
   const max = Math.max(1, ...s.weeks.map((w) => w.cents));
-  const row = (k: string, c: number) => (
-    <div className="flex justify-between border-b border-neutral-200 py-3">
-      <dt className="text-neutral-600">{k}</dt>
-      <dd className="font-semibold tabular-nums">{usd(c)}</dd>
-    </div>
-  );
   return (
-    <div className="space-y-6 px-5 pt-6 pb-28">
-      <h1 className="text-2xl font-bold">Savings</h1>
-      <div className="flex items-end justify-between">
+    <Screen label="Savings" className="savings" overlay={<TabBar />}>
+      <h1 className="t1">Savings</h1>
+      <div className="savings__summary">
         <div>
-          <p className="text-sm text-neutral-500">Saved in {s.month}</p>
-          <p className="text-4xl font-bold tabular-nums">{usd(s.saved_cents)}</p>
-          {s.pending_cents > 0 && <p className="text-sm text-neutral-500">Includes {usd(s.pending_cents)} pending</p>}
+          <div className="sub" style={{ fontSize: 14 }}>
+            Saved in {s.month}
+          </div>
+          <div className="savings__total">{usd(s.saved_cents)}</div>
+          {s.pending_cents > 0 && <div className="sub">Includes {usd(s.pending_cents)} pending</div>}
         </div>
-        <p className="text-right text-sm font-semibold">
-          {s.carts} {s.carts === 1 ? "cart" : "carts"}
-          <span className="block font-normal text-neutral-500">{usd(s.per_cart_cents)} per cart</span>
-        </p>
+        <div style={{ textAlign: "right" }}>
+          <div style={{ fontSize: 15, fontWeight: 600 }}>
+            {s.carts} {s.carts === 1 ? "cart" : "carts"}
+          </div>
+          <div className="sub">{usd(s.per_cart_cents)} per cart</div>
+        </div>
       </div>
-      <ul aria-label="Savings by week" className="grid auto-cols-fr grid-flow-col gap-3 text-center text-xs">
+
+      <div
+        className="week-chart"
+        role="img"
+        aria-label={`Savings by week: ${s.weeks.map((w) => `${w.label}, ${usd(w.cents)}`).join("; ")}`}
+      >
         {s.weeks.map((w) => (
-          <li key={w.label} className="flex flex-col justify-end">
-            <span className="mb-1 font-semibold tabular-nums">
-              {w.cents > 0 ? usd(w.cents) : <span className="sr-only">Nothing saved</span>}
-            </span>
-            <span
-              className={`mx-auto w-12 rounded-md ${w.cents === 0 ? "bg-neutral-200" : w.current ? "bg-sun" : "bg-ink"}`}
-              style={{ height: w.cents ? `${(96 * w.cents) / max}px` : "4px" }}
+          <div key={w.label} className="week-chart__col">
+            <span className="week-chart__amount">{w.cents > 0 ? usd(w.cents) : ""}</span>
+            <div
+              className="week-chart__bar"
+              style={{
+                height: w.cents ? Math.max(4, (92 * w.cents) / max) : 4,
+                background: w.cents === 0 ? "#EDEDED" : w.current ? "#FFD60A" : "#111111",
+              }}
             />
-            <span className="mt-2 text-neutral-500">
+            <span className="sub" style={{ fontSize: 11 }}>
               {w.label}
               {w.current && " (now)"}
             </span>
-          </li>
-        ))}
-      </ul>
-      <dl className="text-sm">
-        {row("Small order fees skipped", s.small_order_skipped_cents)}
-        {row("Delivery fees skipped", s.delivery_skipped_cents)}
-        {row("Store offer discounts", s.offers_cents)}
-      </dl>
-      {s.building && (
-        <div className="flex items-center justify-between rounded-2xl bg-mist p-4">
-          <div>
-            <p className="text-sm font-semibold">{s.building.name} saved together</p>
-            <p className="text-xs text-neutral-500">
-              This month, across {s.building.carts} carts{s.building.demo && " (demo data)"}
-            </p>
           </div>
-          <p className="font-bold tabular-nums">{usd(s.building.saved_cents)}</p>
+        ))}
+      </div>
+
+      <div style={{ marginTop: 18 }}>
+        <DetailRow label="Small order fees skipped" compact>
+          {usd(s.small_order_skipped_cents)}
+        </DetailRow>
+        <DetailRow label="Delivery fees skipped" compact>
+          {usd(s.delivery_skipped_cents)}
+        </DetailRow>
+        <DetailRow label="Store offer discounts" compact>
+          {usd(s.offers_cents)}
+        </DetailRow>
+      </div>
+
+      {s.building && (
+        <div className="building-savings">
+          <div>
+            <div style={{ fontSize: 14, fontWeight: 600 }}>{s.building.name} saved together</div>
+            <div className="sub">
+              This month, across {s.building.carts} carts{s.building.demo && " (demo data)"}
+            </div>
+          </div>
+          <span style={{ fontSize: 17, fontWeight: 700 }}>{usdWhole(s.building.saved_cents)}</span>
         </div>
       )}
-      <section>
-        <h2 className="font-semibold">Recent</h2>
-        <ul>
-          {s.recent.map((r) => (
-            <li key={r.at} className="flex items-center gap-3 border-b border-neutral-200 py-3">
-              <span className="grid size-10 place-items-center rounded-full bg-mist">
-                <Logo className="h-5" />
-              </span>
-              <div className="flex-1">
-                <p className="text-sm font-medium">{r.label}</p>
-                <p className="text-xs text-neutral-500">
-                  {new Date(r.at).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                    timeZone: "America/New_York",
-                  })}
-                  {r.status === "pending" && ", pending"}
-                </p>
-              </div>
-              <p
-                className={`text-sm font-semibold tabular-nums ${r.status === "pending" ? "text-neutral-500" : "text-leaf"}`}
-              >
-                {usd(r.saved_cents)}
-              </p>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </div>
+
+      <h2 className="section-label" style={{ margin: "16px 0 0" }}>
+        Recent
+      </h2>
+      {s.recent.map((r) => (
+        <div key={r.at} className="recent-row">
+          <div className="recent-row__icon">
+            <PodLogo width={22} height={23} strokeWidth={20} />
+          </div>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 15, fontWeight: 500 }}>{r.label}</div>
+            <div className="sub">
+              {day(r.at)}
+              {r.status === "pending" && ", pending"}
+            </div>
+          </div>
+          <span style={{ fontSize: 15, fontWeight: 600, color: r.status === "pending" ? "#6B6B6B" : "#14804A" }}>
+            {usd(r.saved_cents)}
+          </span>
+        </div>
+      ))}
+    </Screen>
   );
 }

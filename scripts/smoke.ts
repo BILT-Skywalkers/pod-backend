@@ -27,6 +27,13 @@ const json = async <T extends z.ZodType>(path: string, shape: T): Promise<z.infe
 await check("page loads", async () => {
   if (!(await get("/")).includes('id="root"')) throw new Error("not our page");
 });
+await check("screens open by link", async () => {
+  if (!(await get("/cart/whole")).includes('id="root"')) throw new Error("no page at /cart/whole");
+});
+await check("product photos", async () => {
+  const r = await fetch(`${base}/products/oat-milk.webp`);
+  if (!r.headers.get("content-type")?.includes("image")) throw new Error("not an image");
+});
 await check("server is up", async () => {
   await get("/api/health");
 });

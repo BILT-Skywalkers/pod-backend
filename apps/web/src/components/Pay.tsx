@@ -1,8 +1,11 @@
 import { loadWhop } from "@whop/elements";
 import { BrandingElement, CardElement, Payments, WhopElements, usePayments, useWhop } from "@whop/elements-react";
 import { useState, type ReactNode } from "react";
-import { api, type PaymentConfig, type Placed } from "./api.ts";
-import { Button, Notice, go, usd } from "./ui.tsx";
+import { api, type PaymentConfig, type Placed } from "../lib/api.ts";
+import { useNavigate } from "react-router-dom";
+import { usd } from "../lib/format.ts";
+import { Notice } from "./Status.tsx";
+import { Button } from "./ui.tsx";
 
 interface Request {
   path: string;
@@ -13,11 +16,12 @@ type LiveConfig = PaymentConfig & { account_id: string };
 
 /** Places a hold. Opens Whop's card form when payments are live; goes straight through on the mock. */
 export function usePay(onError: (message: string) => void, onPlaced?: () => void) {
+  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState<{ request: Request; config: LiveConfig } | null>(null);
   const placed = (o: Placed) => {
     setForm(null);
-    go(`/order/${o.pod.pod_id}`);
+    void navigate(`/orders/${o.pod.pod_id}`);
     onPlaced?.();
   };
   const start = async (request: Request) => {
@@ -50,18 +54,15 @@ interface SheetProps {
 }
 function CardSheet(props: SheetProps) {
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="pay-title"
-      className="fixed inset-0 z-10 flex items-end justify-center bg-black/40"
-    >
-      <div className="max-h-[92dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-3xl bg-white p-5">
+    <div role="dialog" aria-modal="true" aria-labelledby="pay-title" className="scrim scrim--sheet">
+      <div className="sheet">
         <div>
-          <h2 id="pay-title" className="text-xl font-bold">
+          <h2 id="pay-title" className="t2" style={{ margin: 0 }}>
             Hold {usd(props.request.amount_cents)} on your card
           </h2>
-          <p className="text-sm text-neutral-600">You're only charged when the cart locks.</p>
+          <p className="sub" style={{ margin: "4px 0 0", fontSize: 14 }}>
+            You're only charged when the cart locks.
+          </p>
         </div>
         <WhopElements elements={whop()} environment={props.config.environment}>
           <Payments accountId={props.config.account_id} currency="usd" amount={props.request.amount_cents}>
@@ -98,29 +99,30 @@ function CardForm({ request, config, onClose, onPlaced }: SheetProps) {
     }
   };
   return (
-    <div className="space-y-4">
+    <div className="sheet__form">
       {/* Not Whop's email field: that one asks returning buyers for a sign-in code in the middle of paying. */}
-      <label className="block text-sm font-medium">
-        Email for your receipt
+      <label className="field" style={{ marginTop: 0 }}>
+        <span className="field__label">Email for your receipt</span>
         <input
           type="email"
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@example.com"
-          className="mt-1 h-12 w-full rounded-lg border border-neutral-300 px-3 text-base font-normal"
+          className="sheet__input"
         />
       </label>
       <CardElement onChange={(e) => setComplete(e.complete)} />
       <BrandingElement />
       {problem && <Notice>{problem}</Notice>}
       <Button
+        variant="yellow"
         disabled={!complete || !/^\S+@\S+\.\S+$/.test(email.trim()) || busy || !payments}
         onClick={() => void submit()}
       >
         {busy ? "Placing your hold…" : `Hold ${usd(request.amount_cents)}`}
       </Button>
-      <Button tone="line" disabled={busy} onClick={onClose}>
+      <Button variant="outline" disabled={busy} onClick={onClose}>
         Cancel
       </Button>
     </div>

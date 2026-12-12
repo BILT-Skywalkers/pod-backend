@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { LiveMessage } from "../../../netlify/server/live.ts";
+import type { LiveMessage } from "../../../../netlify/server/live.ts";
 import { api, type Prompt } from "./api.ts";
 
 type Listener = (m: LiveMessage) => void;

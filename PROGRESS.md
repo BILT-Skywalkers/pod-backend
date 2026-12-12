@@ -16,6 +16,7 @@
 - **Closing on its own (Dec 12):** with a sandbox hold placed on the live site, AWS fired the workflow about 40 seconds after the deadline; the card was charged and the order confirmed in 12 more.
 - **Live totals:** `/ws` sends cart totals and the member's own prompt progress, nothing else. Screens fall back to polling.
 - **Phase 8, live price check (Dec 12):** on the matches screen, a String browser opens a real NYC grocer on Mercato for the building's ZIP and looks up the cart while the member watches (about 25 seconds). It shows the store's prices, delivery fee, source, time and a recording. Limits: 12 an hour per member, 40 a day in all.
+- **New frontend (Dec 12):** the `pod-frontend` design now runs on the real API: sign-in, Shop, Cart, Make a whole, order, Orders, Savings and Brands. Every product has a photo. Screens use real paths (`/shop`, `/cart/whole`, `/orders/:pod_id`).
 
 ## Before a demo
 1. `DATA_MODE=live npm run seed` resets the carts and restarts the demo clock at 5:00 PM. "Tonight" closes two hours later, for real: the workflow runs by itself.
@@ -23,6 +24,7 @@
 3. `npm run close -- pod_42` closes Tonight now instead of waiting. Add `--order-fails` to show everyone being refunded.
 
 ## Known gaps
+- **Demo-only screens, labeled in the app:** Bilt sign-in and the passcode don't check anything (everyone is the sample resident), and Brands shows sample deals with no backend.
 - **Pod's prices are demo prices**, so the price check shows both columns but makes no savings claim from them. It looks at one store, and says "No close match" when that store doesn't carry something.
 - Two holds can't be placed for one share, but if a request to Whop fails twice with no answer, a stray hold could exist. The webhook should void any hold with no matching share.
 - The billing address and ZIP are placeholders until the Bilt lease address is available.
@@ -42,7 +44,7 @@
 - **Claude sees the whole catalog at once** instead of calling a `search_catalog` tool, as the plan had it. With 165 products that is one call, faster, and under half a cent.
 - **Which store to check:** Gopuff, Trader Joe's and FreshDirect refuse automated visits, and Wegmans' terms forbid them. Mercato's robots.txt allows its shop pages, and its terms have no rule against automated access, though they do limit reuse of its content. So Pod reads a few pages only when a member asks, shows them only to that member with a link to the source, and stops if the store shows a CAPTCHA.
 - **Gopuff isn't scraped.** It answers every automated request with a 403, even robots.txt, so we'd need its approval or a feed through Bilt. Names, sizes and prices stay demo data.
-- **Product photos** come from TheMealDB (free for development and education; a public app-store release needs its paid plan). `npm run photos` refreshes them. 102 of 165 products have one; the rest, mostly household items and sodas, keep drawn icons.
+- **Product photos** are brand product shots from the Amazon Reviews 2023 research dataset (McAuley Lab), chosen per product in `scripts/photos.json`; two come from TheMealDB. `npm run photos` downloads them. Fine for a hackathon demo, but the images belong to their brands and need licensing, or a Gopuff/Bilt feed, before a real launch.
 - **Demo clock:** the app runs as if it's 5:00 PM on Dec 12, so "Tonight" still works overnight. `DEMO_CLOCK=off` uses real time.
 
 ## Design numbers

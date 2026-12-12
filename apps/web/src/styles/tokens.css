@@ -1,0 +1,36 @@
+/* Pod design tokens — values taken 1:1 from the "Pool — building cart flow" canvas. */
+:root {
+  /* Color */
+  --pod-ink: #111111;
+  --pod-paper: #ffffff;
+  --pod-yellow: #ffd60a;
+  --pod-muted: #6b6b6b;
+  --pod-line: #ebebeb;
+  --pod-surface: #f5f5f5;
+  --pod-track: #ededed;
+  --pod-green: #14804a;
+  --pod-tab-idle: #8a8a8a;
+  --pod-chevron: #9a9a9a;
+  --pod-on-dark-muted: #bdbdbd;
+  --pod-ring-idle: #d9d9d9;
+  --pod-ios-blue: #0a66d8;
+  --pod-ios-line: #d4d4d4;
+  --pod-slot-bg: #f1efea;
+  --pod-slot-ink: #8a8780;
+  --pod-photo-bg: #ece9e3;
+  --pod-scrim: rgba(0, 0, 0, 0.42);
+
+  /* Type */
+  --pod-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --pod-font-splash: Inter, var(--pod-font);
+
+  /* Radii */
+  --pod-r-btn: 12px;
+  --pod-r-card: 14px;
+  --pod-r-tile: 16px;
+
+  /* Device */
+  --pod-device-w: 390px;
+  --pod-device-h: 844px;
+  --pod-tabbar-h: 83px;
+}

@@ -2,6 +2,12 @@
   command = "npm run build"
   publish = "apps/web/dist"
 
+# The app uses real paths like /cart, so every unknown path loads the page. /api and /ws are matched first.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
 [build.environment]
   NODE_VERSION = "24"
 

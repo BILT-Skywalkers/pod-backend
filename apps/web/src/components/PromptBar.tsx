@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from "react";
-import { api, type Prompt } from "./api.ts";
-import { usePrompt } from "./live.ts";
-import { Icon, Logo, go } from "./ui.tsx";
+import { api, type Prompt } from "../lib/api.ts";
+import { usePrompt } from "../lib/live.ts";
+import { Link } from "react-router-dom";
+import { ChevronRight } from "./Icon.tsx";
+import { PodLogo } from "./PodLogo.tsx";
 
 const STAGES: Record<Prompt["stage"], string> = {
   queued: "Reading your message…",
@@ -44,38 +46,31 @@ export function PromptBar({ onDone }: { onDone: () => void }) {
           .join(" ")
       : null);
   return (
-    <section className="rounded-2xl border border-neutral-200 p-3">
-      <form onSubmit={send} className="flex items-center gap-2">
-        <Logo className="h-6 shrink-0" />
-        <label className="min-w-0 flex-1">
-          <span className="sr-only">Tell Pod what you need</span>
-          <input
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            maxLength={500}
-            disabled={busy}
-            placeholder="Taco night for 4"
-            className="h-11 w-full bg-transparent px-1 outline-none disabled:opacity-60"
-          />
-        </label>
-        <button
-          aria-label="Add these to my cart"
-          disabled={busy || !text.trim()}
-          className="grid size-11 shrink-0 place-items-center rounded-full bg-sun disabled:opacity-40"
-        >
-          <Icon name="next" className="size-5" />
+    <section className="prompt">
+      <form onSubmit={send} className="prompt__form">
+        <PodLogo width={24} height={25} strokeWidth={18} />
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          maxLength={500}
+          disabled={busy}
+          aria-label="Tell Pod what you need"
+          placeholder="Try: taco night for 4"
+        />
+        <button type="submit" aria-label="Add these to my cart" disabled={busy || !text.trim()}>
+          <ChevronRight size={18} color="#111111" />
         </button>
       </form>
-      <div aria-live="polite" className="text-sm">
+      <div aria-live="polite">
         {(busy || said || problem) && (
-          <p className={`px-1 pt-2 ${problem || p?.stage === "failed" ? "text-red-800" : "text-neutral-600"}`}>
+          <p className={`prompt__note ${problem || p?.stage === "failed" ? "is-problem" : ""}`}>
             {problem ?? (busy && p ? STAGES[p.stage] : said)}
           </p>
         )}
         {p?.stage === "done" && p.added.length > 0 && (
-          <button onClick={() => go("/cart")} className="min-h-11 px-1 font-semibold underline">
+          <Link to="/cart" className="prompt__link">
             Review in cart
-          </button>
+          </Link>
         )}
       </div>
     </section>

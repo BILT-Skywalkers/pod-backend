@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   DEMO_USER_ID,
@@ -168,4 +169,9 @@ describe("catalog", () => {
     for (const q of ["eggs", "milk", "bread"]) expect(searchCatalog(SEED_CATALOG, q).length).toBeGreaterThan(1);
     expect(searchCatalog(SEED_CATALOG, "oat milk")[0]?.product_id).toBe("oat-milk");
   });
+});
+
+it("every product has a photo, so no tile is ever blank", () => {
+  const files = new Set(readdirSync(new URL("../../../apps/web/public/products", import.meta.url)));
+  expect(SEED_CATALOG.filter((p) => !files.has(`${p.product_id}.webp`)).map((p) => p.product_id)).toEqual([]);
 });

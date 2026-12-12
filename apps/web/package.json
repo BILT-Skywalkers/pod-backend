@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@whop/elements": "^1.10.0",
-    "@whop/elements-react": "^1.10.0"
+    "@whop/elements-react": "^1.10.0",
+    "react-router-dom": "^6.30.6"
   }
 }
