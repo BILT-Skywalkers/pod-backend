@@ -18,6 +18,7 @@ async function get(path: string) {
   const r = await fetch(base + path, { signal: AbortSignal.timeout(30_000) });
   const text = await r.text();
   if (!r.ok) throw new Error(`${r.status} ${text.slice(0, 120)}`);
+  if (path.startsWith("/api") && text.startsWith("<")) throw new Error("got a web page, not the API");
   if (PRIVATE.test(text)) throw new Error(`leaks ${PRIVATE.exec(text)![1]}`);
   return text;
 }
