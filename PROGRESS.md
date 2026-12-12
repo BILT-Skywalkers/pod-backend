@@ -19,6 +19,7 @@
 - **New frontend (Dec 12):** the `pod-frontend` design now runs on the real API: sign-in, Shop, Cart, Make a whole, order, Orders, Savings and Brands. Every product has a photo. Screens use real paths (`/shop`, `/cart/whole`, `/orders/:pod_id`).
 
 ## Before a demo
+0. Turn off Netlify's badge once: Project configuration > General > Powered by Netlify badge. On a phone it covers half of the bottom buttons.
 1. `DATA_MODE=live npm run seed` resets the carts and restarts the demo clock at 5:00 PM. "Tonight" closes two hours later, for real: the workflow runs by itself.
 2. `npm run smoke` checks the live site without changing anything, and wakes the server (it sleeps after 5 idle minutes).
 3. `npm run close -- pod_42` closes Tonight now instead of waiting. Add `--order-fails` to show everyone being refunded.
