@@ -13,6 +13,7 @@
 
 - **Phase 5, cart close (Dec 12):** the `PodLifecycle` workflow locks the cart, charges every hold, places one order and confirms. Run on real AWS with the Whop sandbox: a full cart charged and ordered, a cart under the minimum released, and a failed order refunded ($24.46 back on Whop's own record). Orders still go to the mock Bilt Checkout.
 - **Phase 7, prompt bar (Dec 12):** "taco night for 4" goes through SQS to a Lambda, where Claude plans and matches it to the catalog in about 6 seconds. Items land in the cart for review. Limits: 40 prompts an hour per member, 300 a day in all.
+- **Closing on its own (Dec 12):** with a sandbox hold placed on the live site, AWS fired the workflow about 40 seconds after the deadline; the card was charged and the order confirmed in 12 more.
 - **Live totals:** `/ws` sends cart totals and the member's own prompt progress, nothing else. Screens fall back to polling.
 - **Phase 8, live price check (Dec 12):** on the matches screen, a String browser opens a real NYC grocer on Mercato for the building's ZIP and looks up the cart while the member watches (about 25 seconds). It shows the store's prices, delivery fee, source, time and a recording. Limits: 12 an hour per member, 40 a day in all.
 
@@ -23,7 +24,6 @@
 
 ## Known gaps
 - **Pod's prices are demo prices**, so the price check shows both columns but makes no savings claim from them. It looks at one store, and says "No close match" when that store doesn't carry something.
-- A cart closing by itself at its deadline has not been watched from start to finish yet.
 - Two holds can't be placed for one share, but if a request to Whop fails twice with no answer, a stray hold could exist. The webhook should void any hold with no matching share.
 - The billing address and ZIP are placeholders until the Bilt lease address is available.
 
