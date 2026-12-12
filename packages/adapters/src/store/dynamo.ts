@@ -16,6 +16,7 @@ import type {
   LedgerEntry,
   Member,
   Pod,
+  PodOrder,
   Product,
   Share,
 } from "../../../core/src/index.ts";
@@ -31,6 +32,7 @@ const key = {
   event: (id: string) => ({ PK: `EVT#${id}`, SK: "EVT" }),
   stats: (b: string, m: string) => ({ PK: `BLDG#${b}`, SK: `STATS#${m}` }),
   product: (id: string) => ({ PK: "CATALOG", SK: `PRODUCT#${id}` }),
+  order: (id: string) => ({ PK: `ORDER#${id}`, SK: "META" }),
   clock: { PK: "META", SK: "CLOCK" },
 };
 const strip = <T>(i: Item | undefined): T | null => {
@@ -124,17 +126,23 @@ export class DynamoStore implements Store {
       ),
     );
   }
-  async setPodStatus(p: Pick<Pod, "building_hash" | "pod_id">, from: Pod["status"][], to: Pod["status"]) {
+  async setPodStatus(
+    p: Pick<Pod, "building_hash" | "pod_id">,
+    from: Pod["status"][],
+    to: Pod["status"],
+    run_id?: string,
+  ) {
     const f = inList(from);
+    const claim = to === "LOCKED" && !!run_id;
     await this.conditional(() =>
       this.db.send(
         new UpdateCommand({
           TableName: this.table,
           Key: key.pod(p),
-          UpdateExpression: "SET #s = :to, gsi_status = :to",
-          ConditionExpression: `#s IN (${f.expr})`,
+          UpdateExpression: `SET #s = :to, gsi_status = :to${claim ? ", run_id = :run" : ""}`,
+          ConditionExpression: `#s IN (${f.expr})${run_id && !claim ? " AND run_id = :run" : ""}`,
           ExpressionAttributeNames: { "#s": "status" },
-          ExpressionAttributeValues: { ":to": to, ...f.values },
+          ExpressionAttributeValues: { ":to": to, ...f.values, ...(run_id && { ":run": run_id }) },
         }),
       ),
     );
@@ -186,9 +194,13 @@ export class DynamoStore implements Store {
                 TableName: this.table,
                 Key: key.pod(k),
                 UpdateExpression: "ADD total_cents :d",
-                ConditionExpression: "#s = :open",
+                ConditionExpression: s.retry_until ? "#s IN (:open, :locked)" : "#s = :open",
                 ExpressionAttributeNames: { "#s": "status" },
-                ExpressionAttributeValues: { ":d": s.subtotal_cents, ":open": "OPEN" },
+                ExpressionAttributeValues: {
+                  ":d": s.subtotal_cents,
+                  ":open": "OPEN",
+                  ...(s.retry_until && { ":locked": "LOCKED" }),
+                },
               },
             },
           ],
@@ -272,6 +284,23 @@ export class DynamoStore implements Store {
   listLedger = async (u: string) =>
     (await this.query<LedgerEntry>(`USER#${u}`, "LEDGER#")).sort((a, b) => b.at.localeCompare(a.at));
   putLedger = (e: LedgerEntry) => this.put({ ...key.ledger(e.user_id, e.at), ...e });
+  async deleteLedger(u: string, at: string) {
+    await this.db.send(new DeleteCommand({ TableName: this.table, Key: key.ledger(u, at) }));
+  }
+  getOrder = (pod_id: string) => this.get<PodOrder>(key.order(pod_id));
+  putOrder = (o: PodOrder) => this.put({ ...key.order(o.pod_id), ...o });
+  async addBuildingStats(building_hash: string, month: string, saved_cents: number) {
+    await this.db.send(
+      new UpdateCommand({
+        TableName: this.table,
+        Key: key.stats(building_hash, month),
+        UpdateExpression:
+          "SET building_hash = :b, #m = :m, demo = if_not_exists(demo, :f) ADD saved_cents :s, carts :one",
+        ExpressionAttributeNames: { "#m": "month" },
+        ExpressionAttributeValues: { ":b": building_hash, ":m": month, ":f": false, ":s": saved_cents, ":one": 1 },
+      }),
+    );
+  }
   getBuildingStats = (b: string, m: string) => this.get<BuildingStats>(key.stats(b, m));
   listProducts = () => this.query<Product>("CATALOG", "PRODUCT#");
   getClockOffset = async () => (await this.get<{ offset_ms: number }>(key.clock))?.offset_ms ?? 0;
@@ -288,16 +317,19 @@ export class DynamoStore implements Store {
     }
   }
   async seed(d: DemoData, offset_ms: number) {
+    // Every cart in the demo building goes, including ones opened while demoing.
+    const pods = await this.rawQuery(`BLDG#${d.stats.building_hash}`, "POD#");
+    const ids = new Set([...pods, ...d.pods].map((p) => p.pod_id as string));
     const stale = (
       await Promise.all([
         ...d.members.flatMap((m) => [
           this.rawQuery(`USER#${m.user_id}`, "CART#"),
           this.rawQuery(`USER#${m.user_id}`, "LEDGER#"),
         ]),
-        ...d.pods.map((p) => this.rawQuery(`POD#${p.pod_id}`, "SHARE#")),
+        ...[...ids].flatMap((id) => [this.rawQuery(`POD#${id}`, "SHARE#"), this.rawQuery(`ORDER#${id}`, "META")]),
       ])
     ).flat();
-    await this.batch(stale.map(({ PK, SK }) => ({ DeleteRequest: { Key: { PK, SK } } })));
+    await this.batch([...pods, ...stale].map(({ PK, SK }) => ({ DeleteRequest: { Key: { PK, SK } } })));
     const items: Item[] = [
       ...d.members.map((m) => ({ ...key.member(m.user_id), ...m })),
       ...d.pods.map(podItem),

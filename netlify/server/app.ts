@@ -1,7 +1,8 @@
 import { createAdapters, type Adapters } from "../../packages/adapters/src/index.ts";
-import { DEMO_USER_ID } from "../../packages/core/src/index.ts";
+import { DEMO_BUILDING, DEMO_USER_ID } from "../../packages/core/src/index.ts";
 import { Hono } from "hono";
 import { z } from "zod";
+import { localCloser } from "../../workers/lifecycle.ts";
 import { ApiError, createService, type Service } from "./service.ts";
 
 const Qty = z.number().int().min(0).max(50);
@@ -12,7 +13,14 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
   let ready: Promise<{ a: Adapters; s: Service }> | undefined;
   const deps = () =>
     (ready ??= load().then(
-      (a) => ({ a, s: createService(a) }),
+      async (a) => {
+        const closer = a.closer ?? localCloser(a);
+        // The in-memory demo starts with open carts, so they need closing too. DynamoDB's are scheduled by the seed.
+        if (a.cfg.DATA_MODE === "mock")
+          for (const p of await a.store.listPods(DEMO_BUILDING.hash))
+            await closer.schedule(p, new Date(Date.parse(p.closes_at) - (await a.store.getClockOffset())));
+        return { a, s: createService(a, closer) };
+      },
       (e) => {
         ready = undefined;
         throw e;

@@ -18,7 +18,8 @@ export function Order({ podId }: { podId: string }) {
   const { pod, share } = o;
   const alone = o.kind === "alone";
 
-  if (share.state === "RETRY" || share.state === "DROPPED") {
+  const ended = pod.status === "CANCELED" || pod.status === "CONFIRMED";
+  if (share.state === "RETRY" || (share.state === "DROPPED" && !ended)) {
     const retry = () =>
       start({
         path: alone ? "/cart/checkout-alone" : "/cart/make-whole",
@@ -45,7 +46,9 @@ export function Order({ podId }: { podId: string }) {
       </div>
     );
   }
-  const released = share.state === "RELEASED" || share.state === "RELEASE_DUE";
+  const released = ["RELEASED", "RELEASE_DUE", "DROPPED"].includes(share.state);
+  const canceled = pod.status === "CANCELED";
+  const confirmed = pod.status === "CONFIRMED";
   const charged = share.state === "CHARGED" || share.state === "PARTLY_REFUNDED";
   const refunded = share.state === "REFUNDED";
   const waiting = share.state === "OPEN";
@@ -55,18 +58,30 @@ export function Order({ podId }: { podId: string }) {
       ? "Your hold was released"
       : refunded
         ? "You've been refunded"
-        : "Your order is in";
+        : canceled
+          ? "Returning your money"
+          : confirmed
+            ? "Your groceries are ordered"
+            : pod.status === "OPEN"
+              ? "Your order is in"
+              : "Placing the order";
   const lead = waiting
     ? "This usually takes a few seconds. You're not in the cart until your card is confirmed."
     : released
-      ? "This cart didn't go ahead, so you weren't charged."
+      ? "You weren't charged. Your groceries are back in your cart, so you can join another one."
       : refunded
-        ? `We returned ${usd(share.refunded_cents)} to your card.`
-        : alone
-          ? "It ships on its own, at the store's normal fees."
-          : pod.needed_cents === 0
-            ? `The building cart is now at ${usd(pod.total_cents)}, so no one pays the small order fee.`
-            : `The building cart is at ${usd(pod.total_cents)}, with ${usd(pod.needed_cents)} to go.`;
+        ? `The order couldn't be placed, so we returned ${usd(share.refunded_cents)} to your card. Your groceries are back in your cart.`
+        : canceled
+          ? "This cart didn't go ahead. We're releasing your hold or refunding your card now."
+          : confirmed
+            ? `Look for bag ${share.bag_no ?? ""} at the ${o.dropoff.toLowerCase()}.`
+            : pod.status !== "OPEN"
+              ? "The cart has closed. We're charging your card and placing one order for the building."
+              : alone
+                ? "It ships on its own, at the store's normal fees."
+                : pod.needed_cents === 0
+                  ? `The building cart is now at ${usd(pod.total_cents)}, so no one pays the small order fee.`
+                  : `The building cart is at ${usd(pod.total_cents)}, with ${usd(pod.needed_cents)} to go.`;
   const card = o.card ? ` on ${o.card.brand[0]!.toUpperCase()}${o.card.brand.slice(1)} ${o.card.last4}` : "";
   const row = (k: string, v: string, green = false) => (
     <div className="flex justify-between gap-4 border-b border-neutral-200 py-3">
@@ -88,17 +103,23 @@ export function Order({ podId }: { podId: string }) {
         {row("Drop-off", o.dropoff)}
         {!waiting && !released && !refunded && row(charged ? "Paid" : "Card hold", `${usd(share.pay_cents)}${card}`)}
         {share.state === "HELD" &&
+          pod.status === "OPEN" &&
           row("Charged", alone ? "When your order is placed" : `At ${time(pod.closes_at)}, when the cart locks`)}
         {!waiting && !released && !refunded && share.saved_cents > 0 && row("You saved", usd(share.saved_cents), true)}
         {!released && !refunded && row("Bilt points", `+${o.bilt_points_estimate} (would be earned)`)}
       </dl>
-      {share.state === "HELD" && !alone && (
+      {share.state === "HELD" && !alone && pod.status === "OPEN" && (
         <p className="mt-4 text-xs text-neutral-500">
           If the cart doesn't fill by {time(pod.closes_at)}, your hold is released automatically.
         </p>
       )}
       <div className="flex-1" />
-      <Button tone="ink" className="mt-8" onClick={() => go("/")}>
+      {(released || refunded) && (
+        <Button className="mt-8" onClick={() => go("/matches")}>
+          Find another cart
+        </Button>
+      )}
+      <Button tone="ink" className={released || refunded ? "mt-2" : "mt-8"} onClick={() => go("/")}>
         Done
       </Button>
     </div>

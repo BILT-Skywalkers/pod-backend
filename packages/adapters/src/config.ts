@@ -19,6 +19,9 @@ export const ConfigSchema = z.object({
   WHOP_COMPANY_ID: opt,
   WHOP_WEBHOOK_SECRET: opt,
   WHOP_API_VERSION_DATE: opt,
+  POD_STATE_MACHINE_ARN: opt,
+  SCHEDULER_ROLE_ARN: opt,
+  S3_BUCKET: opt,
   DEMO_CLOCK: z.enum(["on", "off"]).default("on"),
 });
 export type Config = z.infer<typeof ConfigSchema>;

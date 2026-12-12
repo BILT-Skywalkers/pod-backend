@@ -53,7 +53,8 @@ export interface Member {
   demo: boolean;
 }
 
-export type PodStatus = "OPEN" | "LOCKED" | "CHARGED" | "ORDERED" | "CONFIRMED" | "CANCELED";
+/** LOCKED still admits members inside their 15-minute card retry; from CHARGING on, nobody gets in. */
+export type PodStatus = "OPEN" | "LOCKED" | "CHARGING" | "CHARGED" | "ORDERED" | "CONFIRMED" | "CANCELED";
 export interface Pod {
   pod_id: string;
   building_hash: string;
@@ -71,6 +72,8 @@ export interface Pod {
   minimum_cents: number;
   free_delivery_at_cents: number | null;
   status: PodStatus;
+  /** The lifecycle run that locked this pod. Only that run may move it further. */
+  run_id?: string;
   kind: "shared" | "alone";
   demo: boolean;
 }
@@ -91,10 +94,20 @@ export interface Share {
   payment_id: string | null;
   retry_until: string | null;
   refunded_cents: number;
+  /** Set when the order is confirmed, in join order. */
+  bag_no?: number;
   joined_at: string;
   demo: boolean;
 }
 
+export interface PodOrder {
+  pod_id: string;
+  run_id: string;
+  attempt: number;
+  session_id: string;
+  status: "pending" | "confirmed" | "failed";
+  placed_at: string;
+}
 export interface LedgerEntry {
   user_id: string;
   at: string;

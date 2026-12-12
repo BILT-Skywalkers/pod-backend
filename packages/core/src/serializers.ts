@@ -13,7 +13,7 @@ export const PublicPodSchema = z.strictObject({
   total_cents: z.number().int(),
   minimum_cents: z.number().int(),
   needed_cents: z.number().int().min(0),
-  status: z.enum(["OPEN", "LOCKED", "CHARGED", "ORDERED", "CONFIRMED", "CANCELED"]),
+  status: z.enum(["OPEN", "LOCKED", "CHARGING", "CHARGED", "ORDERED", "CONFIRMED", "CANCELED"]),
 });
 export type PublicPod = z.infer<typeof PublicPodSchema>;
 export const serializePod = (p: Pod): PublicPod =>
@@ -42,6 +42,7 @@ export function serializeOwnShare(s: Share, viewer_id: string) {
     state,
     retry_until,
     refunded_cents,
+    bag_no = null,
   } = s;
   return {
     share_id,
@@ -54,5 +55,6 @@ export function serializeOwnShare(s: Share, viewer_id: string) {
     state,
     retry_until,
     refunded_cents,
+    bag_no,
   };
 }

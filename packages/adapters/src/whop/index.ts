@@ -65,8 +65,8 @@ export class MockWhop implements WhopPayments {
   capture = async (id: string, _key: string) => this.move(id, "authorized", "paid");
   void = async (id: string, _key: string) => this.move(id, "authorized", "voided");
   async refund(id: string, amount: number | "full", key: string) {
-    const p = this.payments.get(id);
-    if (!p || !["paid", "refunded"].includes(p.status)) throw new Error(`payment ${id} cannot be refunded`);
+    const p = this.payments.get(id) ?? { amount: Infinity, refunded: 0, status: "paid" as PaymentStatus };
+    if (!["paid", "refunded"].includes(p.status)) throw new Error(`payment ${id} cannot be refunded`);
     if (this.done.has(key)) return { status: p.status };
     const cents = amount === "full" ? p.amount - p.refunded : amount;
     if (cents < 0 || p.refunded + cents > p.amount) throw new Error("refund exceeds the payment");
@@ -76,3 +76,7 @@ export class MockWhop implements WhopPayments {
     return { status: p.status };
   }
 }
+
+/** Seeded neighbors have made-up payments, so they never reach Whop even when it's live. Stateless: reseeding reuses IDs. */
+export const paymentsFor = (whop: WhopPayments, payment_id: string): WhopPayments =>
+  payment_id.startsWith("mock_pay_") && whop.mode === "live" ? new MockWhop() : whop;

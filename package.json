@@ -20,7 +20,8 @@
     "seed": "tsx --env-file-if-exists=.env scripts/seed.ts",
     "cdk:synth": "npm run synth -w @pod/infra",
     "cdk:deploy": "npm run deploy -w @pod/infra",
-    "deploy": "cd netlify && netlify deploy --prod --cwd .."
+    "deploy": "cd netlify && netlify deploy --prod --cwd ..",
+    "close": "tsx --env-file-if-exists=.env scripts/close.ts"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -31,6 +32,7 @@
     "aws-cdk": "^2.1150.0",
     "aws-cdk-lib": "^2.279.0",
     "constructs": "^10.8.1",
+    "esbuild": "^0.28.2",
     "netlify-cli": "^27.29.0",
     "prettier": "^3.10.2",
     "tailwindcss": "^4.3.5",
@@ -40,7 +42,12 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@aws-sdk/client-dynamodb": "^3.1189.0",
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/client-scheduler": "^3.1189.0",
+    "@aws-sdk/client-secrets-manager": "^3.1189.0",
+    "@aws-sdk/client-sfn": "^3.1189.0",
     "@aws-sdk/lib-dynamodb": "^3.1189.0",
     "@netlify/server": "^0.2.1",
     "@whop/sdk": "^2.8.1",

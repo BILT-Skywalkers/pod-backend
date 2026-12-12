@@ -75,6 +75,41 @@ function contract(name: string, make: () => Promise<Store>) {
       await s.releaseShare(share("a", 0), "RELEASED");
       expect((await s.getPod(DEMO_BUILDING.hash, "pod_42"))!.total_cents).toBe(1800);
     });
+    it("lets a card retry in while locked, and nobody once charging starts", async () => {
+      const s = await make();
+      const pod = { building_hash: DEMO_BUILDING.hash, pod_id: "pod_42" };
+      await s.createShare({ ...share("late", 500), retry_until: "2026-12-12T19:15:00-05:00" });
+      await s.createShare({ ...share("later", 500), retry_until: "2026-12-12T19:15:00-05:00" });
+      await s.setPodStatus(pod, ["OPEN"], "LOCKED", "run_1");
+      await s.holdShare(share("late", 0), "pay_late");
+      expect((await s.getPod(pod.building_hash, pod.pod_id))!.total_cents).toBe(2300);
+      await expect(s.setPodStatus(pod, ["LOCKED"], "CHARGING", "run_2")).rejects.toBeInstanceOf(ConflictError);
+      await s.setPodStatus(pod, ["LOCKED"], "CHARGING", "run_1");
+      await expect(s.holdShare(share("later", 0), "pay_later")).rejects.toBeInstanceOf(ConflictError);
+      expect((await s.getPod(pod.building_hash, pod.pod_id))!).toMatchObject({ status: "CHARGING", run_id: "run_1" });
+    });
+    it("keeps orders, building totals and ledger entries", async () => {
+      const s = await make();
+      const o = {
+        pod_id: "pod_42",
+        run_id: "r",
+        attempt: 1,
+        session_id: "x",
+        status: "pending",
+        placed_at: "t",
+      } as const;
+      await s.putOrder(o);
+      expect(await s.getOrder("pod_42")).toEqual(o);
+      await s.addBuildingStats(DEMO_BUILDING.hash, "2026-12", 599);
+      expect(await s.getBuildingStats(DEMO_BUILDING.hash, "2026-12")).toMatchObject({ saved_cents: 128999, carts: 24 });
+      await s.addBuildingStats(DEMO_BUILDING.hash, "2027-01", 100);
+      expect(await s.getBuildingStats(DEMO_BUILDING.hash, "2027-01")).toMatchObject({ saved_cents: 100, carts: 1 });
+      const [last] = await s.listLedger(DEMO_USER_ID);
+      await s.deleteLedger(DEMO_USER_ID, last!.at);
+      expect(await s.listLedger(DEMO_USER_ID)).toHaveLength(4);
+      await s.seed(demoData(), 0);
+      expect(await s.getOrder("pod_42")).toBeNull();
+    });
     it("refuses new holds once the pod locks", async () => {
       const s = await make();
       await s.createShare(share("a", 500));

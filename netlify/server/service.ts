@@ -2,6 +2,7 @@ import {
   ConflictError,
   type Adapters,
   type HoldResult,
+  type PodCloser,
   type PaymentStatus,
 } from "../../packages/adapters/src/index.ts";
 import {
@@ -43,6 +44,7 @@ const FREE_DELIVERY_CENTS = 7500;
 const RETRY_MS = 15 * 60_000;
 const MAX_SAVING =
   DEFAULT_FEES.small_order_fee_cents + DEFAULT_FEES.delivery_fee_cents - DEFAULT_FEES.free_delivery_share_fee_cents;
+const keyOf = (p: Pod) => ({ building_hash: p.building_hash, pod_id: p.pod_id });
 const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
 const CATEGORIES = [
   { slug: "produce", label: "Produce" },
@@ -56,7 +58,7 @@ const CATEGORIES = [
 ];
 const BUY_AGAIN = ["oat-milk", "bananas", "large-eggs", "coffee-beans", "sourdough-loaf", "greek-yogurt"];
 
-export function createService(a: Adapters) {
+export function createService(a: Adapters, closer: PodCloser | null = a.closer) {
   const { store, whop } = a;
   let products: Promise<Map<string, Product>> | undefined;
   const catalog = () =>
@@ -227,11 +229,15 @@ export function createService(a: Adapters) {
         demo: s.demo,
       });
     await Promise.all(s.lines.map((l) => store.deleteCartLine(s.user_id, l.product_id)));
+    // An order on its own has nobody to wait for. If this fails, the pod's schedule still closes it.
+    if (pod?.kind === "alone")
+      await closer?.closeNow({ ...keyOf(pod), force: true }).catch((e) => console.error("close failed", s.pod_id, e));
   }
 
   const failShare = async (s: Share) =>
     store.setShareState(s, ["OPEN"], "RETRY", {
-      retry_until: new Date((await now()).getTime() + RETRY_MS).toISOString(),
+      // Past the deadline the window is already running, and another decline must not extend it.
+      retry_until: s.retry_until ?? new Date((await now()).getTime() + RETRY_MS).toISOString(),
     });
 
   /** Moves an OPEN share to match what Whop says. Safe to call repeatedly. */
@@ -271,8 +277,14 @@ export function createService(a: Adapters) {
     if (!c.lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
     if (c.needs_review) throw new ApiError(409, "review_needed", "Review the items that were added for you first.");
     const at = await now();
-    if (pod.status !== "OPEN" || Date.parse(pod.closes_at) <= at.getTime())
-      throw new ApiError(409, "cart_closed", "That cart just closed. Pick another one.", true);
+    let grace: string | null = null;
+    if (pod.status !== "OPEN" || Date.parse(pod.closes_at) <= at.getTime()) {
+      const mine = await store.getShare(pod.pod_id, m.user_id);
+      const inWindow = mine?.retry_until && Date.parse(mine.retry_until) > at.getTime() ? mine.retry_until : null;
+      if (!inWindow || !["OPEN", "LOCKED"].includes(pod.status))
+        throw new ApiError(409, "cart_closed", "That cart just closed. Pick another one.", true);
+      grace = inWindow;
+    }
     const subtotal = c.alone.subtotal_cents;
     const q =
       pod.kind === "alone"
@@ -296,7 +308,7 @@ export function createService(a: Adapters) {
       saved_cents: q.saved_cents,
       state: "OPEN",
       payment_id: null,
-      retry_until: null,
+      retry_until: grace,
       refunded_cents: 0,
       joined_at: at.toISOString(),
       demo: m.demo,
@@ -322,7 +334,14 @@ export function createService(a: Adapters) {
       await failShare(share);
       throw new ApiError(409, "payment_failed", "We couldn't place a hold on your card. Please try again.", true);
     }
-    await store.setShareState(share, ["OPEN"], "OPEN", { payment_id: hold.payment_id });
+    try {
+      await store.setShareState(share, ["OPEN"], "OPEN", { payment_id: hold.payment_id });
+    } catch (e) {
+      if (!(e instanceof ConflictError)) throw e;
+      // The cart closed while Whop was answering. Hand the hold to the workflow to release.
+      await store.setShareState(share, ["DROPPED"], "RELEASE_DUE", { payment_id: hold.payment_id });
+      throw new ApiError(409, "cart_closed", "That cart just closed. Your hold will be released.", true);
+    }
     if (hold.amount_cents !== null && hold.amount_cents !== share.pay_cents) {
       console.error("hold amount mismatch", share.share_id, hold.amount_cents, share.pay_cents);
       await store.setShareState(share, ["OPEN"], "RELEASE_DUE");
@@ -358,6 +377,10 @@ export function createService(a: Adapters) {
     };
   }
 
+  /** Without a schedule the pod would never close, so a failure here stops the order before any hold. */
+  const scheduleClose = async (p: Pod) =>
+    closer?.schedule(keyOf(p), new Date(Date.parse(p.closes_at) - (await store.getClockOffset())));
+
   async function openPod(m: Member, w: DeliveryWindow, at: Date): Promise<Pod> {
     const taken = (await openPods(m, at)).find((p) => sameWindow(p, w) && p.store === STORE);
     if (taken) return taken;
@@ -383,6 +406,7 @@ export function createService(a: Adapters) {
     };
     try {
       await store.createPod(pod);
+      await scheduleClose(pod);
       return pod;
     } catch (e) {
       const existing = e instanceof ConflictError ? await store.getPod(m.building_hash, pod.pod_id) : null;
@@ -500,6 +524,7 @@ export function createService(a: Adapters) {
         demo: m.demo,
       };
       await store.createPod(pod);
+      await scheduleClose(pod);
       return pay(m, pod, token);
     },
     order,

@@ -3,7 +3,9 @@ import { loadConfig, type Config } from "./config.ts";
 import { DynamoStore } from "./store/dynamo.ts";
 import { MemoryStore } from "./store/memory.ts";
 import type { Store } from "./store/types.ts";
-import { MockBiltCheckout, MockBiltMember, UnavailableConcierge } from "./bilt/index.ts";
+import { MemoryFiles, type Files, type PodCloser } from "./aws/index.ts";
+import { AwsCloser, S3Files } from "./aws/live.ts";
+import { MockBiltCheckout, type BiltCheckout, MockBiltMember, UnavailableConcierge } from "./bilt/index.ts";
 import { MockLlm } from "./llm/index.ts";
 import { MockProxyFetcher } from "./massive/index.ts";
 import { MockString } from "./string/index.ts";
@@ -15,6 +17,7 @@ export * from "./config.ts";
 export * from "./store/types.ts";
 export * from "./store/memory.ts";
 export * from "./store/dynamo.ts";
+export * from "./aws/index.ts";
 export * from "./bilt/index.ts";
 export * from "./llm/index.ts";
 export * from "./massive/index.ts";
@@ -27,15 +30,21 @@ export * from "./whop/live.ts";
 export const demoClockOffset = (cfg: Config, now = Date.now()) =>
   cfg.DEMO_CLOCK === "on" ? Date.parse(demoData().now) - now : 0;
 
-export function dynamoFromConfig(cfg: Config) {
+/** Explicit keys on Netlify, the function's own role on Lambda. */
+export function awsOptions(cfg: Config) {
   const { POD_AWS_ACCESS_KEY_ID: accessKeyId, POD_AWS_SECRET_ACCESS_KEY: secretAccessKey } = cfg;
-  return new DynamoStore({
-    table: cfg.DDB_TABLE,
+  return {
     region: cfg.POD_AWS_REGION,
-    endpoint: cfg.DDB_ENDPOINT,
     ...(accessKeyId && secretAccessKey && { credentials: { accessKeyId, secretAccessKey } }),
-  });
+  };
 }
+export const dynamoFromConfig = (cfg: Config) =>
+  new DynamoStore({ table: cfg.DDB_TABLE, endpoint: cfg.DDB_ENDPOINT, ...awsOptions(cfg) });
+/** Null when there is no workflow to call: the server then runs the lifecycle in its own process. */
+export const closerFromConfig = (cfg: Config): PodCloser | null =>
+  cfg.DATA_MODE === "live" && cfg.POD_STATE_MACHINE_ARN && cfg.SCHEDULER_ROLE_ARN
+    ? new AwsCloser(awsOptions(cfg), cfg.POD_STATE_MACHINE_ARN, cfg.SCHEDULER_ROLE_ARN)
+    : null;
 export async function createAdapters(cfg: Config = loadConfig()) {
   for (const m of ["BILT", "STRING", "LLM", "MASSIVE", "TWILIO"] as const)
     if (cfg[`${m}_MODE`] === "live") throw new Error(`${m}_MODE=live isn't built yet; use mock`);
@@ -54,12 +63,16 @@ export async function createAdapters(cfg: Config = loadConfig()) {
           versionDate: cfg.WHOP_API_VERSION_DATE,
         })
       : new MockWhop();
+  const files: Files =
+    cfg.DATA_MODE === "live" && cfg.S3_BUCKET ? new S3Files(awsOptions(cfg), cfg.S3_BUCKET) : new MemoryFiles();
   return {
     cfg,
     store,
+    files,
+    closer: closerFromConfig(cfg),
     whop,
     bilt: new MockBiltMember(),
-    checkout: new MockBiltCheckout(),
+    checkout: new MockBiltCheckout() as BiltCheckout,
     concierge: new UnavailableConcierge(),
     llm: new MockLlm(),
     string: new MockString(),

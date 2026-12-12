@@ -5,6 +5,7 @@ import type {
   LedgerEntry,
   Member,
   Pod,
+  PodOrder,
   Product,
   Share,
 } from "../../../core/src/index.ts";
@@ -18,6 +19,7 @@ export class MemoryStore implements Store {
   private carts = new Map<string, Map<string, CartLine>>();
   private pods = new Map<string, Pod>();
   private shares = new Map<string, Share>();
+  private orders = new Map<string, PodOrder>();
   private events = new Set<string>();
   private ledger = new Map<string, LedgerEntry>();
   private stats = new Map<string, BuildingStats>();
@@ -54,10 +56,17 @@ export class MemoryStore implements Store {
     if (this.pods.has(this.pk(p))) throw new ConflictError("pod exists");
     this.pods.set(this.pk(p), c(p));
   }
-  async setPodStatus(p: Pick<Pod, "building_hash" | "pod_id">, from: Pod["status"][], to: Pod["status"]) {
+  async setPodStatus(
+    p: Pick<Pod, "building_hash" | "pod_id">,
+    from: Pod["status"][],
+    to: Pod["status"],
+    run_id?: string,
+  ) {
     const x = this.pods.get(this.pk(p));
-    if (!x || !from.includes(x.status)) throw new ConflictError(`pod is not ${from.join("/")}`);
+    if (!x || !from.includes(x.status) || (to !== "LOCKED" && run_id && x.run_id !== run_id))
+      throw new ConflictError(`pod is not ${from.join("/")}`);
     x.status = to;
+    if (to === "LOCKED") x.run_id = run_id;
   }
 
   async getShare(pod_id: string, user_id: string) {
@@ -74,7 +83,8 @@ export class MemoryStore implements Store {
   async holdShare(k: Pick<Share, "share_id" | "pod_id" | "user_id" | "building_hash">, payment_id: string) {
     const s = this.shares.get(this.sk(k));
     const p = this.pods.get(this.pk(k));
-    if (!s || !p || s.share_id !== k.share_id || p.status !== "OPEN" || !["OPEN", "RETRY"].includes(s.state))
+    const open = p?.status === "OPEN" || (p?.status === "LOCKED" && !!s?.retry_until);
+    if (!s || !p || !open || s.share_id !== k.share_id || !["OPEN", "RETRY"].includes(s.state))
       throw new ConflictError("cannot hold");
     Object.assign(s, { state: "HELD", payment_id, retry_until: null });
     p.total_cents += s.subtotal_cents;
@@ -107,6 +117,20 @@ export class MemoryStore implements Store {
   async putLedger(e: LedgerEntry) {
     this.ledger.set(`${e.user_id}|${e.at}`, c(e));
   }
+  async deleteLedger(u: string, at: string) {
+    this.ledger.delete(`${u}|${at}`);
+  }
+  async getOrder(pod_id: string) {
+    return c(this.orders.get(pod_id) ?? null);
+  }
+  async putOrder(o: PodOrder) {
+    this.orders.set(o.pod_id, c(o));
+  }
+  async addBuildingStats(building_hash: string, month: string, saved_cents: number) {
+    const k = `${building_hash}|${month}`;
+    const s = this.stats.get(k) ?? { building_hash, month, saved_cents: 0, carts: 0, demo: false };
+    this.stats.set(k, { ...s, saved_cents: s.saved_cents + saved_cents, carts: s.carts + 1 });
+  }
   async getBuildingStats(b: string, month: string) {
     return c(this.stats.get(`${b}|${month}`) ?? null);
   }
@@ -123,10 +147,13 @@ export class MemoryStore implements Store {
       this.carts.delete(m.user_id);
     }
     for (const [k, e] of this.ledger) if (d.members.some((m) => m.user_id === e.user_id)) this.ledger.delete(k);
-    for (const p of d.pods) {
-      this.pods.set(this.pk(p), c(p));
-      for (const [k, s] of this.shares) if (s.pod_id === p.pod_id) this.shares.delete(k);
-    }
+    for (const [k, p] of this.pods)
+      if (p.building_hash === d.stats.building_hash) {
+        this.pods.delete(k);
+        this.orders.delete(p.pod_id);
+        for (const [sk, s] of this.shares) if (s.pod_id === p.pod_id) this.shares.delete(sk);
+      }
+    for (const p of d.pods) this.pods.set(this.pk(p), c(p));
     for (const s of d.shares) this.shares.set(this.sk(s), c(s));
     for (const l of d.cart) this.cart(d.members[0]!.user_id).set(l.product_id, c(l));
     for (const e of d.ledger) await this.putLedger(e);

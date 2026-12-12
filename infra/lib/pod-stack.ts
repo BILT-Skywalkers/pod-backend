@@ -1,8 +1,46 @@
 import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
 import { AttributeType, BillingMode, ProjectionType, Table } from "aws-cdk-lib/aws-dynamodb";
-import { PolicyStatement, User } from "aws-cdk-lib/aws-iam";
+import { PolicyStatement, Role, ServicePrincipal, User } from "aws-cdk-lib/aws-iam";
+import { Code, Function as Lambda, Runtime } from "aws-cdk-lib/aws-lambda";
+import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
 import { BlockPublicAccess, Bucket, BucketEncryption } from "aws-cdk-lib/aws-s3";
+import { CfnScheduleGroup } from "aws-cdk-lib/aws-scheduler";
+import { Secret } from "aws-cdk-lib/aws-secretsmanager";
+import {
+  Choice,
+  Condition,
+  DefinitionBody,
+  Fail,
+  JsonPath,
+  StateMachine,
+  Succeed,
+  TaskInput,
+  Wait,
+  WaitTime,
+  type State,
+} from "aws-cdk-lib/aws-stepfunctions";
+import { LambdaInvoke } from "aws-cdk-lib/aws-stepfunctions-tasks";
 import type { Construct } from "constructs";
+import { buildSync } from "esbuild";
+import { join } from "node:path";
+
+const ROOT = join(import.meta.dirname, "../..");
+/** Bundles one worker into a folder Lambda can run. */
+function bundle(entry: string) {
+  const outdir = join(ROOT, "infra/cdk.out/bundles", entry);
+  buildSync({
+    entryPoints: [join(ROOT, "workers", `${entry}.ts`)],
+    outfile: join(outdir, "index.mjs"),
+    bundle: true,
+    minify: true,
+    platform: "node",
+    format: "esm",
+    target: "node24",
+    // Some dependencies still call require().
+    banner: { js: 'import{createRequire}from"node:module";const require=createRequire(import.meta.url);' },
+  });
+  return Code.fromAsset(outdir);
+}
 
 export class PodStack extends Stack {
   constructor(scope: Construct, id: string, props: StackProps) {
@@ -28,7 +66,51 @@ export class PodStack extends Stack {
       lifecycleRules: [{ expiration: Duration.days(30) }],
       removalPolicy: RemovalPolicy.RETAIN,
     });
-    // Netlify Server's identity. Queue, workflow and scheduler grants arrive with those resources in later phases.
+    // Values are set by hand after the first deploy (see docs/ARCHITECTURE.md), so no key is ever in a template.
+    const whopKey = new Secret(this, "WhopKey", { secretName: "pod/whop-api-key" });
+
+    const common = {
+      DATA_MODE: "live",
+      DDB_TABLE: table.tableName,
+      POD_AWS_REGION: this.region,
+      S3_BUCKET: bucket.bucketName,
+      DEMO_CLOCK: "on",
+    };
+    const worker = (id: string, entry: string, seconds: number, env: Record<string, string>) => {
+      const fn = new Lambda(this, id, {
+        runtime: Runtime.NODEJS_24_X,
+        handler: "index.handler",
+        code: bundle(entry),
+        memorySize: 512,
+        timeout: Duration.seconds(seconds),
+        environment: { ...common, ...env },
+        logGroup: new LogGroup(this, `${id}Logs`, {
+          retention: RetentionDays.ONE_MONTH,
+          removalPolicy: RemovalPolicy.DESTROY,
+        }),
+      });
+      table.grantReadWriteData(fn);
+      return fn;
+    };
+
+    // PodLifecycle: the only thing that captures, voids or refunds.
+    const lifecycle = worker("LifecycleWorker", "lifecycle-handler", 120, {
+      WHOP_MODE: "live",
+      WHOP_ENV: "sandbox",
+      WHOP_COMPANY_ID: "biz_XINLPAD9kY8lny",
+      SECRETS: JSON.stringify({ WHOP_API_KEY: whopKey.secretName }),
+    });
+    whopKey.grantRead(lifecycle);
+    bucket.grantPut(lifecycle, "packing/*");
+    const machine = this.lifecycleMachine(lifecycle);
+
+    const group = new CfnScheduleGroup(this, "Schedules", { name: "pod" });
+    const schedulerRole = new Role(this, "SchedulerRole", {
+      assumedBy: new ServicePrincipal("scheduler.amazonaws.com"),
+    });
+    machine.grantStartExecution(schedulerRole);
+
+    // Netlify Server's identity.
     const netlify = new User(this, "NetlifyServer", { userName: "pod-netlify-server" });
     netlify.addToPolicy(
       new PolicyStatement({
@@ -44,8 +126,90 @@ export class PodStack extends Stack {
         resources: [table.tableArn, `${table.tableArn}/index/*`],
       }),
     );
+    machine.grantStartExecution(netlify);
+    netlify.addToPolicy(
+      new PolicyStatement({
+        actions: ["scheduler:CreateSchedule", "scheduler:DeleteSchedule"],
+        resources: [this.formatArn({ service: "scheduler", resource: "schedule", resourceName: `${group.name}/*` })],
+      }),
+    );
+    netlify.addToPolicy(
+      new PolicyStatement({
+        actions: ["iam:PassRole"],
+        resources: [schedulerRole.roleArn],
+        conditions: { StringEquals: { "iam:PassedToService": "scheduler.amazonaws.com" } },
+      }),
+    );
+    new CfnOutput(this, "StateMachineArn", { value: machine.stateMachineArn });
+    new CfnOutput(this, "SchedulerRoleArn", { value: schedulerRole.roleArn });
     new CfnOutput(this, "TableName", { value: table.tableName });
     new CfnOutput(this, "BucketName", { value: bucket.bucketName });
     new CfnOutput(this, "NetlifyUserName", { value: netlify.userName });
+  }
+
+  /** Same path as runLifecycle() in workers/lifecycle.ts: each step names the next one. */
+  private lifecycleMachine(fn: Lambda) {
+    const task = (step: string, retries: number) =>
+      new LambdaInvoke(this, `Step ${step}`, {
+        stateName: step,
+        lambdaFunction: fn,
+        payload: TaskInput.fromObject({
+          step,
+          "building_hash.$": "$.building_hash",
+          "pod_id.$": "$.pod_id",
+          "force.$": "$.force",
+          "drill.$": "$.drill",
+          run_id: JsonPath.executionName,
+          started_at: JsonPath.executionStartTime,
+        }),
+        resultSelector: { "next.$": "$.Payload" },
+        resultPath: "$.result",
+        retryOnServiceExceptions: false,
+      }).addRetry({
+        maxAttempts: retries,
+        interval: Duration.seconds(5),
+        backoffRate: 2,
+        maxDelay: Duration.minutes(5),
+      });
+    const t = {
+      lock: task("lock", 8),
+      charge: task("charge", 6),
+      order: task("order", 4),
+      confirm: task("confirm", 8),
+      unwind: task("unwind", 12),
+      release: task("release", 8),
+    };
+    const done = new Succeed(this, "Done", { stateName: "done" });
+    const person = new Fail(this, "NeedsAPerson", {
+      stateName: "needs a person",
+      cause: "The order's outcome is unknown or money couldn't be returned. Check the pod's shares and order.",
+    });
+    const after = (name: keyof typeof t, wait: Duration | null, to: (keyof typeof t)[]) => {
+      const c = new Choice(this, `After ${name}`, { stateName: `after ${name}` });
+      const when = (next: string, state: State) => c.when(Condition.stringEquals("$.result.next", next), state);
+      for (const n of to) when(n, t[n]);
+      if (wait) {
+        const w = new Wait(this, `Wait ${name}`, { stateName: `wait to ${name}`, time: WaitTime.duration(wait) });
+        w.next(t[name]);
+        when("wait", w);
+      }
+      c.otherwise(done); // "skip" or "done"
+      t[name].next(c);
+    };
+    after("lock", Duration.seconds(15), ["charge", "unwind"]);
+    after("charge", null, ["order", "unwind"]);
+    after("order", Duration.seconds(15), ["confirm", "unwind"]);
+    after("confirm", null, ["release"]);
+    after("unwind", null, ["release"]);
+    after("release", Duration.minutes(2), []);
+    const caught = { resultPath: "$.error" };
+    t.lock.addCatch(t.unwind, caught);
+    t.charge.addCatch(t.unwind, caught);
+    for (const x of [t.order, t.confirm, t.unwind, t.release]) x.addCatch(person, caught);
+    return new StateMachine(this, "PodLifecycle", {
+      stateMachineName: "PodLifecycle",
+      definitionBody: DefinitionBody.fromChainable(t.lock),
+      timeout: Duration.hours(12),
+    });
   }
 }
