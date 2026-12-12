@@ -8,10 +8,21 @@ export interface HoldRequest {
   saved?: { member_id: string; payment_method_id: string };
   idempotency_key: string;
 }
-export type PaymentStatus = "authorized" | "paid" | "voided" | "failed" | "pending" | "refunded";
+export type PaymentStatus = "requires_action" | "authorized" | "paid" | "voided" | "failed" | "pending" | "refunded";
+export interface HoldResult {
+  payment_id: string;
+  status: PaymentStatus;
+  /** Lets the buyer's own browser finish a bank step. Only ever sent to that buyer. */
+  client_secret: string | null;
+  /** What Whop will hold, when it reports it. */
+  amount_cents: number | null;
+}
 export interface WhopPayments {
   readonly mode: "mock" | "live";
-  createHold(r: HoldRequest): Promise<{ payment_id: string; status: PaymentStatus }>;
+  /** The Whop account the card form collects for. Null on the mock. */
+  readonly accountId: string | null;
+  createHold(r: HoldRequest): Promise<HoldResult>;
+  getStatus(payment_id: string): Promise<PaymentStatus>;
   capture(payment_id: string, idempotency_key: string): Promise<{ status: PaymentStatus }>;
   void(payment_id: string, idempotency_key: string): Promise<{ status: PaymentStatus }>;
   refund(
@@ -24,8 +35,9 @@ export interface WhopPayments {
 /** Use confirmation_token "decline" to exercise the declined-card path. */
 export class MockWhop implements WhopPayments {
   readonly mode = "mock" as const;
+  readonly accountId = null;
   private payments = new Map<string, { amount: number; refunded: number; status: PaymentStatus }>();
-  private seen = new Map<string, { payment_id: string; status: PaymentStatus }>();
+  private seen = new Map<string, HoldResult>();
   private done = new Set<string>();
 
   async createHold(r: HoldRequest) {
@@ -34,11 +46,14 @@ export class MockWhop implements WhopPayments {
     const out = {
       payment_id: `mock_pay_${r.share_id}_${this.seen.size + 1}`,
       status: (r.confirmation_token === "decline" ? "failed" : "authorized") as PaymentStatus,
+      client_secret: null,
+      amount_cents: r.amount_cents,
     };
     this.payments.set(out.payment_id, { amount: r.amount_cents, refunded: 0, status: out.status });
     this.seen.set(r.idempotency_key, out);
     return out;
   }
+  getStatus = async (id: string) => this.payments.get(id)?.status ?? "authorized";
   private move(id: string, from: PaymentStatus, to: PaymentStatus) {
     const p = this.payments.get(id) ?? { amount: 0, refunded: 0, status: from }; // seeded demo payments
     this.payments.set(id, p);

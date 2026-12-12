@@ -1,4 +1,4 @@
-import { ConflictError, type Adapters } from "@pod/adapters";
+import { ConflictError, type Adapters, type HoldResult, type PaymentStatus } from "@pod/adapters";
 import {
   DEFAULT_FEES,
   STORE,
@@ -34,6 +34,7 @@ export class ApiError extends Error {
   }
 }
 const ACTIVE: ShareState[] = ["OPEN", "RETRY", "HELD", "CHARGED", "PARTLY_REFUNDED"];
+const FREE_DELIVERY_CENTS = 7500;
 const RETRY_MS = 15 * 60_000;
 const MAX_SAVING =
   DEFAULT_FEES.small_order_fee_cents + DEFAULT_FEES.delivery_fee_cents - DEFAULT_FEES.free_delivery_share_fee_cents;
@@ -175,7 +176,13 @@ export function createService(a: Adapters) {
       };
     };
     const windows = upcomingWindows(at);
-    const choice = (w: DeliveryWindow) => ({ id: w.id, label: w.label });
+    const choice = (w: DeliveryWindow) => {
+      const into = pods.find((p) => sameWindow(p, w));
+      const you_pay_cents = into
+        ? quoteShare(subtotal, into).pay_cents
+        : quoteShare(subtotal, { total_cents: 0, free_delivery_at_cents: FREE_DELIVERY_CENTS }).pay_cents;
+      return { id: w.id, label: w.label, you_pay_cents };
+    };
     const today = windows.filter((w) => w.slot === "evening" && !pods.some((p) => sameWindow(p, w)));
     return {
       cart_subtotal_cents: subtotal,
@@ -217,6 +224,43 @@ export function createService(a: Adapters) {
     await Promise.all(s.lines.map((l) => store.deleteCartLine(s.user_id, l.product_id)));
   }
 
+  const failShare = async (s: Share) =>
+    store.setShareState(s, ["OPEN"], "RETRY", {
+      retry_until: new Date((await now()).getTime() + RETRY_MS).toISOString(),
+    });
+
+  /** Moves an OPEN share to match what Whop says. Safe to call repeatedly. */
+  async function settle(s: Share, payment_id: string, status: PaymentStatus) {
+    if (status === "authorized") await confirmHold(s, payment_id);
+    else if (status === "failed" || status === "voided") await failShare(s);
+    else if (status === "paid") {
+      console.error("payment was charged instead of held", s.share_id);
+      await store.setShareState(s, ["OPEN"], "RELEASE_DUE");
+    }
+  }
+  async function refresh(s: Share): Promise<PaymentStatus | null> {
+    if (s.state !== "OPEN" || !s.payment_id) return null;
+    const status = await whop.getStatus(s.payment_id);
+    try {
+      await settle(s, s.payment_id, status);
+    } catch (e) {
+      // Another request settled it first, or the cart closed and the share is now marked for release.
+      if (!(e instanceof ConflictError || e instanceof ApiError)) throw e;
+    }
+    return status;
+  }
+  /** Before a second attempt, makes sure the first can't also end up holding money. */
+  async function clearUnsettled(user_id: string, pod_id: string) {
+    const s = await store.getShare(pod_id, user_id);
+    if (s?.state !== "OPEN") return;
+    const status = await refresh(s);
+    const abandoned =
+      status === "requires_action" || (status === null && (await now()).getTime() - Date.parse(s.joined_at) > 60_000);
+    if (abandoned) await failShare(s);
+    else if (status === null || status === "pending")
+      throw new ApiError(409, "payment_pending", "We're still checking your card. Give it a few seconds.", true);
+  }
+
   async function pay(m: Member, pod: Pod, token?: string) {
     const c = await cart(m.user_id);
     if (!c.lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
@@ -229,6 +273,7 @@ export function createService(a: Adapters) {
       pod.kind === "alone"
         ? { fee_cents: c.alone.fees_cents, pay_cents: c.alone.total_cents, saved_cents: 0 }
         : quoteShare(subtotal, pod);
+    await clearUnsettled(m.user_id, pod.pod_id);
     const share: Share = {
       share_id: newId("shr"),
       pod_id: pod.pod_id,
@@ -258,23 +303,43 @@ export function createService(a: Adapters) {
         throw new ApiError(409, "already_joined", "You're already in that cart. Pick another one for this order.");
       throw e;
     }
-    const hold = await whop.createHold({
-      share_id: share.share_id,
-      pod_id: pod.pod_id,
-      amount_cents: share.pay_cents,
-      idempotency_key: `hold_${share.share_id}`,
-      ...(token && { confirmation_token: token }),
-    });
-    if (hold.status === "failed")
-      await store.setShareState(share, ["OPEN"], "RETRY", {
-        retry_until: new Date(at.getTime() + RETRY_MS).toISOString(),
+    let hold: HoldResult;
+    try {
+      hold = await whop.createHold({
+        share_id: share.share_id,
+        pod_id: pod.pod_id,
+        amount_cents: share.pay_cents,
+        idempotency_key: `hold_${share.share_id}`,
+        ...(token && { confirmation_token: token }),
       });
-    else if (hold.status === "authorized") await confirmHold(share, hold.payment_id);
-    return order(m.user_id, pod.pod_id);
+    } catch (e) {
+      console.error("hold failed", share.share_id, e instanceof Error ? e.message : e);
+      await failShare(share);
+      throw new ApiError(409, "payment_failed", "We couldn't place a hold on your card. Please try again.", true);
+    }
+    await store.setShareState(share, ["OPEN"], "OPEN", { payment_id: hold.payment_id });
+    if (hold.amount_cents !== null && hold.amount_cents !== share.pay_cents) {
+      console.error("hold amount mismatch", share.share_id, hold.amount_cents, share.pay_cents);
+      await store.setShareState(share, ["OPEN"], "RELEASE_DUE");
+      throw new ApiError(409, "amount_mismatch", "The hold didn't match your total, so we're releasing it.");
+    }
+    let status = hold.status;
+    for (let i = 0; status === "pending" && i < 8; i++) {
+      await new Promise((r) => setTimeout(r, 750));
+      status = await whop.getStatus(hold.payment_id);
+    }
+    await settle(share, hold.payment_id, status);
+    return {
+      ...(await order(m.user_id, pod.pod_id)),
+      // Set only when the member's bank wants one more step from them.
+      action_secret: status === "requires_action" ? hold.client_secret : null,
+    };
   }
 
   async function order(user_id: string, pod_id: string) {
     const m = await member(user_id);
+    const before = await store.getShare(pod_id, user_id);
+    if (before) await refresh(before);
     const [pod, share] = await Promise.all([store.getPod(m.building_hash, pod_id), store.getShare(pod_id, user_id)]);
     if (!pod || !share) throw new ApiError(404, "not_found", "We couldn't find that order.");
     return {
@@ -282,7 +347,8 @@ export function createService(a: Adapters) {
       kind: pod.kind,
       share: serializeOwnShare(share, user_id),
       dropoff: m.dropoff,
-      card: m.card,
+      // The seeded card is sample data, so never show it next to a real hold.
+      card: whop.mode === "mock" ? m.card : null,
       bilt_points_estimate: pointsEstimate(share.pay_cents),
     };
   }
@@ -305,7 +371,7 @@ export function createService(a: Adapters) {
       created_at: at.toISOString(),
       total_cents: 0,
       minimum_cents: DEFAULT_FEES.small_order_minimum_cents,
-      free_delivery_at_cents: 7500,
+      free_delivery_at_cents: FREE_DELIVERY_CENTS,
       status: "OPEN",
       kind: "shared",
       demo: m.demo,
@@ -321,6 +387,27 @@ export function createService(a: Adapters) {
   }
 
   return {
+    /** Public settings for the card form. The secret key never leaves the server. */
+    async paymentConfig(user_id: string) {
+      const m = await member(user_id);
+      return {
+        mode: whop.mode,
+        account_id: whop.accountId,
+        environment: "sandbox" as const,
+        // Whop needs a full billing address for cards. This one is a placeholder for the demo building;
+        // use the member's lease address once Bilt sign-in is live.
+        billing: {
+          name: m.name,
+          address: {
+            country: "US",
+            line1: `${m.building_name}, ${m.unit}`,
+            city: "New York",
+            state: "NY",
+            postal_code: "10001",
+          },
+        },
+      };
+    },
     async home(user_id: string) {
       const [m, c, cat, ledger, at] = await Promise.all([
         member(user_id),

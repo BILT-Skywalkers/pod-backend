@@ -70,6 +70,7 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
     const b = z.object({ confirmation_token: Token }).parse(await c.req.json());
     return c.json(await c.var.s.checkoutAlone(c.var.user, b.confirmation_token));
   });
+  app.get("/api/payments/config", async (c) => c.json(await c.var.s.paymentConfig(c.var.user)));
   app.get("/api/pods/mine", async (c) => c.json(await c.var.s.myPods(c.var.user)));
   app.get("/api/orders/:pod_id", async (c) => c.json(await c.var.s.order(c.var.user, c.req.param("pod_id"))));
   app.get("/api/savings", async (c) => c.json(await c.var.s.savings(c.var.user)));

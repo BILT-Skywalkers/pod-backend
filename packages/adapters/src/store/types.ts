@@ -14,8 +14,8 @@ import type {
 /** Thrown when a conditional write loses: the caller re-reads and decides. */
 export class ConflictError extends Error {}
 
-/** States with no hold or charge behind them. */
-export const REPLACEABLE: ShareState[] = ["OPEN", "RETRY", "RELEASED", "DROPPED"];
+/** States with no hold or charge behind them. An OPEN share may have a hold in flight, so it must be settled first. */
+export const REPLACEABLE: ShareState[] = ["RETRY", "RELEASED", "DROPPED"];
 
 export interface Store {
   getMember(user_id: string): Promise<Member | null>;

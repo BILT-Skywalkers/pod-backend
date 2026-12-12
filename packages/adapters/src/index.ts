@@ -8,7 +8,8 @@ import { MockLlm } from "./llm/index.ts";
 import { MockProxyFetcher } from "./massive/index.ts";
 import { MockString } from "./string/index.ts";
 import { MockNotifier } from "./twilio/index.ts";
-import { MockWhop } from "./whop/index.ts";
+import { MockWhop, type WhopPayments } from "./whop/index.ts";
+import { LiveWhop } from "./whop/live.ts";
 
 export * from "./config.ts";
 export * from "./store/types.ts";
@@ -20,6 +21,7 @@ export * from "./massive/index.ts";
 export * from "./string/index.ts";
 export * from "./twilio/index.ts";
 export * from "./whop/index.ts";
+export * from "./whop/live.ts";
 
 /** Real time plus this offset puts the demo at 5:00 PM on Dec 12, whatever the hour. */
 export const demoClockOffset = (cfg: Config, now = Date.now()) =>
@@ -35,7 +37,7 @@ export function dynamoFromConfig(cfg: Config) {
   });
 }
 export async function createAdapters(cfg: Config = loadConfig()) {
-  for (const m of ["BILT", "WHOP", "STRING", "LLM", "MASSIVE", "TWILIO"] as const)
+  for (const m of ["BILT", "STRING", "LLM", "MASSIVE", "TWILIO"] as const)
     if (cfg[`${m}_MODE`] === "live") throw new Error(`${m}_MODE=live isn't built yet; use mock`);
   let store: Store;
   if (cfg.DATA_MODE === "live") store = dynamoFromConfig(cfg);
@@ -43,10 +45,19 @@ export async function createAdapters(cfg: Config = loadConfig()) {
     store = new MemoryStore();
     await store.seed(demoData(), demoClockOffset(cfg));
   }
+  const whop: WhopPayments =
+    cfg.WHOP_MODE === "live"
+      ? new LiveWhop({
+          apiKey: cfg.WHOP_API_KEY,
+          accountId: cfg.WHOP_COMPANY_ID,
+          env: cfg.WHOP_ENV,
+          versionDate: cfg.WHOP_API_VERSION_DATE,
+        })
+      : new MockWhop();
   return {
     cfg,
     store,
-    whop: new MockWhop(),
+    whop,
     bilt: new MockBiltMember(),
     checkout: new MockBiltCheckout(),
     concierge: new UnavailableConcierge(),

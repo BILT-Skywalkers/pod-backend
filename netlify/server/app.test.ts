@@ -1,6 +1,6 @@
-import { createAdapters, loadConfig } from "@pod/adapters";
+import { createAdapters, loadConfig, type MockWhop } from "@pod/adapters";
 import { DEMO_USER_ID, demoData } from "@pod/core";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
 
 let app: ReturnType<typeof createApp>;
@@ -112,6 +112,35 @@ describe("paying", () => {
     expect((await call("POST", "/api/cart/make-whole", { pod_id: "pod_42" })).body).toMatchObject({
       share: { state: "HELD" },
       pod: { total_cents: 4046 },
+    });
+  });
+  it("never places a second hold while the first is undecided, then picks up the result", async () => {
+    const whop = adapters.whop as MockWhop;
+    const create = vi
+      .spyOn(whop, "createHold")
+      .mockResolvedValue({ payment_id: "pay_x", status: "requires_action", client_secret: "cs_1", amount_cents: 2446 });
+    const status = vi.spyOn(whop, "getStatus").mockResolvedValue("pending");
+    const first = (await call("POST", "/api/cart/make-whole", { pod_id: "pod_42" })).body;
+    expect(first).toMatchObject({ share: { state: "OPEN" }, action_secret: "cs_1", pod: { total_cents: 1800 } });
+    expect((await call("POST", "/api/cart/make-whole", { pod_id: "pod_42" })).body.error.code).toBe("payment_pending");
+    expect(create).toHaveBeenCalledTimes(1);
+    status.mockResolvedValue("authorized");
+    const later = (await call("GET", "/api/orders/pod_42")).body;
+    expect(later).toMatchObject({ share: { state: "HELD" }, pod: { total_cents: 4046 } });
+    expect(JSON.stringify(later)).not.toContain("cs_1");
+    expect((await call("GET", "/api/orders/pod_42")).body.pod.total_cents).toBe(4046);
+  });
+  it("won't count a hold for the wrong amount", async () => {
+    vi.spyOn(adapters.whop, "createHold").mockResolvedValue({
+      payment_id: "pay_x",
+      status: "authorized",
+      client_secret: null,
+      amount_cents: 2500,
+    });
+    expect((await call("POST", "/api/cart/make-whole", { pod_id: "pod_42" })).body.error.code).toBe("amount_mismatch");
+    expect((await call("GET", "/api/orders/pod_42")).body).toMatchObject({
+      share: { state: "RELEASE_DUE" },
+      pod: { total_cents: 1800 },
     });
   });
   it("won't join the same cart twice", async () => {

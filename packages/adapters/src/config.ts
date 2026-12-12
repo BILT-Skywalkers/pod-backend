@@ -14,6 +14,10 @@ export const ConfigSchema = z.object({
   POD_AWS_REGION: z.string().default("us-east-1"),
   POD_AWS_ACCESS_KEY_ID: opt,
   POD_AWS_SECRET_ACCESS_KEY: opt,
+  WHOP_ENV: z.string().default("sandbox"),
+  WHOP_API_KEY: opt,
+  WHOP_COMPANY_ID: opt,
+  WHOP_API_VERSION_DATE: opt,
   DEMO_CLOCK: z.enum(["on", "off"]).default("on"),
 });
 export type Config = z.infer<typeof ConfigSchema>;

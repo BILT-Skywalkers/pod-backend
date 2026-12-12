@@ -6,5 +6,9 @@
   "scripts": {
     "dev": "vite --port 5173 --strictPort",
     "build": "vite build"
+  },
+  "dependencies": {
+    "@whop/elements": "^1.10.0",
+    "@whop/elements-react": "^1.10.0"
   }
 }

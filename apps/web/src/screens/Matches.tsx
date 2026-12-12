@@ -1,14 +1,18 @@
 import { useState, type ReactNode } from "react";
-import { api, type Matches as Data, type Order } from "../api.ts";
-import { Button, Header, Icon, Loading, Notice, go, usd, useApi } from "../ui.tsx";
+import type { Matches as Data } from "../api.ts";
+import { usePay } from "../pay.tsx";
+import { Button, Header, Icon, Loading, Notice, usd, useApi } from "../ui.tsx";
 
 const time = (iso: string) =>
   new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
 
 export function Matches() {
   const { data: m, error, load } = useApi<Data>("/cart/matches", 5_000);
-  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const { start, busy, sheet } = usePay((message) => {
+    setProblem(message);
+    void load();
+  });
   const [open, setOpen] = useState<string | null>(null);
   if (!m)
     return (
@@ -18,20 +22,12 @@ export function Matches() {
       </>
     );
 
-  const pay = async (path: string, body: object) => {
-    if (busy) return;
-    setBusy(true);
+  const pay = (path: string, body: object, amount_cents: number) => {
     setProblem(null);
-    try {
-      const o = await api<Order>(path, "POST", body);
-      go(`/order/${o.pod.pod_id}`);
-    } catch (e) {
-      setProblem((e as Error).message);
-      setBusy(false);
-      void load();
-    }
+    void start({ path, body, amount_cents });
   };
-  const join = (pod_id: string) => pay("/cart/make-whole", { pod_id });
+  const join = (o: { pod_id: string; you_pay_cents: number }) =>
+    pay("/cart/make-whole", { pod_id: o.pod_id }, o.you_pay_cents);
   const b = m.best_match;
 
   const row = (
@@ -41,7 +37,7 @@ export function Matches() {
     sub: ReactNode,
     saved: string,
     onClick: () => void,
-    choices?: { id: string; label: string }[],
+    choices?: { id: string; label: string; you_pay_cents: number }[],
   ) => (
     <li key={id} className="border-b border-neutral-200">
       <button
@@ -67,7 +63,7 @@ export function Matches() {
             <button
               key={c.id}
               disabled={busy}
-              onClick={() => void pay("/cart/schedule", { window: c.id })}
+              onClick={() => pay("/cart/schedule", { window: c.id }, c.you_pay_cents)}
               className="min-h-11 rounded-full border border-neutral-300 px-4 text-sm font-medium"
             >
               {c.label}
@@ -81,6 +77,7 @@ export function Matches() {
 
   return (
     <div className="pb-10">
+      {sheet}
       <Header title="Make a whole" back="/cart" />
       <div className="space-y-5 px-5">
         <p className="text-sm text-neutral-600">
@@ -138,7 +135,7 @@ export function Matches() {
                 <s className="text-sm font-normal text-neutral-400">{usd(m.alone.total_cents)}</s>
               </span>
             </div>
-            <Button disabled={busy} onClick={() => void join(b.pod_id)}>
+            <Button disabled={busy} onClick={() => join(b)}>
               {busy ? "Placing your hold…" : "Add my order"}
             </Button>
           </section>
@@ -157,7 +154,7 @@ export function Matches() {
                   {usd(o.total_cents)} in cart{o.free_delivery ? ", free delivery with you" : ""}
                 </>,
                 usd(o.saved_cents),
-                () => void join(o.pod_id),
+                () => join(o),
               ),
             )}
             {m.schedule.choices.length > 0 &&

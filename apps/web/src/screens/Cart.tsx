@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { api, type Cart as CartData, type Order } from "../api.ts";
+import { api, type Cart as CartData } from "../api.ts";
+import { usePay } from "../pay.tsx";
 import { Art, Button, Header, Loading, Logo, Notice, Stepper, go, usd, useApi } from "../ui.tsx";
 
 export function Cart() {
   const { data: cart, setData, error, load } = useApi<CartData>("/cart");
   const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { start, busy, sheet } = usePay(setProblem);
   if (!cart)
     return (
       <>
@@ -22,16 +23,7 @@ export function Cart() {
       },
       (e: Error) => setProblem(e.message),
     );
-  const alone = async () => {
-    setBusy(true);
-    try {
-      const o = await api<Order>("/cart/checkout-alone", "POST", {});
-      go(`/order/${o.pod.pod_id}`);
-    } catch (e) {
-      setProblem((e as Error).message);
-      setBusy(false);
-    }
-  };
+  const alone = () => start({ path: "/cart/checkout-alone", body: {}, amount_cents: cart.alone.total_cents });
   if (!cart.count)
     return (
       <>
@@ -51,6 +43,7 @@ export function Cart() {
   );
   return (
     <div className="flex min-h-dvh flex-col pb-5">
+      {sheet}
       <Header title="Cart" back="/" />
       <div className="flex-1 space-y-4 px-5">
         <p className="text-sm text-neutral-500">
