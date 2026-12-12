@@ -3,6 +3,7 @@ import { DEMO_BUILDING, DEMO_USER_ID } from "../../packages/core/src/index.ts";
 import { Hono } from "hono";
 import { z } from "zod";
 import { localCloser } from "../../workers/lifecycle.ts";
+import { runPriceCheck } from "../../workers/price-check.ts";
 import { runPrompt } from "../../workers/prompt.ts";
 import { ApiError, createService, type Service } from "./service.ts";
 
@@ -20,7 +21,15 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
         if (a.cfg.DATA_MODE === "mock")
           for (const p of await a.store.listPods(DEMO_BUILDING.hash))
             await closer.schedule(p, new Date(Date.parse(p.closes_at) - (await a.store.getClockOffset())));
-        return { a, s: createService(a, closer, (j) => void runPrompt(a, j)) };
+        return {
+          a,
+          s: createService(
+            a,
+            closer,
+            (j) => void runPrompt(a, j),
+            (j) => void runPriceCheck(a, j),
+          ),
+        };
       },
       (e) => {
         ready = undefined;
@@ -86,6 +95,8 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
     return c.json(await c.var.s.prompt(c.var.user, text));
   });
   app.get("/api/prompts/:id", async (c) => c.json(await c.var.s.promptStatus(c.var.user, c.req.param("id"))));
+  app.post("/api/price-check", async (c) => c.json(await c.var.s.checkPrice(c.var.user)));
+  app.get("/api/price-check", async (c) => c.json(await c.var.s.priceCheck(c.var.user)));
   app.get("/api/pods/mine", async (c) => c.json(await c.var.s.myPods(c.var.user)));
   app.get("/api/orders/:pod_id", async (c) => c.json(await c.var.s.order(c.var.user, c.req.param("pod_id"))));
   app.get("/api/savings", async (c) => c.json(await c.var.s.savings(c.var.user)));

@@ -14,6 +14,7 @@ import {
   quoteShare,
   sameWindow,
   searchCatalog,
+  serializeOwnPriceCheck,
   serializeOwnPrompt,
   serializeOwnShare,
   serializePod,
@@ -24,6 +25,7 @@ import {
   type Member,
   type Pod,
   type Product,
+  type PriceCheck,
   type PromptJob,
   type Share,
   type ShareState,
@@ -46,6 +48,13 @@ const FREE_DELIVERY_CENTS = 7500;
 /** The demo is public, so cap what it can spend on Claude. */
 const PROMPTS_PER_HOUR = 40;
 const PROMPTS_PER_DAY = 300;
+const CHECKS_PER_HOUR = 12;
+const CHECKS_PER_DAY = 40;
+/** Same placeholder as the billing address, until the lease address is available. */
+const ZIP = "10001";
+const OVER = new Set<PriceCheck["stage"]>(["done", "failed"]);
+/** Still going. One that has run this long has died, so it doesn't block the next. */
+const checking = (j: PriceCheck) => !OVER.has(j.stage) && Date.now() - Date.parse(j.started_at) < 4 * 60_000;
 const RETRY_MS = 15 * 60_000;
 const MAX_SAVING =
   DEFAULT_FEES.small_order_fee_cents + DEFAULT_FEES.delivery_fee_cents - DEFAULT_FEES.free_delivery_share_fee_cents;
@@ -67,6 +76,7 @@ export function createService(
   a: Adapters,
   closer: PodCloser | null = a.closer,
   startPrompt?: (j: PromptJob) => void | Promise<void>,
+  startCheck?: (j: PriceCheck) => void | Promise<void>,
 ) {
   const { store, whop } = a;
   let products: Promise<Map<string, Product>> | undefined;
@@ -441,7 +451,7 @@ export function createService(
             line1: `${m.building_name}, ${m.unit}`,
             city: "New York",
             state: "NY",
-            postal_code: "10001",
+            postal_code: ZIP,
           },
         },
       };
@@ -574,6 +584,65 @@ export function createService(
       const j = await store.getPrompt(user_id, prompt_id);
       if (!j) throw new ApiError(404, "not_found", "We couldn't find that request.");
       return serializeOwnPrompt(j, user_id);
+    },
+    /** Prices the cart at a real store in a live browser. Takes about half a minute. */
+    async checkPrice(user_id: string) {
+      await member(user_id);
+      const last = await store.getPriceCheck(user_id);
+      if (last && checking(last)) {
+        if ((await this.priceCheck(user_id)).check) return serializeOwnPriceCheck(last, user_id);
+        throw new ApiError(409, "still_checking", "Still checking your earlier cart. Try again in a minute.", true);
+      }
+      const lines = (await cartLines(user_id)).slice(0, 6);
+      if (!lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
+      const hour = new Date().toISOString().slice(0, 13);
+      if (
+        !(await store.takeQuota(`check#${user_id}#${hour}`, CHECKS_PER_HOUR)) ||
+        !(await store.takeQuota(`check#${hour.slice(0, 10)}`, CHECKS_PER_DAY))
+      )
+        throw new ApiError(429, "too_many", "That's enough price checks for now. Try again later.", true);
+      const job: PriceCheck = {
+        check_id: newId("chk"),
+        user_id,
+        zip: ZIP,
+        started_at: new Date().toISOString(),
+        stage: "queued",
+        looking_for: null,
+        watch_url: null,
+        replay_url: null,
+        items: lines.map(({ product_id, name, size, qty, unit_price_cents }) => ({
+          product_id,
+          name,
+          size,
+          qty,
+          pod_price_cents: unit_price_cents,
+          found: null,
+        })),
+        store_name: null,
+        source_url: null,
+        fetched_at: null,
+        items_cents: 0,
+        delivery_cents: null,
+        minimum_cents: null,
+        total_cents: null,
+        note: null,
+        demo: false,
+      };
+      await store.putPriceCheck(job);
+      if (a.checks) await a.checks.send({ user_id, check_id: job.check_id });
+      else await startCheck?.(job);
+      return serializeOwnPriceCheck(job, user_id);
+    },
+    /** The latest check, if it was for what's in the cart now. */
+    async priceCheck(user_id: string) {
+      const [j, lines] = await Promise.all([store.getPriceCheck(user_id), cartLines(user_id)]);
+      const key = (xs: { product_id: string; qty: number }[]) =>
+        xs
+          .map((x) => `${x.product_id}:${x.qty}`)
+          .sort()
+          .join();
+      const current = j && key(j.items) === key(lines.slice(0, 6)) && (checking(j) || OVER.has(j.stage));
+      return { check: current ? serializeOwnPriceCheck(j, user_id) : null };
     },
     /** Totals only, for the live socket. Null if it isn't in the member's building. */
     async publicPod(user_id: string, pod_id: string) {

@@ -23,6 +23,8 @@ export const ConfigSchema = z.object({
   SCHEDULER_ROLE_ARN: opt,
   S3_BUCKET: opt,
   PROMPT_QUEUE_URL: opt,
+  SCRAPE_QUEUE_URL: opt,
+  STRING_API_KEY: opt,
   ANTHROPIC_API_KEY: opt,
   MODEL_PLANNER: z.string().default("claude-sonnet-5-5"),
   MODEL_FAST: z.string().default("claude-haiku-5-5"),

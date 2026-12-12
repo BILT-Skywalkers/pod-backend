@@ -13,6 +13,8 @@ export interface LlmClient {
   readonly mode: "mock" | "live";
   /** Turns what the member typed into a shopping list. */
   plan(text: string): Promise<Plan>;
+  /** For each want, the index of the option a shopper would accept as the same thing, or null. */
+  choose(asks: { want: string; options: string[] }[]): Promise<(number | null)[]>;
   /** Picks a product for each item, in order. Null when the store has nothing suitable. */
   match(items: Plan["items"], products: readonly Product[], in_cart: string[]): Promise<(string | null)[]>;
 }
@@ -35,6 +37,12 @@ export class MockLlm implements LlmClient {
       });
     return PlanSchema.parse({ items: items.slice(0, 20) });
   }
+  choose = async (asks: { want: string; options: string[] }[]) =>
+    asks.map(({ want, options }) => {
+      const words = want.split(",")[0]!.toLowerCase().split(" ");
+      const i = options.findIndex((o) => words.every((w) => o.toLowerCase().includes(w)));
+      return i < 0 ? null : i;
+    });
   match = async (items: Plan["items"], products: readonly Product[]) =>
     items.map((i) => searchCatalog(products, i.query, 1)[0]?.product_id ?? null);
 }

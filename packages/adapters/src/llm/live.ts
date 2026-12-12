@@ -16,6 +16,11 @@ const MATCHER = `You match shopping list items to products in one store.
 
 For each item, in order, give the product_id of the closest product a shopper would accept, or null if the store has nothing suitable. If a product marked "in cart" fits, choose it. Otherwise, when several fit, choose the most ordinary one. Copy product_ids exactly from the product list.`;
 
+const CHOOSER = `You compare grocery listings. For each numbered want, pick the option a shopper would accept as the same thing: the same kind of product, closest in size, ordinary rather than premium or multi-pack. Give its option number, or null if none is the same kind of product. Answer every want, in order.`;
+const ChooseSchema = z.object({
+  choices: z.array(z.object({ want: z.number().int(), option: z.number().int().nullable() })),
+});
+
 const MatchSchema = z.object({ matches: z.array(z.object({ item: z.string(), product_id: z.string().nullable() })) });
 
 export class LiveLlm implements LlmClient {
@@ -45,6 +50,18 @@ export class LiveLlm implements LlmClient {
   }
   async plan(text: string): Promise<Plan> {
     return (await this.ask(this.planner, PLANNER, text, PlanSchema)) ?? { items: [] };
+  }
+  async choose(asks: { want: string; options: string[] }[]) {
+    const text = asks
+      .map(
+        (a, n) => `Want ${n + 1}: ${a.want}\n${a.options.map((o, i) => `  ${i + 1}. ${o}`).join("\n") || "  (none)"}`,
+      )
+      .join("\n\n");
+    const r = await this.ask(this.fast, CHOOSER, text, ChooseSchema);
+    return asks.map((a, n) => {
+      const pick = r?.choices.find((c) => c.want === n + 1)?.option;
+      return pick && a.options[pick - 1] ? pick - 1 : null;
+    });
   }
   async match(items: Plan["items"], products: readonly Product[], in_cart: string[]) {
     const list = products

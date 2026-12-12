@@ -24,6 +24,7 @@ import {
 import { LambdaInvoke } from "aws-cdk-lib/aws-stepfunctions-tasks";
 import type { Construct } from "constructs";
 import { buildSync } from "esbuild";
+import { cpSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = join(import.meta.dirname, "../..");
@@ -38,9 +39,15 @@ function bundle(entry: string) {
     platform: "node",
     format: "esm",
     target: "node24",
+    external: ["playwright-core"],
     // Some dependencies still call require().
     banner: { js: 'import{createRequire}from"node:module";const require=createRequire(import.meta.url);' },
   });
+  // Playwright loads its own files at run time, so it ships whole instead of bundled.
+  if (entry === "scrape-handler")
+    cpSync(join(ROOT, "node_modules/playwright-core"), join(outdir, "node_modules/playwright-core"), {
+      recursive: true,
+    });
   return Code.fromAsset(outdir);
 }
 
@@ -127,6 +134,18 @@ export class PodStack extends Stack {
     claudeKey.grantRead(prompter);
     prompter.addEventSource(new SqsEventSource(prompts, { batchSize: 1 }));
 
+    // Live price check: drives a String browser. Two at a time, so one store never sees a crowd from us.
+    const stringKey = new Secret(this, "StringKey", { secretName: "pod/string-api-key" });
+    const scrapes = queue("ScrapeJobs", Duration.minutes(18));
+    const scraper = worker("ScrapeWorker", "scrape-handler", 180, {
+      LLM_MODE: "live",
+      SECRETS: JSON.stringify({ ANTHROPIC_API_KEY: claudeKey.secretName, STRING_API_KEY: stringKey.secretName }),
+    });
+    claudeKey.grantRead(scraper);
+    stringKey.grantRead(scraper);
+    bucket.grantPut(scraper, "prices/*");
+    scraper.addEventSource(new SqsEventSource(scrapes, { batchSize: 1, maxConcurrency: 2 }));
+
     const group = new CfnScheduleGroup(this, "Schedules", { name: "pod" });
     const schedulerRole = new Role(this, "SchedulerRole", {
       assumedBy: new ServicePrincipal("scheduler.amazonaws.com"),
@@ -151,6 +170,8 @@ export class PodStack extends Stack {
     );
     machine.grantStartExecution(netlify);
     prompts.grantSendMessages(netlify);
+    scrapes.grantSendMessages(netlify);
+    new CfnOutput(this, "ScrapeQueueUrl", { value: scrapes.queueUrl });
     new CfnOutput(this, "PromptQueueUrl", { value: prompts.queueUrl });
     netlify.addToPolicy(
       new PolicyStatement({

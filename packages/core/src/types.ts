@@ -131,6 +131,35 @@ export interface PromptJob {
   missing: string[];
   note: string | null;
 }
+export interface PriceCheck {
+  check_id: string;
+  user_id: string;
+  zip: string;
+  started_at: string;
+  stage: "queued" | "opening" | "searching" | "matching" | "done" | "failed";
+  looking_for: string | null;
+  /** Live view of the browser while it works. View only. */
+  watch_url: string | null;
+  replay_url: string | null;
+  items: {
+    product_id: string;
+    name: string;
+    size: string;
+    qty: number;
+    /** Ours, each, when the check started. */
+    pod_price_cents: number;
+    found: { name: string; price_cents: number; url: string } | null;
+  }[];
+  store_name: string | null;
+  source_url: string | null;
+  fetched_at: string | null;
+  items_cents: number;
+  delivery_cents: number | null;
+  minimum_cents: number | null;
+  total_cents: number | null;
+  note: string | null;
+  demo: boolean;
+}
 export interface BuildingStats {
   building_hash: string;
   month: string;

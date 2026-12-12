@@ -15,7 +15,7 @@ import {
 import { MockLlm, type LlmClient } from "./llm/index.ts";
 import { LiveLlm } from "./llm/live.ts";
 import { MockProxyFetcher } from "./massive/index.ts";
-import { MockString } from "./string/index.ts";
+import { MockString, type StringClient } from "./string/index.ts";
 import { MockNotifier } from "./twilio/index.ts";
 import { MockWhop, type WhopPayments } from "./whop/index.ts";
 import { LiveWhop } from "./whop/live.ts";
@@ -53,7 +53,7 @@ export const closerFromConfig = (cfg: Config): PodCloser | null =>
     ? new AwsCloser(awsOptions(cfg), cfg.POD_STATE_MACHINE_ARN, cfg.SCHEDULER_ROLE_ARN)
     : null;
 export async function createAdapters(cfg: Config = loadConfig()) {
-  for (const m of ["BILT", "STRING", "MASSIVE", "TWILIO"] as const)
+  for (const m of ["BILT", "MASSIVE", "TWILIO"] as const)
     if (cfg[`${m}_MODE`] === "live") throw new Error(`${m}_MODE=live isn't built yet; use mock`);
   let store: Store;
   if (cfg.DATA_MODE === "live") store = dynamoFromConfig(cfg);
@@ -89,7 +89,12 @@ export async function createAdapters(cfg: Config = loadConfig()) {
     /** Null when there is no queue: the server then runs the prompt in its own process. */
     prompts:
       cfg.DATA_MODE === "live" && cfg.PROMPT_QUEUE_URL ? new SqsQueue(awsOptions(cfg), cfg.PROMPT_QUEUE_URL) : null,
-    string: new MockString(),
+    /** The scrape worker swaps in the live one; nothing else opens a browser. */
+    string: new MockString() as StringClient,
+    checks:
+      cfg.DATA_MODE === "live" && cfg.STRING_MODE === "live" && cfg.SCRAPE_QUEUE_URL
+        ? new SqsQueue(awsOptions(cfg), cfg.SCRAPE_QUEUE_URL)
+        : null,
     proxy: new MockProxyFetcher(),
     notifier: new MockNotifier(),
   };

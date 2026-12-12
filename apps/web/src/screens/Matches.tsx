@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { Matches as Data } from "../api.ts";
+import { StoreCheck } from "../storecheck.tsx";
 import { usePay } from "../pay.tsx";
 import { useLivePods } from "../live.ts";
 import { Button, Header, Icon, Loading, Notice, usd, useApi } from "../ui.tsx";
@@ -181,6 +182,7 @@ export function Matches() {
               )}
           </ul>
         </section>
+        <StoreCheck />
       </div>
     </div>
   );

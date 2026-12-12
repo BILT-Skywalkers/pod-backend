@@ -61,7 +61,7 @@ export function Cart() {
                     onClick={() => void change(l.product_id, l.qty)}
                     className="mt-1 rounded-full bg-sun px-3 py-1 text-xs font-semibold"
                   >
-                    Added for you. Tap to keep
+                    Tap to keep
                   </button>
                 )}
               </div>

@@ -11,11 +11,13 @@ async function load() {
       return [name, SecretString] as const;
     }),
   );
-  return createAdapters(loadConfig({ ...process.env, ...Object.fromEntries(keys) }));
+  const config = loadConfig({ ...process.env, ...Object.fromEntries(keys) });
+  return { config, adapters: await createAdapters(config) };
 }
 let ready: ReturnType<typeof load> | undefined;
-export const adapters = () =>
+export const setup = () =>
   (ready ??= load().catch((e) => {
     ready = undefined;
     throw e;
   }));
+export const adapters = async () => (await setup()).adapters;
