@@ -25,12 +25,15 @@ To test the DynamoDB store too: start `amazon/dynamodb-local` in Docker, then ru
 | `netlify/server` | API and WebSocket, on Netlify Server |
 | `packages/core` | Money, fees, Pod matching, privacy-safe serializers, demo data. No network calls |
 | `packages/adapters` | Database and outside services: each has an interface, a mock and (as built) a live client |
+| `workers` | AWS Lambda code: closing a cart, the prompt bar, the price check |
 | `infra` | AWS stack (CDK) |
-| `scripts` | Seed script |
+| `scripts` | Seed, close a cart now, smoke test |
 | `docs` | [Architecture](docs/ARCHITECTURE.md), [build plan](docs/BUILD_PLAN.md), [product plan](docs/pod-plan.md), screens |
 
 Read `CLAUDE.md` for the rules the code must keep, and `PROGRESS.md` for what's done and what's blocked.
 
 ## Keys
+
+The AWS workers read theirs from Secrets Manager. After the first `npm run cdk:deploy`, set `pod/whop-api-key`, `pod/anthropic-api-key` and `pod/string-api-key` there.
 
 Put keys in `.env` only. It's ignored by git. Never commit keys or paste them into chat or issues.

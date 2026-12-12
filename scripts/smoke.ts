@@ -1,0 +1,75 @@
+/** Read-only health check of a running site: npm run smoke -- https://pod-building-carts.netlify.app */
+import { z } from "zod";
+
+const base = (process.argv[2] ?? "https://pod-building-carts.netlify.app").replace(/\/$/, "");
+const PRIVATE = /"(zip|card_token|building_hash|phone|payment_id|client_secret|run_id)"/;
+let failed = 0;
+async function check(name: string, run: () => Promise<unknown>) {
+  const t = Date.now();
+  try {
+    const note = await run();
+    console.log(`ok    ${name}${note ? `: ${note}` : ""} (${Date.now() - t} ms)`);
+  } catch (e) {
+    failed++;
+    console.log(`FAIL  ${name}: ${e instanceof Error ? e.message.slice(0, 200) : e}`);
+  }
+}
+async function get(path: string) {
+  const r = await fetch(base + path, { signal: AbortSignal.timeout(30_000) });
+  const text = await r.text();
+  if (!r.ok) throw new Error(`${r.status} ${text.slice(0, 120)}`);
+  if (PRIVATE.test(text)) throw new Error(`leaks ${PRIVATE.exec(text)![1]}`);
+  return text;
+}
+const json = async <T extends z.ZodType>(path: string, shape: T): Promise<z.infer<T>> =>
+  shape.parse(JSON.parse(await get(`/api${path}`)));
+
+await check("page loads", async () => {
+  if (!(await get("/")).includes('id="root"')) throw new Error("not our page");
+});
+await check("server is up", async () => {
+  await get("/api/health");
+});
+await check("shop", async () => {
+  const h = await json(
+    "/home",
+    z.object({ building: z.string(), open_carts: z.number(), buy_again: z.array(z.unknown()) }),
+  );
+  return `${h.building}, ${h.open_carts} open carts`;
+});
+await check("cart", async () => `${(await json("/cart", z.object({ count: z.number() }))).count} items`);
+await check(
+  "savings",
+  async () => `${(await json("/savings", z.object({ saved_cents: z.number() }))).saved_cents} cents`,
+);
+await check("price check", async () => {
+  await get("/api/price-check");
+});
+await check("card payments", async () => {
+  const p = await json("/payments/config", z.object({ mode: z.string(), environment: z.string().optional() }));
+  if (p.environment === "production") throw new Error("Whop is on live money");
+  return `${p.mode}, ${p.environment ?? "no"} account`;
+});
+let pod: string | undefined;
+await check("matching carts", async () => {
+  const Option = z.object({ pod_id: z.string(), label: z.string() });
+  const m = await json("/cart/matches", z.object({ best_match: Option.nullable(), open_carts: z.array(Option) }));
+  pod = (m.best_match ?? m.open_carts[0])?.pod_id;
+  return m.best_match?.label ?? "no best match";
+});
+await check("live totals", async () => {
+  if (!pod) return "skipped, no open cart";
+  const ws = new WebSocket(`${base.replace(/^http/, "ws")}/ws`);
+  try {
+    return await new Promise<string>((done, fail) => {
+      setTimeout(() => fail(new Error("no message in 15 s")), 15_000).unref();
+      ws.onerror = () => fail(new Error("couldn't connect"));
+      ws.onopen = () => ws.send(JSON.stringify({ pods: [pod] }));
+      ws.onmessage = (e) => done(String(e.data).slice(0, 110));
+    });
+  } finally {
+    ws.close();
+  }
+});
+console.log(failed ? `${failed} failed` : "All good");
+process.exit(failed ? 1 : 0);

@@ -11,26 +11,36 @@
 
 - **Live site (Dec 12):** https://pod-building-carts.netlify.app, public. A sandbox payment there was held, and Whop's signed webhook arrived and was handled once. Each production deploy costs 15 Netlify credits, so batch changes.
 
-Before a demo, run `DATA_MODE=live npm run seed`: it resets the carts and restarts the demo clock at 5:00 PM. "Tonight" closes two hours later.
+- **Phase 5, cart close (Dec 12):** the `PodLifecycle` workflow locks the cart, charges every hold, places one order and confirms. Run on real AWS with the Whop sandbox: a full cart charged and ordered, a cart under the minimum released, and a failed order refunded ($24.46 back on Whop's own record). Orders still go to the mock Bilt Checkout.
+- **Phase 7, prompt bar (Dec 12):** "taco night for 4" goes through SQS to a Lambda, where Claude plans and matches it to the catalog in about 6 seconds. Items land in the cart for review. Limits: 40 prompts an hour per member, 300 a day in all.
+- **Live totals:** `/ws` sends cart totals and the member's own prompt progress, nothing else. Screens fall back to polling.
+- **Phase 8, live price check (Dec 12):** on the matches screen, a String browser opens a real NYC grocer on Mercato for the building's ZIP and looks up the cart while the member watches (about 25 seconds). It shows the store's prices, delivery fee, source, time and a recording. Limits: 12 an hour per member, 40 a day in all.
+
+## Before a demo
+1. `DATA_MODE=live npm run seed` resets the carts and restarts the demo clock at 5:00 PM. "Tonight" closes two hours later, for real: the workflow runs by itself.
+2. `npm run smoke` checks the live site without changing anything, and wakes the server (it sleeps after 5 idle minutes).
+3. `npm run close -- pod_42` closes Tonight now instead of waiting. Add `--order-fails` to show everyone being refunded.
 
 ## Known gaps
-- **Refunds aren't proven.** Whop refuses them while the sandbox account has no available balance ("You don't have enough funds available"). Test again once a balance clears or is topped up.
+- **Pod's prices are demo prices**, so the price check shows both columns but makes no savings claim from them. It looks at one store, and says "No close match" when that store doesn't carry something.
+- A cart closing by itself at its deadline has not been watched from start to finish yet.
 - Two holds can't be placed for one share, but if a request to Whop fails twice with no answer, a stray hold could exist. The webhook should void any hold with no matching share.
-- The billing address is a placeholder until the Bilt lease address is available.
+- The billing address and ZIP are placeholders until the Bilt lease address is available.
 
 ## Next
-- Phase 4, rest: live cart totals over `/ws` (declared but not implemented; screens poll every 3 to 5 seconds for now).
-- Phase 5: lock, capture, order and refund workflow. Until then nothing closes a pod at its deadline or releases a hold.
+- Bilt sign-in and Checkout, once the details arrive.
+- Demo polish and the video. Scheduled catalog scrapes and a Deals tab only if there's time.
 
 ## Blocked on keys or docs
-- Anthropic key; String key
-- Bilt: Member MCP URL, OAuth details, Checkout docs. A teammate owns the demo building, lease checks and adding users to it.
+- Bilt: Member MCP URL, OAuth details, Checkout docs and staging credentials. A teammate owns the demo building, lease checks and adding users to it.
 
 ## Decisions
 - **Node 24+, not 20:** Netlify Server requires it.
 - **Holds:** embedded Whop form plus `capture: false`, not hosted checkout. See `docs/ARCHITECTURE.md`.
 - **Pods lock at their deadline, not the moment they reach the minimum.** Screen 4 says "Charged at 7:00 PM", and Sunday restock is open at $64.20, past the $35 minimum.
 - **Free-delivery carts charge a $1.00 share fee** instead of $2.00. That is what makes the design's $6.99 for Sunday restock add up.
+- **Claude sees the whole catalog at once** instead of calling a `search_catalog` tool, as the plan had it. With 165 products that is one call, faster, and under half a cent.
+- **Which store to check:** Gopuff, Trader Joe's and FreshDirect refuse automated visits, and Wegmans' terms forbid them. Mercato's robots.txt allows its shop pages, and its terms have no rule against automated access, though they do limit reuse of its content. So Pod reads a few pages only when a member asks, shows them only to that member with a link to the source, and stops if the store shows a CAPTCHA.
 - **Demo clock:** the app runs as if it's 5:00 PM on Dec 12, so "Tonight" still works overnight. `DEMO_CLOCK=off` uses real time.
 
 ## Design numbers

@@ -20,6 +20,8 @@ The browser talks only to Netlify and to Whop's card form. It never holds a serv
 | Cart line | `USER#id` | `CART#product_id` |
 | Building cart (pod) | `BLDG#building_hash` | `POD#pod_id` |
 | Member's share | `POD#pod_id` | `SHARE#user_id` |
+| Store order | `ORDER#pod_id` | `META` |
+| Prompt, latest price check | `USER#id` | `PROMPT#id`, `PRICECHECK` |
 | Savings entry | `USER#id` | `LEDGER#time` |
 | Webhook receipt | `EVT#event_id` | `EVT` |
 | Building savings total | `BLDG#building_hash` | `STATS#month` |
@@ -46,6 +48,15 @@ The browser talks only to Netlify and to Whop's card form. It never holds a serv
 5. Whop sends `payment.authorized`. The webhook verifies the signature, drops repeats, marks the share HELD and moves the total.
 6. At the deadline the workflow locks the pod, captures every hold and places one Bilt order.
 7. If the pod never fills, holds are voided. If the order fails twice, everyone is refunded.
+
+## The live price check
+
+1. "Check prices live" saves a check and queues it. The scrape worker opens a String browser session and saves its view-only link, which the matches screen embeds.
+2. The browser enters the building's ZIP on Mercato, reads the store's minimum and delivery fee, and searches for each item (up to six). It never adds to a cart or signs in.
+3. Plain code reads the prices. Claude only picks which listing is the same product, or none.
+4. The result keeps the source link and time, and the pages' contents go to S3 under `prices/`. No total is stored if an item is missing or the fee is unknown.
+
+CAPTCHA solving is off and a refusal is never retried. Two checks run at once at most.
 
 ## Why holds use Whop's payment form
 
