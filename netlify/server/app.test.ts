@@ -1,5 +1,5 @@
-import { createAdapters, loadConfig, type MockWhop } from "@pod/adapters";
-import { DEMO_USER_ID, demoData } from "@pod/core";
+import { createAdapters, loadConfig, type MockWhop } from "../../packages/adapters/src/index.ts";
+import { DEMO_USER_ID, demoData } from "../../packages/core/src/index.ts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
 

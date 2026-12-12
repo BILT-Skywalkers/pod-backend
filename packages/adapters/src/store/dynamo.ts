@@ -9,7 +9,16 @@ import {
   TransactWriteCommand,
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
-import type { BuildingStats, CartLine, DemoData, LedgerEntry, Member, Pod, Product, Share } from "@pod/core";
+import type {
+  BuildingStats,
+  CartLine,
+  DemoData,
+  LedgerEntry,
+  Member,
+  Pod,
+  Product,
+  Share,
+} from "../../../core/src/index.ts";
 import { ConflictError, REPLACEABLE, type Store } from "./types.ts";
 
 type Item = Record<string, unknown>;
@@ -239,6 +248,9 @@ export class DynamoStore implements Store {
     );
   }
 
+  async unclaimEvent(id: string) {
+    await this.db.send(new DeleteCommand({ TableName: this.table, Key: key.event(id) }));
+  }
   async claimEvent(id: string) {
     try {
       const ttl = Math.floor(Date.now() / 1000) + 30 * 86_400;

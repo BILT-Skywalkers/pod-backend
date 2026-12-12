@@ -1,5 +1,5 @@
-import { createAdapters, type Adapters } from "@pod/adapters";
-import { DEMO_USER_ID } from "@pod/core";
+import { createAdapters, type Adapters } from "../../packages/adapters/src/index.ts";
+import { DEMO_USER_ID } from "../../packages/core/src/index.ts";
 import { Hono } from "hono";
 import { z } from "zod";
 import { ApiError, createService, type Service } from "./service.ts";

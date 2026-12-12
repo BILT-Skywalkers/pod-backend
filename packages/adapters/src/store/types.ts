@@ -9,7 +9,7 @@ import type {
   Product,
   Share,
   ShareState,
-} from "@pod/core";
+} from "../../../core/src/index.ts";
 
 /** Thrown when a conditional write loses: the caller re-reads and decides. */
 export class ConflictError extends Error {}
@@ -49,6 +49,8 @@ export interface Store {
 
   /** True the first time an event ID is seen, false on every repeat. */
   claimEvent(event_id: string): Promise<boolean>;
+  /** Forgets a claim whose handling failed, so the sender's retry is processed. */
+  unclaimEvent(event_id: string): Promise<void>;
 
   listLedger(user_id: string): Promise<LedgerEntry[]>;
   putLedger(e: LedgerEntry): Promise<void>;

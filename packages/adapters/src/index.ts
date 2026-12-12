@@ -1,4 +1,4 @@
-import { demoData } from "@pod/core";
+import { demoData } from "../../core/src/index.ts";
 import { loadConfig, type Config } from "./config.ts";
 import { DynamoStore } from "./store/dynamo.ts";
 import { MemoryStore } from "./store/memory.ts";

@@ -1,4 +1,9 @@
-import { ConflictError, type Adapters, type HoldResult, type PaymentStatus } from "@pod/adapters";
+import {
+  ConflictError,
+  type Adapters,
+  type HoldResult,
+  type PaymentStatus,
+} from "../../packages/adapters/src/index.ts";
 import {
   DEFAULT_FEES,
   STORE,
@@ -19,7 +24,7 @@ import {
   type Product,
   type Share,
   type ShareState,
-} from "@pod/core";
+} from "../../packages/core/src/index.ts";
 
 export class ApiError extends Error {
   code: string;
@@ -407,6 +412,20 @@ export function createService(a: Adapters) {
           },
         },
       };
+    },
+    /**
+     * A payment changed at Whop. The event only says which share to look at: the state always comes from asking Whop,
+     * so late, repeated or out-of-order events can't do harm.
+     */
+    async paymentChanged(e: { payment_id: string; pod_id: string; share_id: string }) {
+      const s = (await store.listShares(e.pod_id)).find((x) => x.share_id === e.share_id);
+      if (!s) {
+        console.error("payment without a matching share", e.payment_id, e.share_id);
+        return "unmatched" as const;
+      }
+      if (s.payment_id && s.payment_id !== e.payment_id) return "ignored" as const;
+      await refresh({ ...s, payment_id: e.payment_id });
+      return "handled" as const;
     },
     async home(user_id: string) {
       const [m, c, cat, ledger, at] = await Promise.all([

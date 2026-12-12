@@ -17,6 +17,7 @@ export const ConfigSchema = z.object({
   WHOP_ENV: z.string().default("sandbox"),
   WHOP_API_KEY: opt,
   WHOP_COMPANY_ID: opt,
+  WHOP_WEBHOOK_SECRET: opt,
   WHOP_API_VERSION_DATE: opt,
   DEMO_CLOCK: z.enum(["on", "off"]).default("on"),
 });

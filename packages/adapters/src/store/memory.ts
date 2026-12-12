@@ -1,4 +1,13 @@
-import type { BuildingStats, CartLine, DemoData, LedgerEntry, Member, Pod, Product, Share } from "@pod/core";
+import type {
+  BuildingStats,
+  CartLine,
+  DemoData,
+  LedgerEntry,
+  Member,
+  Pod,
+  Product,
+  Share,
+} from "../../../core/src/index.ts";
 import { ConflictError, REPLACEABLE, type Store } from "./types.ts";
 
 const c = <T>(x: T): T => structuredClone(x);
@@ -85,6 +94,9 @@ export class MemoryStore implements Store {
 
   async claimEvent(id: string) {
     return !this.events.has(id) && !!this.events.add(id);
+  }
+  async unclaimEvent(id: string) {
+    this.events.delete(id);
   }
   async listLedger(u: string) {
     return [...this.ledger.values()]
