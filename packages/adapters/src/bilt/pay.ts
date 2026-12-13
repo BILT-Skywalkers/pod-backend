@@ -1,6 +1,6 @@
 /**
- * "Pay with Bilt": each member pays for their own share on Bilt's page, with the payment method in their own Bilt
- * account. From the Checkout SDK reference at developers.bilt.com/docs.
+ * "Pay with Bilt": each member pays for their own share on Bilt's page, as a guest or
+ * signed in to Bilt. From the Checkout SDK reference at developers.bilt.com/docs.
  *
  * Bilt's authorize-now, capture-later is still "planned", so a Bilt payment is taken when the member joins and
  * refunded if the cart doesn't go ahead. Cards through Whop are held instead. Server to server only: the client
