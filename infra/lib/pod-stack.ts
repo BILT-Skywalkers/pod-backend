@@ -78,6 +78,8 @@ export class PodStack extends Stack {
     // Values are set by hand after the first deploy (see docs/ARCHITECTURE.md), so no key is ever in a template.
     const whopKey = new Secret(this, "WhopKey", { secretName: "pod/whop-api-key" });
 
+    const mailKey = new Secret(this, "MailKey", { secretName: "pod/resend-api-key" });
+
     const common = {
       DATA_MODE: "live",
       DDB_TABLE: table.tableName,
@@ -107,9 +109,13 @@ export class PodStack extends Stack {
       WHOP_MODE: "live",
       WHOP_ENV: "sandbox",
       WHOP_COMPANY_ID: "biz_XINLPAD9kY8lny",
-      SECRETS: JSON.stringify({ WHOP_API_KEY: whopKey.secretName }),
+      // Until a real Resend key is set, sending fails and is logged. The order itself isn't affected.
+      EMAIL_MODE: "live",
+      ...(process.env.EMAIL_FROM && { EMAIL_FROM: process.env.EMAIL_FROM }),
+      SECRETS: JSON.stringify({ WHOP_API_KEY: whopKey.secretName, RESEND_API_KEY: mailKey.secretName }),
     });
     whopKey.grantRead(lifecycle);
+    mailKey.grantRead(lifecycle);
     bucket.grantPut(lifecycle, "packing/*");
     const machine = this.lifecycleMachine(lifecycle);
 

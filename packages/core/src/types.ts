@@ -132,6 +132,8 @@ export interface Share {
   stray_payments?: string[];
   retry_until: string | null;
   refunded_cents: number;
+  /** Typed by the member when they paid. Only for this order's own email, and never sent to any screen. */
+  receipt_email?: string;
   /** Set when the order is confirmed, in join order. */
   bag_no?: number;
   joined_at: string;

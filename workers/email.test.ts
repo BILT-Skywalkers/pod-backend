@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createService } from "../netlify/server/service.ts";
 import { createAdapters, loadConfig, ResendMailer, type MockMailer } from "../packages/adapters/src/index.ts";
-import { DEMO_BUILDING, DEMO_USER_ID } from "../packages/core/src/index.ts";
+import { DEMO_BUILDING, DEMO_USER_ID, brandLine } from "../packages/core/src/index.ts";
 import { runLifecycle } from "./lifecycle.ts";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -42,6 +42,31 @@ describe("order confirmation email", () => {
     await s.makeWhole(DEMO_USER_ID, "pod_42");
     await runLifecycle(a, { building_hash: DEMO_BUILDING.hash, pod_id: "pod_42", force: true }, async () => {});
     expect((a.mailer as MockMailer).sent.map((e) => e.to)).toEqual(["me@nyu.edu"]);
+  });
+
+  it("goes to the address typed when paying, for a brand's bag too, and no screen ever gets it", async () => {
+    const a = await createAdapters(loadConfig({}));
+    const s = createService(a, null);
+    const at = new Date().toISOString();
+    const option = { id: "T-S", label: "S", price_cents: 4800, in_stock: true, image_url: "https://x.test/a.jpg" };
+    const source_url = "https://www.buckmason.com/products/tee";
+    const tee = { store: "buck-mason" as const, name: "Slub Tee", image_url: option.image_url, options: [option] };
+    const line = brandLine({ ...tee, source_url, fetched_at: at }, option, {
+      state: "active",
+      added_by: "member",
+      added_at: at,
+    });
+    await a.store.putCartLine(DEMO_USER_ID, line);
+    const o = await s.checkoutAlone(DEMO_USER_ID, { receipt_email: "typed@example.com" }, "buck-mason");
+    await runLifecycle(a, { building_hash: DEMO_BUILDING.hash, pod_id: o.pod.pod_id, force: true }, async () => {});
+    const [e] = (a.mailer as MockMailer).sent;
+    expect(e).toMatchObject({ to: "typed@example.com", subject: "Your Buck Mason order is placed" });
+    expect(e!.text).toContain("1 × Slub Tee, S  $48.00");
+    expect(e!.text).toContain("nothing ships");
+    expect(e!.text).not.toMatch(/groceries|bag 1|Delivery/i);
+    expect(JSON.stringify([await s.order(DEMO_USER_ID, o.pod.pod_id), await s.myPods(DEMO_USER_ID)])).not.toContain(
+      "typed@",
+    );
   });
 
   it("a failing email never stops the order", async () => {

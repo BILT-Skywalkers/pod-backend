@@ -99,6 +99,7 @@ const BUY_AGAIN = ["oat-milk", "bananas", "large-eggs", "coffee-beans", "sourdou
 export interface HowToPay {
   method?: "card" | "bilt";
   token?: string;
+  receipt_email?: string;
 }
 
 export function createService(
@@ -540,6 +541,7 @@ export function createService(
       state: "OPEN",
       payment_id: null,
       ...(strays.length && { stray_payments: strays }),
+      ...(how.receipt_email && { receipt_email: how.receipt_email }),
       retry_until: grace,
       refunded_cents: 0,
       joined_at: at.toISOString(),

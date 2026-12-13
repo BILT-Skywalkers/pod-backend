@@ -218,3 +218,13 @@ it("no endpoint exposes a neighbor's items or identity", async () => {
   ];
   for (const r of out) for (const s of secrets) expect(r.text).not.toContain(s);
 });
+
+it("keeps the address typed when paying for the order email, without sending it back", async () => {
+  const r = await app.request("/api/cart/make-whole", {
+    method: "POST",
+    body: JSON.stringify({ pod_id: "pod_42", receipt_email: "typed@example.com" }),
+  });
+  expect(r.status).toBe(200);
+  expect(await r.text()).not.toContain("typed@");
+  expect((await adapters.store.getShare("pod_42", DEMO_USER_ID))!.receipt_email).toBe("typed@example.com");
+});

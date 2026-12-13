@@ -6,7 +6,7 @@ import {
   orderConfirmedEmail,
   type PodCloser,
 } from "../packages/adapters/src/index.ts";
-import { DEMO_USER_ID, STORE, type Pod, type Share } from "../packages/core/src/index.ts";
+import { BRANDS, DEMO_USER_ID, STORE, type Pod, type Share } from "../packages/core/src/index.ts";
 import { createService } from "../netlify/server/service.ts";
 
 /**
@@ -336,13 +336,12 @@ export async function runLifecycle(
 
 /** One email per member, sent after the pod is confirmed. A failed email is logged, never undoes the order. */
 async function emailConfirmations(a: Adapters, pod: Pod, inOrder: Share[]) {
-  // The email is about a grocery bag to pick up. Brand orders only show in the app.
-  if (pod.store !== STORE) return;
+  const brand = BRANDS.find((b) => b.id === pod.store)?.name ?? null;
   const ref = (await a.store.getOrder(pod.pod_id))?.session_id ?? pod.pod_id;
   for (const [n, s] of inOrder.entries()) {
     try {
       const m = await a.store.getMember(s.user_id);
-      const to = m?.email ?? (s.user_id === DEMO_USER_ID ? a.cfg.EMAIL_TO_OVERRIDE : undefined);
+      const to = s.receipt_email ?? m?.email ?? (s.user_id === DEMO_USER_ID ? a.cfg.EMAIL_TO_OVERRIDE : undefined);
       if (!m || !to) continue;
       await a.mailer.send(
         orderConfirmedEmail({
@@ -358,6 +357,7 @@ async function emailConfirmations(a: Adapters, pod: Pod, inOrder: Share[]) {
           paid_cents: s.pay_cents,
           saved_cents: s.saved_cents,
           order_ref: ref,
+          brand,
           shared: pod.kind === "shared",
           paid_with: isBiltPayment(s.payment_id) ? "Bilt" : "your card",
         }),

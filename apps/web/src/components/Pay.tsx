@@ -151,7 +151,11 @@ function CardForm({ request, config, onClose, onPlaced }: SheetProps) {
       const { confirmationToken } = await payments.createConfirmationToken({
         billingDetails: { ...config.billing, email: email.trim() },
       });
-      const order = await api<Placed>(request.path, "POST", { ...request.body, confirmation_token: confirmationToken });
+      const order = await api<Placed>(request.path, "POST", {
+        ...request.body,
+        confirmation_token: confirmationToken,
+        receipt_email: email.trim(),
+      });
       if (order.action_secret)
         await sdk.payments.handleNextAction({ clientSecret: order.action_secret }).catch(() => null);
       onPlaced(order); // the order screen shows whatever the server then confirms

@@ -10,10 +10,15 @@ import { authRoutes, whoIs } from "./auth.ts";
 
 const Qty = z.number().int().min(0).max(50);
 const Id = z.string().min(1).max(80);
-const How = { confirmation_token: z.string().min(1).max(500).optional(), method: z.enum(["card", "bilt"]).optional() };
-const how = (b: { confirmation_token?: string; method?: "card" | "bilt" }) => ({
+const How = {
+  confirmation_token: z.string().min(1).max(500).optional(),
+  method: z.enum(["card", "bilt"]).optional(),
+  receipt_email: z.email().max(254).optional(),
+};
+const how = (b: { confirmation_token?: string; method?: "card" | "bilt"; receipt_email?: string }) => ({
   token: b.confirmation_token,
   method: b.method,
+  receipt_email: b.receipt_email,
 });
 
 export function createApp(load: () => Promise<Adapters> = createAdapters) {
