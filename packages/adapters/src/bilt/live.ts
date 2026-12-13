@@ -79,6 +79,53 @@ export class LiveBiltMember implements BiltMember {
     }
   }
 
+  /**
+   * Bilt's sign-in doesn't share the email, so look for it in the member's own profile through the MCP: only the
+   * profile tools named below, never anything financial or about other people. Logs tool names, never the email.
+   */
+  async readEmail(access_token: string): Promise<string | null> {
+    const client = new Client({ name: "pod", version: "1.0.0" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(this.mcpUrl), {
+        requestInit: { headers: { Authorization: `Bearer ${access_token}` } },
+      }),
+    );
+    try {
+      const { tools } = await client.listTools();
+      // Only tools that are the member's own profile, by exact name. Never credit, cards, trips, payments, rent or
+      // other people: Pod promises members it doesn't read those, so a name that merely says "user" isn't enough.
+      const PROFILE_TOOLS = [
+        "get_member_profile",
+        "get_user_profile",
+        "get_my_profile",
+        "get_profile",
+        "get_loyalty_user",
+      ];
+      const candidates = PROFILE_TOOLS.flatMap((n) =>
+        tools.filter((t) => t.name === n && !(t.inputSchema?.required ?? []).length),
+      );
+      console.log(
+        `Bilt MCP: looking for the email in ${candidates.map((t) => t.name).join(", ") || "no profile tool"}`,
+      );
+      for (const t of candidates) {
+        const r = (await client.callTool({ name: t.name, arguments: {} }).catch(() => null)) as {
+          content?: { type: string; text?: string }[];
+        } | null;
+        const text = r?.content?.find((c) => c.type === "text")?.text;
+        const found = text ? emailIn(text) : null;
+        // Names only, never values, so we can see what Bilt shares without printing anyone's data.
+        if (!found) console.log(`Bilt MCP: ${t.name} has no email; its fields are: ${fieldNames(text)}`);
+        if (found) {
+          console.log(`Bilt MCP: email found in ${t.name}`);
+          return found;
+        }
+      }
+      return null;
+    } finally {
+      await client.close();
+    }
+  }
+
   async readLease(access_token: string): Promise<Lease> {
     // A home added outside the Bilt Alliance may show up only as a unit, not a lease.
     const lease = leaseFrom(await this.call(access_token, "list_my_leases"));
@@ -93,6 +140,43 @@ export class LiveBiltMember implements BiltMember {
     return home;
   }
 }
+/** The field names in a tool's reply (nested ones as a.b), without any values. */
+export function fieldNames(text: string | undefined): string {
+  if (!text) return "(empty reply)";
+  const walk = (v: unknown, p: string): string[] =>
+    v && typeof v === "object"
+      ? Object.entries(v).flatMap(([k, x]) => {
+          const name = Array.isArray(v) ? `${p}[]` : `${p}${p ? "." : ""}${k}`;
+          return [...(Array.isArray(v) ? [] : [name]), ...walk(x, name)];
+        })
+      : [];
+  try {
+    return [...new Set(walk(JSON.parse(text), ""))].join(", ") || "(no fields)";
+  } catch {
+    return "(plain text, not JSON)";
+  }
+}
+
+/** The first value under an email-like key, in JSON or plain text from a tool. */
+export function emailIn(text: string): string | null {
+  const ok = (v: unknown) => typeof v === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+  const walk = (v: unknown): string | null => {
+    if (!v || typeof v !== "object") return null;
+    for (const [k, x] of Object.entries(v))
+      if (/^(e-?mail|email_?address|primary_?email)$/i.test(k) && ok(x)) return (x as string).trim();
+    for (const x of Object.values(v)) {
+      const f = walk(x);
+      if (f) return f;
+    }
+    return null;
+  };
+  try {
+    return walk(JSON.parse(text));
+  } catch {
+    return text.match(/e-?mail[^:\n]*:\s*([^\s@,;]+@[^\s@,;]+\.[^\s@,;]+)/i)?.[1] ?? null;
+  }
+}
+
 export class NoHomeError extends Error {
   constructor() {
     super("No home on this Bilt account");

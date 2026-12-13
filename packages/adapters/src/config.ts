@@ -53,8 +53,22 @@ export const ConfigSchema = z.object({
   RESEND_API_KEY: opt,
   /** Resend's test sender works without a domain, but only delivers to your own Resend account's address. */
   EMAIL_FROM: z.string().default("Pod <onboarding@resend.dev>"),
+  /** How live email is sent: Resend (needs a verified domain for other recipients) or any SMTP account. */
+  EMAIL_PROVIDER: z.enum(["resend", "smtp"]).default("resend"),
+  /** SMTP (Gmail: smtp.gmail.com, port 465, your Gmail address, and a 16-character App Password). */
+  SMTP_HOST: z.string().default("smtp.gmail.com"),
+  SMTP_PORT: z.coerce.number().int().default(465),
+  SMTP_USER: opt,
+  SMTP_PASS: opt,
   /** Testing: send every order email here (and to the sample resident, who has no address of their own). */
   EMAIL_TO_OVERRIDE: opt,
+  /**
+   * Stand-in until Bilt shares members' emails: "Bilt name=email" pairs separated by ";", matched to the name Bilt
+   * gives at sign-in. Used only when Bilt sent no email. Testing and demos only.
+   */
+  BILT_MOCK_EMAILS: opt,
+  /** What Pod asks Bilt for at sign-in: the member's email too, so order emails reach them. */
+  BILT_OAUTH_SCOPE: z.string().default("openid email"),
   SESSION_SECRET: opt,
   BUILDING_HASH_PEPPER: opt,
   DEMO_CLOCK: z.enum(["on", "off"]).default("on"),

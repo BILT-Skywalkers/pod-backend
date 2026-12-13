@@ -270,7 +270,7 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters; cl
       response_type: "code",
       client_id: a.cfg.BILT_CLIENT_ID,
       redirect_uri: a.cfg.BILT_REDIRECT_URI,
-      scope: "openid",
+      scope: a.cfg.BILT_OAUTH_SCOPE,
       state,
       code_challenge: b64url(createHash("sha256").update(verifier).digest()),
       code_challenge_method: "S256",
@@ -313,6 +313,16 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters; cl
 
     const who = { ...claims(tokens.access_token), ...claims(tokens.id_token) };
     if (!who.sub) return fail("bilt_sign_in_failed");
+    // The sign-in tokens may not carry the email; Bilt's standard OpenID Connect user-info endpoint may. Best effort.
+    if (!who.email) {
+      const info = await fetch(a.cfg.BILT_OAUTH_TOKEN_URL.replace(/\/token$/, "/userinfo"), {
+        headers: { authorization: `Bearer ${tokens.access_token}` },
+        signal: AbortSignal.timeout(5_000),
+      })
+        .then((r) => (r.ok ? (r.json() as Promise<Record<string, unknown>>) : null))
+        .catch(() => null);
+      if (info?.sub === who.sub && typeof info.email === "string") who.email = info.email;
+    }
     let lease;
     try {
       lease = await a.bilt.readLease(tokens.access_token);
@@ -320,6 +330,32 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters; cl
       if (e instanceof NoHomeError) return fail("no_home");
       console.error("Bilt lease read failed:", (e as Error).message);
       return fail("bilt_sign_in_failed");
+    }
+
+    // Still no email: try the member's own Bilt profile through the MCP (read-only).
+    if (!who.email && a.bilt.readEmail)
+      who.email =
+        (await Promise.race([
+          a.bilt
+            .readEmail(tokens.access_token)
+            .catch((e) => (console.error("Bilt email lookup failed:", e?.message), null)),
+          new Promise<null>((r) => setTimeout(() => r(null), 8_000)),
+        ])) ?? undefined;
+
+    // Stand-in until Bilt shares the email: BILT_MOCK_EMAILS matches the Bilt user ID (or name) to an address.
+    if (!who.email && a.cfg.BILT_MOCK_EMAILS) {
+      const biltName = (who.name ?? [who.given_name, who.family_name].filter(Boolean).join(" ")).trim().toLowerCase();
+      const keys = [who.sub!.toLowerCase(), `bilt-${who.sub}`.toLowerCase(), ...(biltName ? [biltName] : [])];
+      const pair = a.cfg.BILT_MOCK_EMAILS.split(";")
+        .map((p) => p.split("=").map((x) => x.trim()))
+        .find(([k, e]) => k && e && keys.includes(k.toLowerCase()));
+      if (pair) {
+        who.email = pair[1];
+        console.log(`Bilt sign-in: using the stand-in email for "${pair[0]}" from BILT_MOCK_EMAILS`);
+      } else
+        console.log(
+          `Bilt sign-in: no BILT_MOCK_EMAILS entry for this account. Add: ${who.sub}=their@email (Bilt name: "${biltName}")`,
+        );
     }
 
     const user_id = `bilt-${who.sub}`;
@@ -344,6 +380,9 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters; cl
       demo: false,
     };
     await a.store.putMember(me);
+    console.log(
+      `Bilt sign-in: email ${me.email ? "shared" : "NOT shared"} by Bilt; order emails ${me.email ? "go to it" : "have no address"}`,
+    );
     await openSampleCarts(a, closer, me).catch((e) => console.error("sample carts failed:", (e as Error).message));
 
     deleteCookie(c, FLOW, { path: "/" });
