@@ -30,6 +30,8 @@
 - **Brand storefronts (Dec 12):** Buck Mason and Bellroy open with their own banner, a search box, a two-column product grid and a sheet to pick a size or color. The six sample deals link to those companies' sites.
 - **Agents checked (Dec 12):** six different requests run against real Claude and String, all handled correctly. A mixed grocery and brand request takes about 10 s.
 
+- **Order tracking (Dec 13):** the order page shows each step as it happens: card held, $35 minimum, card charged, order placed, delivery window. It updates by itself. $35 is a minimum, not a cap: the cart stays open to neighbors until its deadline. Delivery is only the planned window, because the store order is simulated.
+
 ## Before a demo
 0. Turn off Netlify's badge once: Project configuration > General > Powered by Netlify badge. On a phone it covers half of the bottom buttons.
 1. `DATA_MODE=live npm run seed` resets the carts and restarts the demo clock at 5:00 PM. "Tonight" closes two hours later, for real: the workflow runs by itself.
