@@ -141,6 +141,9 @@ export function Order() {
             {card}
           </DetailRow>
         )}
+        {live && !waiting && share.tax_cents > 0 && (
+          <DetailRow label="Sales tax (included)">{usd(share.tax_cents)}</DetailRow>
+        )}
         {!bilt && share.state === "HELD" && pod.status === "OPEN" && (
           <DetailRow label="Charged">
             {alone ? "When your order is placed" : `At ${time(pod.closes_at)}, when the cart locks`}

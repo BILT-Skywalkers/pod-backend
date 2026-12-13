@@ -51,6 +51,8 @@ export function sessionBody(s: Share, kind: "shared" | "alone", returnUrl: strin
     lineItems: [
       ...s.lines.map((l) => line(l.product_id, l.name, l.qty, l.unit_price_cents)),
       ...(s.fee_cents > 0 ? [line("pod-fee", kind === "shared" ? "Pod share fee" : "Store fees", 1, s.fee_cents)] : []),
+      // Bilt's total must equal what Pod showed, so this member's own sales tax is its own line.
+      ...((s.tax_cents ?? 0) > 0 ? [line("sales-tax", "Sales tax", 1, s.tax_cents!)] : []),
     ],
     metadata: { podId: s.pod_id, shareId: s.share_id },
     redirectOverrides: { paymentSuccess: back, sessionCancel: back, sessionExpired: back },

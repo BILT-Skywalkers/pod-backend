@@ -347,6 +347,7 @@ async function emailConfirmations(a: Adapters, pod: Pod, inOrder: Share[]) {
           items: s.lines,
           subtotal_cents: s.subtotal_cents,
           fee_cents: s.fee_cents,
+          tax_cents: s.tax_cents ?? 0,
           paid_cents: s.pay_cents,
           saved_cents: s.saved_cents,
           order_ref: ref,

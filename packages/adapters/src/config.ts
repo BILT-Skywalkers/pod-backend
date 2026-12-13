@@ -38,6 +38,8 @@ export const ConfigSchema = z.object({
   /** "on" puts sample neighbors' carts in a real Bilt building that has none, so there is something to join. */
   SAMPLE_NEIGHBORS: z.enum(["on", "off"]).default("off"),
   BILT_CHECKOUT_MODE: mode,
+  /** Delivery ZIP for sales tax when the Bilt lease has no address (the real one had none). */
+  POD_DEFAULT_ZIP: z.string().default("11201"),
   BILT_CHECKOUT_BASE_URL: z.string().default("https://staging.partnerapi.biltrewards.com/partner/checkout/v1"),
   BILT_CHECKOUT_TOKEN_URL: z
     .string()

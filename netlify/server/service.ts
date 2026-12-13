@@ -18,6 +18,9 @@ import {
   pointsEstimate,
   quoteAlone,
   quoteShare,
+  quoteTax,
+  taxClassOf,
+  taxRateForZip,
   sameWindow,
   searchCatalog,
   serializeOwnVisit,
@@ -146,15 +149,28 @@ export function createService(
         : [];
     });
   }
+  /** The sales tax rate where this member's groceries are delivered. */
+  const rateFor = (m: Member | null) => taxRateForZip(m?.zip ?? a.cfg.POD_DEFAULT_ZIP);
   async function cart(user_id: string) {
-    const [lines, brand_lines] = await Promise.all([cartLines(user_id), brandLines(user_id)]);
+    const [raw, brand_lines, m] = await Promise.all([
+      cartLines(user_id),
+      brandLines(user_id),
+      store.getMember(user_id),
+    ]);
+    const lines = raw.map((l) => ({ ...l, taxable: taxClassOf(l) === "taxable" }));
+    const rate = rateFor(m);
+    const base = quoteAlone(subtotalCents(lines));
+    const t = quoteTax(lines, base.fees_cents, rate);
     return {
       store: "Gopuff",
       count: [...lines, ...brand_lines].reduce((n, l) => n + l.qty, 0),
       /** Groceries only, like `lines` and `alone`: brand items never hold up or join a grocery order. */
       needs_review: lines.some((l) => l.state === "review"),
       lines,
-      alone: quoteAlone(subtotalCents(lines)),
+      /** Ordering alone, with this member's sales tax. */
+      alone: { ...base, tax_cents: t.tax_cents, total_cents: base.total_cents + t.tax_cents },
+      tax: { rate: rate.label, zip: rate.zip, taxable_items_cents: t.taxable_items_cents },
+      rate,
       brand_lines,
       brands_cents: subtotalCents(brand_lines),
     };
@@ -223,6 +239,22 @@ export function createService(
       (p) => p.kind === "shared" && p.status === "OPEN" && Date.parse(p.closes_at) > at.getTime(),
     );
 
+  type CartView = Awaited<ReturnType<typeof cart>>;
+  /**
+   * A share's price with the member's own sales tax added: tax on their taxable items, and on their fee in the
+   * same proportion. Savings include the tax they skip on the fees they no longer pay.
+   */
+  function quoteShareTaxed(c: CartView, pod: { total_cents: number; free_delivery_at_cents: number | null }) {
+    const q = quoteShare(c.alone.subtotal_cents, pod);
+    const t = quoteTax(c.lines, q.fee_cents, c.rate);
+    const aloneFeeTax = quoteTax(c.lines, c.alone.fees_cents, c.rate).fees_tax_cents;
+    return {
+      ...q,
+      tax_cents: t.tax_cents,
+      pay_cents: q.pay_cents + t.tax_cents,
+      saved_cents: q.saved_cents + aloneFeeTax - t.fees_tax_cents,
+    };
+  }
   async function matches(user_id: string) {
     const [m, c, at] = await Promise.all([member(user_id), cart(user_id), now()]);
     const subtotal = c.alone.subtotal_cents;
@@ -248,7 +280,7 @@ export function createService(
       },
     );
     const option = (p: Pod) => {
-      const q = quoteShare(subtotal, p);
+      const q = quoteShareTaxed(c, p);
       return {
         ...serializePod(p),
         building: p.building_name,
@@ -257,6 +289,7 @@ export function createService(
         cart_total_after_cents: q.cart_total_after_cents,
         needed_after_cents: Math.max(0, p.minimum_cents - q.cart_total_after_cents),
         you_pay_cents: q.pay_cents,
+        you_tax_cents: q.tax_cents,
         saved_cents: q.saved_cents,
         free_delivery: q.free_delivery,
       };
@@ -265,8 +298,8 @@ export function createService(
     const choice = (w: DeliveryWindow) => {
       const into = pods.find((p) => sameWindow(p, w));
       const you_pay_cents = into
-        ? quoteShare(subtotal, into).pay_cents
-        : quoteShare(subtotal, { total_cents: 0, free_delivery_at_cents: FREE_DELIVERY_CENTS }).pay_cents;
+        ? quoteShareTaxed(c, into).pay_cents
+        : quoteShareTaxed(c, { total_cents: 0, free_delivery_at_cents: FREE_DELIVERY_CENTS }).pay_cents;
       return { id: w.id, label: w.label, you_pay_cents };
     };
     const today = windows.filter((w) => w.slot === "evening" && !pods.some((p) => sameWindow(p, w)));
@@ -396,8 +429,13 @@ export function createService(
     const subtotal = c.alone.subtotal_cents;
     const q =
       pod.kind === "alone"
-        ? { fee_cents: c.alone.fees_cents, pay_cents: c.alone.total_cents, saved_cents: 0 }
-        : quoteShare(subtotal, pod);
+        ? {
+            fee_cents: c.alone.fees_cents,
+            tax_cents: c.alone.tax_cents,
+            pay_cents: c.alone.total_cents,
+            saved_cents: 0,
+          }
+        : quoteShareTaxed(c, pod);
     await clearUnsettled(m.user_id, pod.pod_id);
     const prior = await store.getShare(pod.pod_id, m.user_id);
     const strays = prior?.stray_payments ?? [];
@@ -406,14 +444,17 @@ export function createService(
       pod_id: pod.pod_id,
       building_hash: pod.building_hash,
       user_id: m.user_id,
-      lines: c.lines.map(({ product_id, name, qty, unit_price_cents }) => ({
+      lines: c.lines.map(({ product_id, name, qty, unit_price_cents, taxable }) => ({
         product_id,
         name,
         qty,
         unit_price_cents,
+        taxable,
       })),
       subtotal_cents: subtotal,
       fee_cents: q.fee_cents,
+      tax_cents: q.tax_cents,
+      tax_rate: c.rate.rate,
       pay_cents: q.pay_cents,
       saved_cents: q.saved_cents,
       state: "OPEN",
