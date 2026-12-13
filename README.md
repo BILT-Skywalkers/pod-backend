@@ -100,6 +100,6 @@ npm run close -- <order page address>  # closes that cart now instead of at its 
 
 ## Keys
 
-The AWS workers read theirs from Secrets Manager. After the first `npm run cdk:deploy`, set `pod/whop-api-key`, `pod/anthropic-api-key` and `pod/string-api-key` there.
+The AWS workers read theirs from Secrets Manager. After the first `npm run cdk:deploy`, set `pod/whop-api-key`, `pod/anthropic-api-key`, `pod/string-api-key`, and `pod/smtp-user` and `pod/smtp-pass` for order emails there.
 
 Put keys in `.env` only. It's ignored by git. Never commit keys or paste them into chat or issues.
