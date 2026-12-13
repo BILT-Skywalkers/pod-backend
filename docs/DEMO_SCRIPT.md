@@ -38,7 +38,7 @@ Record on the laptop, where Pod signs in with a real Bilt account and shows the 
 
 ## If something goes wrong
 
-- **The cart takes too long to close:** run `npm run close -- ` followed by the address of the order page. It closes right away.
+- **The cart takes too long to close:** open the order, tap **Help**, and copy the order number. Run `npm run close -- ` followed by that number. It closes right away.
 - **The time ran out before you joined:** Rhea's hold is released. Start a new cart.
 - **You can't see Rhea's cart:** check that both windows show the same building name, and that Rhea reached **You're in the cart**.
 - **Your buildings differ, or only one of you can sign in:** start the app with `SAMPLE_NEIGHBORS=on npm run dev:demo`, run the seed, then sign out and back in. Your building gets sample neighbors' carts. Say on camera that they're sample data.

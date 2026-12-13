@@ -1,6 +1,6 @@
 /**
  * Closes a building cart now instead of at its deadline. Usage: npm run close -- pod_42 [--order-fails]
- * In a real building, pass the cart's ID or the whole address of its order page.
+ * In a real building, pass the order number shown under Help on the order's page.
  */
 import { closerFromConfig, dynamoFromConfig, loadConfig } from "@pod/adapters";
 import { DEMO_BUILDING } from "@pod/core";

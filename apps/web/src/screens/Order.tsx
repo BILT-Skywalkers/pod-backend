@@ -178,6 +178,7 @@ export function Order() {
                   : "Your card is held until the cart closes. If the cart doesn't fill, the hold is released and you pay nothing. If it fills, Pod places one order for the building."}
               </p>
               <p>Neighbors see the cart's total. They never see your items or your name.</p>
+              <p>Order number: {podId}</p>
             </InfoSheet>
           )}
           {info === "add" && (
