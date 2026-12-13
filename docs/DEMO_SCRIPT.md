@@ -9,12 +9,12 @@ Record on the laptop, where Pod signs in with a real Bilt account and shows the 
 
 ## Before you record
 
-1. In one terminal: `DATA_MODE=live npm run seed`. It sets the demo clock to 5 PM and clears your building's carts, orders and savings.
-2. In a second terminal: `npm run dev:demo`. Leave it running.
+1. In one terminal: `DATA_MODE=live npm run seed`. It switches Pod to real time and clears your building's carts, orders and savings. It should say `Pod runs on real time`.
+2. In a second terminal: `npm run dev:demo`. Leave it running. Carts stay open for **5 minutes**; for another length, start it with `CART_WINDOW_MINUTES=10 npm run dev:demo`.
 3. Open http://localhost:45454 in two windows, side by side: yours in normal Chrome, Rhea's in **Incognito**. Two normal windows would share one sign-in.
 4. Sign in with Bilt in each. **Do this off camera**, because it shows phone numbers and codes. Both **Welcome home** screens must show the **same building name**.
 5. Set a Pod passcode in Rhea's window and stop at Home. Leave yours on **Welcome home**.
-6. Type this in the first terminal, but don't press Enter yet: `npm run close -- ` (with the space at the end).
+6. Have both test cards ready to paste. Once Rhea's order is in, you have about 4 minutes to join.
 
 **Another take:** run step 1 again, reload both windows, and empty any items left in either cart. You stay signed in.
 
@@ -23,12 +23,12 @@ Record on the laptop, where Pod signs in with a real Bilt account and shows the 
 | Time | Do | Say |
 | --- | --- | --- |
 | **0:00** | Your window: **Welcome home**. | "If you order groceries for one, the fees hurt. Twenty-two dollars of food becomes thirty. Meanwhile your neighbor is paying the same fees for the same store. Pod is for buildings that use Bilt. I signed in with Bilt, and it already knows my building and unit from my lease." |
-| **0:15** | **Rhea's window:** tap **+** on Coffee Beans, Greek Yogurt and Bananas ($17.97). Cart, **Make a whole**, **Start a new cart**, **Tonight, 8 to 9 PM**, test card, **Hold $19.97**. *Speed this up.* | Rhea: "I live in the same building. I need a few things tonight, so I start a cart." |
+| **0:15** | **Rhea's window:** tap **+** on Coffee Beans, Greek Yogurt and Bananas ($17.97). Cart, **Make a whole**, **Start a new cart**, tap the delivery time, test card, **Hold $19.97**. *Speed this up.* | Rhea: "I live in the same building. I need a few things, so I start a cart. It stays open for my neighbors, and the clock starts now." |
 | **0:30** | **Your window:** **Continue**, enter a 6-digit passcode. On Home, tap **+** on Oat Milk, Bananas, Large Eggs and Coffee Beans. Open the cart and point at the two fees. | "I shop on my own, like any grocery app. Twenty-two forty-six of groceries, and eight dollars of fees. Thirty forty-five alone." |
 | **0:45** | Tap **Make a whole**. The best match shows **$17.97 from neighbors**. | "So I tap Make a whole, and Pod finds the cart a neighbor just started. My order takes it past the thirty-five dollar minimum. I see the total. I never see who they are or what they bought, and they can't see mine." |
 | **1:00** | Tap **Add my order**. Enter the test card. Tap **Hold $24.46**. *Cut the typing.* Show Rhea's order page: its total goes to **$40.43** by itself. | "I pay only my own share, twenty-four forty-six. Whop holds my card. It isn't charged unless the cart goes ahead, and if it doesn't fill, the hold is released." |
-| **1:20** | Show **Your order is in**. Copy the page address, paste it after the command, press Enter. Come back to the page. | "Normally this waits for the deadline. I'll close it now. A workflow on AWS locks the cart, charges each person their share, and places one order for the building. The order to the store is simulated in this demo." |
-| **1:40** | **Both** pages change to **Your groceries are ordered**, each with its own bag number. Open **Savings** in yours. | "One delivery, two bags, and five ninety-nine saved on my order." |
+| **1:20** | Show **Your order is in** and its countdown, then go back to **Home** in both windows. *Cut the wait, until up to a minute after the countdown ends.* | "We're past thirty-five dollars, but the cart stays open until its time is up, so more neighbors can still join. Normally that's two hours. Here it's five minutes. Then a workflow on AWS locks the cart, charges each person their share, and places one order for the building. The order to the store is simulated in this demo." |
+| **1:40** | The **Your groceries are ordered** notification appears in **both** windows. Tap it to show the finished tracker and bag number. Open **Savings** in yours. | "One delivery, two bags, and five ninety-nine saved on my order." |
 | **1:50** | Back to Home. In the prompt bar: `Taco night for 4 and a slim wallet`. *Cut the wait, about 10 seconds, but keep the four agents on screen.* | "I can also just say what I need. Four Claude agents split the work. One plans, one matches groceries, one goes to a real brand's site, and one checks everything." |
 | **2:15** | Tap **Review in cart**. Show the **Tap to keep** marks. | "Nothing gets bought for me. It all waits here until I say yes." |
 | **2:25** | **Brands** tab. Scroll to **Shop now**, open **Buck Mason**. Items appear one by one. Tap one, pick a size, tap **Add to cart**. *Cut the wait, about 5 seconds to the first item.* | "I can shop brands too. Behind this page, a String browser is reading Buck Mason's own site, so these are today's prices and sizes, and they go in the same cart. The deals above are samples of where this goes next: a building reaching a brand's free shipping together." |
@@ -38,6 +38,8 @@ Record on the laptop, where Pod signs in with a real Bilt account and shows the 
 
 ## If something goes wrong
 
+- **The cart takes too long to close:** run `npm run close -- ` followed by the address of the order page. It closes right away.
+- **The time ran out before you joined:** Rhea's hold is released. Start a new cart, or use a longer window.
 - **You can't see Rhea's cart:** check that both windows show the same building name, and that Rhea reached **Your order is in**.
 - **Your buildings differ, or only one of you can sign in:** start the app with `SAMPLE_NEIGHBORS=on npm run dev:demo`, run the seed, then sign out and back in. Your building gets sample neighbors' carts. Say on camera that they're sample data.
 - **The wallet isn't found:** delete what was added and ask again, or cut to the Brands tab.

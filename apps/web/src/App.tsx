@@ -6,6 +6,7 @@ import { SignIn } from "./screens/SignIn.tsx";
 import { Splash } from "./screens/Splash.tsx";
 import { BuildingConfirmed } from "./screens/BuildingConfirmed.tsx";
 import { Passcode } from "./screens/Passcode.tsx";
+import { Notices } from "./components/Notices.tsx";
 import { Shop } from "./screens/Shop.tsx";
 import { Cart } from "./screens/Cart.tsx";
 import { MakeAWhole } from "./screens/MakeAWhole.tsx";
@@ -92,6 +93,7 @@ export default function App() {
 
           <Route path="*" element={<Navigate to="/shop" replace />} />
         </Routes>
+        <Notices />
       </div>
     </div>
   );

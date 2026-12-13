@@ -579,3 +579,47 @@ a.promo-dark {
 .tracker__note {
   font-weight: 400;
 }
+
+/* In-app notifications */
+.notice-slot {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 20;
+  pointer-events: none;
+}
+.notice-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px 8px 14px 16px;
+  border-left: 5px solid var(--pod-yellow);
+  border-radius: 14px;
+  background: var(--pod-ink);
+  color: var(--pod-paper);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  pointer-events: auto;
+}
+.notice-card a {
+  flex: 1;
+  display: grid;
+  gap: 3px;
+  font-size: 15px;
+  color: inherit;
+  text-decoration: none;
+}
+.notice-card a span {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--pod-on-dark-muted);
+}
+.notice-card button {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 20px;
+  cursor: pointer;
+}

@@ -1,5 +1,6 @@
 import { SEED_CATALOG } from "./catalog.ts";
 import { DEFAULT_FEES, quoteAlone, subtotalCents } from "./fees.ts";
+import type { DeliveryWindow } from "./windows.ts";
 import type { BuildingStats, CartLine, LedgerEntry, Member, Pod, Share, Slot } from "./types.ts";
 
 /** Demo data behind docs/screens.png. All neighbor data here is fictional and flagged demo: true. */
@@ -118,8 +119,8 @@ function moveUp(p: Pod, at: Date, days: number) {
     p.label = p.window_label = p.label.replace("Tonight", "Tomorrow");
 }
 
-/** Sample neighbors' open carts, for the demo building or another one. */
-export function neighborCarts(b: BuildingRef = DEMO_BUILDING, at = new Date(DEMO_NOW)) {
+/** Sample neighbors' open carts, for the demo building or another one. `next` makes the first one close soon. */
+export function neighborCarts(b: BuildingRef = DEMO_BUILDING, at = new Date(DEMO_NOW), next?: DeliveryWindow) {
   const tonight = pod(b, {
     pod_id: "pod_42",
     label: "Tonight, 8 to 9 PM",
@@ -209,7 +210,11 @@ export function neighborCarts(b: BuildingRef = DEMO_BUILDING, at = new Date(DEMO
   trueUp(1, 1800);
   trueUp(3, 6420);
   const pods = [tonight, sunday, early];
-  moveUp(tonight, at, 1);
+  if (next) {
+    const { label, slot, window_start, window_end, closes_at } = next;
+    Object.assign(tonight, { label, window_label: label, slot, window_start, window_end, closes_at });
+    tonight.created_at = at.toISOString();
+  } else moveUp(tonight, at, 1);
   moveUp(sunday, at, 7);
   moveUp(early, at, 7);
   for (const p of pods)

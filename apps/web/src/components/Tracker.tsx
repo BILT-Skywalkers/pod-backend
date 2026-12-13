@@ -1,7 +1,8 @@
 import type { Order } from "../lib/api.ts";
+import { useEffect, useState } from "react";
 import { time, usd } from "../lib/format.ts";
 
-type Step = { name: string; note: string; done: boolean };
+type Step = { name: string; note: string; done: boolean; countdown?: boolean };
 
 /** Every step comes from the server. Delivery is only a plan: the store doesn't report it back, so it's never "done". */
 export function steps({ pod, share, kind }: Order): Step[] {
@@ -31,6 +32,7 @@ export function steps({ pod, share, kind }: Order): Step[] {
             ? `At ${time(pod.closes_at)}, at closing`
             : "When your order is placed",
       done: charged,
+      countdown: open && kind === "shared",
     },
     {
       name: "Order placed",
@@ -40,6 +42,23 @@ export function steps({ pod, share, kind }: Order): Step[] {
     { name: "Delivery", note: pod.window, done: false },
   ];
   return all.filter((x) => x !== false);
+}
+
+/** Counts down between refreshes. The server sends the seconds, so the phone's clock doesn't matter. */
+function Countdown({ seconds }: { seconds: number }) {
+  const [left, setLeft] = useState(seconds);
+  useEffect(() => {
+    const end = Date.now() + seconds * 1000;
+    const tick = () => setLeft(Math.max(0, Math.round((end - Date.now()) / 1000)));
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [seconds]);
+  return (
+    <>
+      {left ? `In ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}, when the cart closes` : "Closing now"}
+    </>
+  );
 }
 
 export function Tracker({ order }: { order: Order }) {
@@ -58,7 +77,9 @@ export function Tracker({ order }: { order: Order }) {
             {s.name}
             {s.done && <span className="sr-only">, done</span>}
           </span>
-          <span className="tracker__note">{s.note}</span>
+          <span className="tracker__note">
+            {s.countdown && order.closes_in_s <= 7_200 ? <Countdown seconds={order.closes_in_s} /> : s.note}
+          </span>
         </li>
       ))}
     </ol>

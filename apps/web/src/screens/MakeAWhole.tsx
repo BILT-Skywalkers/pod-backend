@@ -5,9 +5,11 @@ import { usePay } from "../components/Pay.tsx";
 import { Loading, Notice } from "../components/Status.tsx";
 import { Button, Chip, OptionRow, Screen, TopBar } from "../components/ui.tsx";
 import type { Matches } from "../lib/api.ts";
-import { time, usd } from "../lib/format.ts";
+import { closes, usd } from "../lib/format.ts";
 import { useLivePods } from "../lib/live.ts";
 import { useApi } from "../lib/useApi.ts";
+
+const stay = (min: number) => (min % 60 ? `${min} minutes` : min === 60 ? "1 hour" : `${min / 60} hours`);
 
 export function MakeAWhole() {
   const { data: m, error, load } = useApi<Matches>("/cart/matches", 5_000);
@@ -66,7 +68,7 @@ export function MakeAWhole() {
         <section className="card best-match" aria-label="Best match">
           <div className="best-match__top">
             <span className="best-match__badge">BEST MATCH</span>
-            <span className="sub">Closes {time(b.closes_at)}</span>
+            <span className="sub">{closes(b.closes_at, b.closes_in_s)}</span>
           </div>
           <div className="best-match__main">
             <div>
@@ -123,6 +125,7 @@ export function MakeAWhole() {
           lines={[
             `Your building, ${o.window}`,
             `${usd(o.total_cents)} in cart${o.free_delivery ? ", free delivery with you" : ""}`,
+            closes(o.closes_at, o.closes_in_s),
           ]}
           amount={usd(o.saved_cents)}
         />
@@ -142,7 +145,7 @@ export function MakeAWhole() {
           onClick={() => setOpen(open === "new" ? null : "new")}
           icon={<Plus />}
           title="Start a new cart"
-          lines={["Neighbors see the total, not your items"]}
+          lines={[`Open to neighbors for ${stay(m.new_cart.open_minutes)}, then ordered`]}
           amount={`Up to ${usd(m.new_cart.saved_up_to_cents)}`}
         />
       )}

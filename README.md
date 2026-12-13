@@ -15,6 +15,7 @@ Built for eeg/hack.
 - **Closing a cart.** An AWS Step Functions workflow locks the cart at its deadline, charges every hold, places one order and confirms. If the order fails twice, everyone gets their money back.
 - **Ask for anything.** "Taco night for 4 and a slim wallet" goes to four agents (below). Everything they add waits in the cart for you to keep.
 - **Brands.** Buck Mason and Bellroy each have a storefront with items, prices, sizes and stock read from their own sites through a String browser. Items appear as they are read. You can also search, or paste a product link.
+- **Carts with a closing time.** Starting a cart keeps it open for neighbors for two hours. Once it closes, it's ordered if it reached $35, and released if it didn't. Pod notifies everyone in the app.
 - **Savings and Orders.** What you saved, fee by fee, and each step of an order as it happens.
 - **Sales tax.** Each person pays tax only on their own taxable items, such as household goods and soda, plus that share of their fees. Groceries are exempt.
 

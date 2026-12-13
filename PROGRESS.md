@@ -32,6 +32,9 @@
 
 - **Order tracking (Dec 13):** the order page shows each step as it happens: card held, $35 minimum, card charged, order placed, delivery window. It updates by itself. $35 is a minimum, not a cap: the cart stays open to neighbors until its deadline. Delivery is only the planned window, because the store order is simulated.
 
+- **Cart windows in real time (Dec 13):** starting a cart opens it for `CART_WINDOW_MINUTES` from now (120 by default, 5 with `npm run dev:demo`). Neighbors can join until it closes, even past $35. Then AWS charges everyone and places one order, or releases the holds if it's under $35. Delivery is an hour-long window that starts within about an hour of closing. The order page counts down, and an in-app notification says when the cart reaches $35, is ordered, or doesn't go ahead. Checked on real AWS with the Whop sandbox and a 2-minute window: ordered about 30 seconds after closing, because AWS schedules are only exact to the minute.
+- **Real time or demo clock:** `DEMO_CLOCK=off` uses the real time, and `npm run seed` applies it to the shared database, so it changes the live site too. With `on`, every seed resets Pod to 5:00 PM on Dec 12, which is why it always said "Tonight, 8 to 9 PM".
+
 ## Before a demo
 0. Turn off Netlify's badge once: Project configuration > General > Powered by Netlify badge. On a phone it covers half of the bottom buttons.
 1. `DATA_MODE=live npm run seed` resets the carts and restarts the demo clock at 5:00 PM. "Tonight" closes two hours later, for real: the workflow runs by itself.

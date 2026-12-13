@@ -58,6 +58,8 @@ export const ConfigSchema = z.object({
   SESSION_SECRET: opt,
   BUILDING_HASH_PEPPER: opt,
   DEMO_CLOCK: z.enum(["on", "off"]).default("on"),
+  /** How long a cart a neighbor starts stays open for others. Then it's ordered, or released if it's under the minimum. */
+  CART_WINDOW_MINUTES: z.coerce.number().int().min(2).max(240).default(120),
 });
 export type Config = z.infer<typeof ConfigSchema>;
 export const loadConfig = (env: Record<string, string | undefined> = process.env): Config =>

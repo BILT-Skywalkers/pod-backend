@@ -29,6 +29,9 @@ import {
   serializePod,
   subtotalCents,
   upcomingWindows,
+  nextWindow,
+  NEXT_WINDOW,
+  joinLeadMs,
   type BrandId,
   type BrandVisit,
   type CartLine,
@@ -239,6 +242,11 @@ export function createService(
     return cart(user_id);
   }
 
+  const secondsLeft = (p: Pod, at: Date) => Math.max(0, Math.round((Date.parse(p.closes_at) - at.getTime()) / 1000));
+  /** Carts started for the next delivery are numbered, so two neighbors starting one at once share it. */
+  const nextPrefix = (hash: string) => `pod_${hash.slice(-12)}_next`;
+  const isNext = (p: Pod) => p.pod_id.startsWith(nextPrefix(p.building_hash));
+  const joinable = (p: Pod, at: Date) => Date.parse(p.closes_at) - at.getTime() >= joinLeadMs(p);
   const openPods = async (m: Member, at: Date) =>
     (await store.listPods(m.building_hash)).filter(
       (p) => p.kind === "shared" && p.status === "OPEN" && Date.parse(p.closes_at) > at.getTime(),
@@ -288,6 +296,7 @@ export function createService(
       const q = quoteShareTaxed(c, p);
       return {
         ...serializePod(p),
+        closes_in_s: secondsLeft(p, at),
         building: p.building_name,
         from_neighbors_cents: p.total_cents,
         you_add_cents: subtotal,
@@ -300,6 +309,8 @@ export function createService(
       };
     };
     const windows = upcomingWindows(at);
+    // One cart fills at a time: while a neighbor's is open to join, it's offered above instead of starting another.
+    const starting = pods.some((p) => isNext(p) && joinable(p, at)) ? [] : [nextWindow(at, a.cfg.CART_WINDOW_MINUTES)];
     const choice = (w: DeliveryWindow) => {
       const into = pods.find((p) => sameWindow(p, w));
       const you_pay_cents = into
@@ -307,14 +318,20 @@ export function createService(
         : quoteShareTaxed(c, { total_cents: 0, free_delivery_at_cents: FREE_DELIVERY_CENTS }).pay_cents;
       return { id: w.id, label: w.label, you_pay_cents };
     };
-    const today = windows.filter((w) => w.slot === "evening" && !pods.some((p) => sameWindow(p, w)));
     return {
       cart_subtotal_cents: subtotal,
       alone: c.alone,
       best_match: best && option(best.pod),
       open_carts: alternatives.map((x) => option(x.pod)),
-      schedule: { choices: windows.filter((w) => w.slot !== "evening").map(choice), saved_up_to_cents: MAX_SAVING },
-      new_cart: { choices: today.map(choice), saved_up_to_cents: MAX_SAVING },
+      schedule: {
+        choices: windows.filter((w) => w.slot !== "evening" || !pods.some((p) => sameWindow(p, w))).map(choice),
+        saved_up_to_cents: MAX_SAVING,
+      },
+      new_cart: {
+        choices: starting.map(choice),
+        open_minutes: a.cfg.CART_WINDOW_MINUTES,
+        saved_up_to_cents: MAX_SAVING,
+      },
     };
   }
 
@@ -535,6 +552,7 @@ export function createService(
     if (!pod || !share) throw new ApiError(404, "not_found", "We couldn't find that order.");
     return {
       pod: serializePod(pod),
+      closes_in_s: secondsLeft(pod, await now()),
       kind: pod.kind,
       share: serializeOwnShare(share, user_id),
       dropoff: m.dropoff,
@@ -549,11 +567,17 @@ export function createService(
     closer?.schedule(keyOf(p), new Date(Date.parse(p.closes_at) - (await store.getClockOffset())));
 
   async function openPod(m: Member, w: DeliveryWindow, at: Date): Promise<Pod> {
-    const taken = (await openPods(m, at)).find((p) => sameWindow(p, w) && p.store === STORE);
+    const next = w.id === NEXT_WINDOW;
+    const all = await store.listPods(m.building_hash);
+    const taken = (await openPods(m, at)).find((p) =>
+      p.store !== STORE ? false : next ? isNext(p) && joinable(p, at) : !isNext(p) && sameWindow(p, w),
+    );
     if (taken) return taken;
     // The ID comes from the window, so two neighbors opening it at once land in the same cart.
     const pod: Pod = {
-      pod_id: `pod_${m.building_hash.slice(-12)}_${w.id.replace(/\D/g, "")}`,
+      pod_id: next
+        ? `${nextPrefix(m.building_hash)}${all.filter(isNext).length + 1}`
+        : `pod_${m.building_hash.slice(-12)}_${w.id.replace(/\D/g, "")}`,
       building_hash: m.building_hash,
       building_name: m.building_name,
       store: STORE,
@@ -705,7 +729,7 @@ export function createService(
     },
     async schedule(user_id: string, window_id: string, how?: HowToPay) {
       const [m, at, c] = await Promise.all([member(user_id), now(), cart(user_id)]);
-      const w = upcomingWindows(at).find((x) => x.id === window_id);
+      const w = [nextWindow(at, a.cfg.CART_WINDOW_MINUTES), ...upcomingWindows(at)].find((x) => x.id === window_id);
       if (!w) throw new ApiError(400, "bad_window", "That time is no longer available. Pick another.");
       if (!c.lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
       return pay(m, await openPod(m, w, at), how);

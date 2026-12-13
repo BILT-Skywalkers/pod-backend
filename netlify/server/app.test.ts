@@ -53,11 +53,16 @@ describe("the demo, end to end", () => {
       saved_cents: 699,
     });
     expect(m.schedule.choices.map((x: { label: string }) => x.label)).toEqual([
+      "Tonight, 9 to 10 PM",
       "Tomorrow, 8 to 9 AM",
       "Sun, 10 AM to 12 PM",
       "Sat, 10 AM to 12 PM",
     ]);
-    expect(m.new_cart.choices.map((x: { label: string }) => x.label)).toEqual(["Tonight, 9 to 10 PM"]);
+    // 5 PM on the demo clock, open for two hours.
+    expect(m.new_cart).toMatchObject({
+      choices: [{ id: "next", label: "Tonight, 8 to 9 PM" }],
+      open_minutes: 120,
+    });
 
     const done = (await call("POST", "/api/cart/make-whole", { pod_id: "pod_42" })).body;
     expect(done).toMatchObject({

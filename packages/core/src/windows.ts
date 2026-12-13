@@ -58,4 +58,28 @@ export function upcomingWindows(now: Date): DeliveryWindow[] {
   }
   return out;
 }
+export const NEXT_WINDOW = "next";
+const clock = (d: Date) =>
+  d.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" }).replace(":00", "");
+/**
+ * The cart a neighbor can start right now. It stays open for `minutes`, so others can join even past the minimum,
+ * then goes to the store as one order. Delivery is an hour long and starts within about an hour of closing.
+ */
+export function nextWindow(now: Date, minutes: number): DeliveryWindow {
+  const closes = new Date(now.getTime() + minutes * 60_000);
+  const quarter = 15 * 60_000;
+  const start = new Date((Math.floor((closes.getTime() + 45 * 60_000) / quarter) + 1) * quarter);
+  const end = new Date(start.getTime() + 3_600_000);
+  const hour = Number(start.toLocaleString("en-US", { timeZone: TZ, hour: "numeric", hourCycle: "h23" }));
+  const sameDay = parts(start).day === parts(now).day;
+  const [a, b] = [clock(start), clock(end)];
+  return {
+    id: NEXT_WINDOW,
+    label: `${!sameDay ? "Tomorrow" : hour >= 17 ? "Tonight" : "Today"}, ${a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a} to ${b}`,
+    slot: hour >= 17 || hour < 5 ? "evening" : hour < 11 ? "morning" : "midday",
+    window_start: start.toISOString(),
+    window_end: end.toISOString(),
+    closes_at: closes.toISOString(),
+  };
+}
 export const sameWindow = (p: Pod, w: DeliveryWindow) => Date.parse(p.window_start) === Date.parse(w.window_start);
