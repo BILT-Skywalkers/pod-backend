@@ -1,3 +1,4 @@
+import { shown } from "./path.ts";
 import type { Service } from "../../../../netlify/server/service.ts";
 type Out<K extends keyof Service> = Awaited<ReturnType<Service[K]>>;
 export type Home = Out<"home">;
@@ -33,7 +34,7 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
   const data = await r.json().catch(() => null);
   // Signed out or locked anywhere in the app: go to the way back in, instead of a dead "Try again".
   const code = data?.error?.code;
-  if (r.status === 401 && !location.pathname.startsWith("/sign-in")) {
+  if (r.status === 401 && !shown.path.startsWith("/sign-in")) {
     if (code === "signed_out") location.replace("/sign-in?error=signed_out");
     if (code === "locked") location.replace("/sign-in/unlock");
   }

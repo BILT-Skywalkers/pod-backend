@@ -95,7 +95,7 @@ Read `CLAUDE.md` for the rules the code must keep, and `PROGRESS.md` for what's 
 npm run cdk:deploy                     # AWS: database, workflow, workers
 npm run deploy                         # Netlify: app and API (15 credits each time)
 npm run smoke                          # checks the live site as a new visitor
-npm run close -- <order page address>  # closes that cart now instead of at its deadline
+npm run close -- <order number>        # closes that cart now instead of at its deadline
 ```
 
 ## Keys
