@@ -1,5 +1,4 @@
 import { getWebSockets, onShutdown, upgradeWebSocket, type Config } from "@netlify/server";
-import { DEMO_USER_ID } from "../../packages/core/src/index.ts";
 import { createApp } from "./app.ts";
 import { createLive } from "./live.ts";
 
@@ -11,9 +10,11 @@ async function live(req: Request) {
   const origin = req.headers.get("origin");
   const host = req.headers.get("x-forwarded-host") ?? new URL(req.url).host;
   if (origin && new URL(origin).hostname !== host.split(":")[0]) return new Response("wrong origin", { status: 403 });
+  const user = await app.userFor(req);
+  if (!user) return new Response("signed out", { status: 401 });
   const service = await app.service();
   const { socket, response } = upgradeWebSocket(req, { idleTimeout: 30 });
-  const l = createLive(service, DEMO_USER_ID, socket);
+  const l = createLive(service, user, socket);
   const timer = setInterval(() => void l.tick(), 2_000);
   socket.onmessage = (e) => {
     l.receive(String(e.data));

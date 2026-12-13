@@ -3,23 +3,28 @@ export interface Lease {
   unit: string;
   building_name: string;
   building_address: string;
+  /** Stable ID of the building (never the unit), hashed into `building_hash`. */
+  building_key?: string;
   dropoff: string;
 }
-/** Interface only: live endpoints wait for Bilt's docs (see PROGRESS.md). */
+/** Mock: everyone is the sample resident. Live: `live.ts`, reading the lease over the Bilt Member MCP. */
 export interface BiltMember {
   readonly mode: "mock" | "live";
   readLease(access_token: string): Promise<Lease>;
 }
 export type OrderStatus = "pending" | "confirmed" | "failed";
+export interface OrderRequest {
+  pod_id: string;
+  dropoff: string;
+  lines: { product_id: string; qty: number; name?: string; unit_price_cents?: number }[];
+  idempotency_key: string;
+}
 export interface BiltCheckout {
   readonly mode: "mock" | "live";
-  placeOrder(o: {
-    pod_id: string;
-    dropoff: string;
-    lines: { product_id: string; qty: number }[];
-    idempotency_key: string;
-  }): Promise<{ session_id: string; status: OrderStatus }>;
+  placeOrder(o: OrderRequest): Promise<{ session_id: string; status: OrderStatus }>;
   getStatus(session_id: string): Promise<OrderStatus>;
+  /** Live only: a fresh link to Bilt's hosted page to pay a pending order. */
+  payLink?(o: OrderRequest): Promise<string>;
 }
 export type ConciergeResult = { available: false } | { available: true; items: { query: string; qty: number }[] };
 /** Suggest-only. Never let a Concierge call place an order. */

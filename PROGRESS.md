@@ -11,7 +11,7 @@
 
 - **Live site (Dec 12):** https://pod-building-carts.netlify.app, public. A sandbox payment there was held, and Whop's signed webhook arrived and was handled once. Each production deploy costs 15 Netlify credits, so batch changes.
 
-- **Phase 5, cart close (Dec 12):** the `PodLifecycle` workflow locks the cart, charges every hold, places one order and confirms. Run on real AWS with the Whop sandbox: a full cart charged and ordered, a cart under the minimum released, and a failed order refunded ($24.46 back on Whop's own record). Orders still go to the mock Bilt Checkout.
+- **Phase 5, cart close (Dec 12):** the `PodLifecycle` workflow locks the cart, charges every hold, places one order and confirms. Run on real AWS with the Whop sandbox: a full cart charged and ordered, a cart under the minimum released, and a failed order refunded ($24.46 back on Whop's own record). Orders go to the mock Bilt Checkout unless `BILT_CHECKOUT_MODE=live`.
 - **Phase 7, prompt bar (Dec 12):** "taco night for 4" goes through SQS to a Lambda, where Claude plans and matches it to the catalog in about 6 seconds. Items land in the cart for review. Limits: 40 prompts an hour per member, 300 a day in all.
 - **Closing on its own (Dec 12):** with a sandbox hold placed on the live site, AWS fired the workflow about 40 seconds after the deadline; the card was charged and the order confirmed in 12 more.
 - **Live totals:** `/ws` sends cart totals and the member's own prompt progress, nothing else. Screens fall back to polling.
@@ -24,18 +24,26 @@
 2. `npm run smoke` checks the live site without changing anything, and wakes the server (it sleeps after 5 idle minutes).
 3. `npm run close -- pod_42` closes Tonight now instead of waiting. Add `--order-fails` to show everyone being refunded.
 
+- **Sign in with Bilt (Dec 12):** `BILT_MODE=live` runs OAuth with PKCE against Bilt's hackathon client, reads the lease with `list_my_leases` (falling back to `get_all_units`), and hashes the building with `BUILDING_HASH_PEPPER`. Pod keeps no Bilt tokens; a signed, HttpOnly `pod_session` cookie (5 days) names the member. Checked with a real Bilt account: lease "Interfaces 1 Test Property", unit 100-A.
+
+- **Bilt Checkout (Dec 12):** `BILT_CHECKOUT_MODE=live` sends each locked building cart to Bilt Checkout staging as one session (all members' lines added up, `orderId` = pod_id, Idempotency-Key per attempt). The order screen shows "Pay the building order with Bilt", which opens Bilt's hosted page with a fresh launch code; the lifecycle polls until COMPLETED/CAPTURED, then confirms. Paid end to end on staging with the test card. Locally, `POST /api/dev/close/<pod_id>` closes a cart now (in-memory data, localhost only).
+
+- **Order confirmation email (Dec 12):** when a building order is confirmed, each member gets an email with only their own items, what they paid, what they saved, the delivery window, drop-off and bag number, plus the Bilt order reference. Resend over HTTP with `EMAIL_MODE=live`; mock logs to the terminal. The address comes from Bilt sign-in when Bilt shares it, else `EMAIL_TO_OVERRIDE` for the sample resident. A failed email never undoes an order.
+
+- **Passcode for returning members (Dec 12):** after Bilt sign-in a member sets a 6-digit Pod passcode (stored as an scrypt hash). While the 5-day Bilt session lasts, opening Pod asks only for the passcode; the server enforces it (`locked` on every API call until `POST /api/auth/unlock`, per browser session, 12 h max). Five wrong tries sign out and clear it; Bilt sign-in sets a new one. Any screen that gets `signed_out` goes to sign-in, and `locked` goes to the passcode screen.
+
 ## Known gaps
-- **Demo-only screens, labeled in the app:** Bilt sign-in and the passcode don't check anything (everyone is the sample resident), and Brands shows sample deals with no backend.
+- **Demo-only screens, labeled in the app:** in mock mode the passcode isn't checked, and Brands shows sample deals with no backend. With `BILT_MODE=mock` (the default, and the deployed site) everyone is still the sample resident.
+- **Live Bilt sign-in is local-only:** Bilt's hackathon client returns only to `http://localhost:45454/callback`, so it runs under `npm run dev`, not on Netlify. A member signed in with Bilt lands in their real building, which starts with no open carts (the seeded carts belong to Riverside Lofts).
 - **Pod's prices are demo prices**, so the price check shows both columns but makes no savings claim from them. It looks at one store, and says "No close match" when that store doesn't carry something.
 - Two holds can't be placed for one share, but if a request to Whop fails twice with no answer, a stray hold could exist. The webhook should void any hold with no matching share.
 - The billing address and ZIP are placeholders until the Bilt lease address is available.
 
 ## Next
-- Bilt sign-in and Checkout, once the details arrive.
 - Demo polish and the video. Scheduled catalog scrapes and a Deals tab only if there's time.
 
 ## Blocked on keys or docs
-- Bilt: Member MCP URL, OAuth details, Checkout docs and staging credentials. A teammate owns the demo building, lease checks and adding users to it.
+- A teammate owns the demo building, lease checks and adding users to it.
 
 ## Decisions
 - **Node 24+, not 20:** Netlify Server requires it.

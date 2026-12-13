@@ -28,6 +28,31 @@ export const ConfigSchema = z.object({
   ANTHROPIC_API_KEY: opt,
   MODEL_PLANNER: z.string().default("claude-sonnet-5-5"),
   MODEL_FAST: z.string().default("claude-haiku-5-5"),
+  BILT_MCP_URL: z.string().default("https://mcp.bilt.com/mcp"),
+  BILT_OAUTH_AUTHORIZE_URL: z.string().default("https://www.bilt.com/realms/BILT/protocol/openid-connect/auth"),
+  BILT_OAUTH_TOKEN_URL: z.string().default("https://www.bilt.com/realms/BILT/protocol/openid-connect/token"),
+  BILT_CLIENT_ID: z.string().default("hackathon-connector"),
+  /** Bilt's hackathon client only accepts this exact address, so local dev serves the app on port 45454. */
+  BILT_REDIRECT_URI: z.string().default("http://localhost:45454/callback"),
+  /** Separate from BILT_MODE so sign-in and checkout can be switched on one at a time. */
+  BILT_CHECKOUT_MODE: mode,
+  BILT_CHECKOUT_BASE_URL: z.string().default("https://staging.partnerapi.biltrewards.com/partner/checkout/v1"),
+  BILT_CHECKOUT_TOKEN_URL: z
+    .string()
+    .default("https://staging.biltrewards.com/realms/enterprise-partner/protocol/openid-connect/token"),
+  BILT_CHECKOUT_PAGE_URL: z.string().default("https://staging.biltrewards.com/checkout"),
+  BILT_CHECKOUT_CLIENT_ID: opt,
+  BILT_CHECKOUT_CLIENT_SECRET: opt,
+  /** Where Bilt's page sends the payer back to. `{pod_id}` is filled in. */
+  BILT_CHECKOUT_RETURN_URL: z.string().default("http://localhost:45454/orders/{pod_id}"),
+  EMAIL_MODE: mode,
+  RESEND_API_KEY: opt,
+  /** Resend's test sender works without a domain, but only delivers to your own Resend account's address. */
+  EMAIL_FROM: z.string().default("Pod <onboarding@resend.dev>"),
+  /** Testing: send every order email here (and to the sample resident, who has no address of their own). */
+  EMAIL_TO_OVERRIDE: opt,
+  SESSION_SECRET: opt,
+  BUILDING_HASH_PEPPER: opt,
   DEMO_CLOCK: z.enum(["on", "off"]).default("on"),
 });
 export type Config = z.infer<typeof ConfigSchema>;

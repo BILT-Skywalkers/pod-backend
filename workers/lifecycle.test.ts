@@ -47,7 +47,7 @@ describe("closing a cart", () => {
     expect(await pod("pod_42")).toMatchObject({ status: "CONFIRMED", total_cents: 4046 });
     expect((await a.store.listShares("pod_42")).map((x) => x.state)).toEqual(["CHARGED", "CHARGED", "CHARGED"]);
     expect(orders).toHaveLength(1);
-    expect(orders[0]!.lines).toContainEqual({ product_id: "bananas", qty: 1 });
+    expect(orders[0]!.lines).toContainEqual({ product_id: "bananas", name: "Bananas", qty: 1, unit_price_cents: 199 });
     const o = await s.order(ME, "pod_42");
     expect(o.share).toMatchObject({ state: "CHARGED", bag_no: 3 });
     expect(await s.savings(ME)).toMatchObject({ saved_cents: 4410, pending_cents: 0, building: { carts: 24 } });

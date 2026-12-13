@@ -1,5 +1,12 @@
-import { paymentsFor, type Adapters, type CloseInput, type PodCloser } from "../packages/adapters/src/index.ts";
-import type { Pod, Share } from "../packages/core/src/index.ts";
+import {
+  paymentsFor,
+  type Adapters,
+  type CloseInput,
+  type OrderRequest,
+  orderConfirmedEmail,
+  type PodCloser,
+} from "../packages/adapters/src/index.ts";
+import { DEMO_USER_ID, type Pod, type Share } from "../packages/core/src/index.ts";
 import { createService } from "../netlify/server/service.ts";
 
 /**
@@ -16,6 +23,38 @@ export interface StepInput extends Omit<CloseInput, "drill"> {
   started_at: string;
 }
 const GRACE_MS = 15 * 60_000;
+/**
+ * The one order for a pod: every charged share's lines added up. Built the same way on every call, so asking Bilt
+ * again with the same idempotency key (for a fresh pay link) sends the same order.
+ */
+export async function orderRequest(
+  a: Adapters,
+  pod_id: string,
+  run_id: string,
+  attempt: number,
+): Promise<OrderRequest> {
+  const charged = (await a.store.listShares(pod_id))
+    .filter((s) => s.state === "CHARGED")
+    .sort((x, y) => x.joined_at.localeCompare(y.joined_at));
+  const lines = new Map<string, OrderRequest["lines"][number]>();
+  for (const s of charged)
+    for (const l of s.lines) {
+      const was = lines.get(l.product_id);
+      lines.set(l.product_id, {
+        product_id: l.product_id,
+        name: l.name,
+        unit_price_cents: l.unit_price_cents,
+        qty: (was?.qty ?? 0) + l.qty,
+      });
+    }
+  return {
+    pod_id,
+    dropoff: (charged[0] && (await a.store.getMember(charged[0].user_id))?.dropoff) ?? "Lobby",
+    lines: [...lines.values()].sort((x, y) => x.product_id.localeCompare(y.product_id)),
+    idempotency_key: `order_${run_id}_${attempt}`,
+  };
+}
+
 const ORDER_PATIENCE_MS = 30 * 60_000;
 const RELEASE_PATIENCE_MS = 3 * 3_600_000;
 
@@ -143,20 +182,10 @@ export function createLifecycle(a: Adapters): Record<Step, (i: StepInput) => Pro
       }
       while (!order || (order.status === "failed" && order.attempt < 2)) {
         const attempt: number = (order?.attempt ?? 0) + 1;
-        const qty = new Map<string, number>();
-        for (const s of await shares(i.pod_id))
-          if (s.state === "CHARGED")
-            for (const l of s.lines) qty.set(l.product_id, (qty.get(l.product_id) ?? 0) + l.qty);
-        const buyer = (await shares(i.pod_id)).find((s) => s.state === "CHARGED")!;
         const placed =
           i.drill === "order_fails" && a.checkout.mode === "mock"
             ? { session_id: `drill_${attempt}`, status: "failed" as const }
-            : await a.checkout.placeOrder({
-                pod_id: i.pod_id,
-                dropoff: (await store.getMember(buyer.user_id))?.dropoff ?? "Lobby",
-                lines: [...qty].map(([product_id, n]) => ({ product_id, qty: n })),
-                idempotency_key: `order_${i.run_id}_${attempt}`,
-              });
+            : await a.checkout.placeOrder(await orderRequest(a, i.pod_id, i.run_id, attempt));
         order = { pod_id: i.pod_id, run_id: i.run_id, attempt, ...placed, placed_at: new Date().toISOString() };
         await store.putOrder(order);
       }
@@ -196,6 +225,7 @@ export function createLifecycle(a: Adapters): Record<Step, (i: StepInput) => Pro
           inOrder.reduce((n, s) => n + s.saved_cents, 0),
         );
       for (const s of inOrder) await a.notifier.send(s.user_id, `Your groceries are ordered: ${pod.window_label}.`);
+      await emailConfirmations(a, pod, inOrder);
       return "release";
     },
 
@@ -293,6 +323,36 @@ export async function runLifecycle(
     if (next === "skip" || next === "done") return path;
     if (next === "wait") await sleep(step === "release" ? 120_000 : 15_000);
     else step = next;
+  }
+}
+
+/** One email per member, sent after the pod is confirmed. A failed email is logged, never undoes the order. */
+async function emailConfirmations(a: Adapters, pod: Pod, inOrder: Share[]) {
+  const ref = (await a.store.getOrder(pod.pod_id))?.session_id ?? pod.pod_id;
+  for (const [n, s] of inOrder.entries()) {
+    try {
+      const m = await a.store.getMember(s.user_id);
+      const to = m?.email ?? (s.user_id === DEMO_USER_ID ? a.cfg.EMAIL_TO_OVERRIDE : undefined);
+      if (!m || !to) continue;
+      await a.mailer.send(
+        orderConfirmedEmail({
+          to,
+          name: m.name,
+          window: pod.window_label,
+          dropoff: m.dropoff,
+          bag_no: n + 1,
+          items: s.lines,
+          subtotal_cents: s.subtotal_cents,
+          fee_cents: s.fee_cents,
+          paid_cents: s.pay_cents,
+          saved_cents: s.saved_cents,
+          order_ref: ref,
+          shared: pod.kind === "shared",
+        }),
+      );
+    } catch (e) {
+      console.error("order email failed", s.user_id, e instanceof Error ? e.message : e);
+    }
   }
 }
 

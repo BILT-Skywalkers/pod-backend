@@ -393,6 +393,12 @@ export function createService(
       // The seeded card is sample data, so never show it next to a real hold.
       card: whop.mode === "mock" ? m.card : null,
       bilt_points_estimate: pointsEstimate(share.pay_cents),
+      /** The building order waits on Bilt's hosted page. Pod pays it once for everyone; in the demo, a member does. */
+      bilt_pay:
+        a.checkout.mode === "live" &&
+        pod.status === "CHARGED" &&
+        share.state === "CHARGED" &&
+        (await store.getOrder(pod_id))?.status === "pending",
     };
   }
 
@@ -482,8 +488,8 @@ export function createService(
       return {
         building: m.building_name,
         unit: m.unit,
-        /** Until Bilt sign-in is live, everyone is the same sample member, and the app says so. */
-        demo_account: a.bilt.mode === "mock",
+        /** The sample resident says so; a member who signed in with Bilt sees their own lease. */
+        demo_account: m.demo,
         open_carts: (await openPods(m, at)).length,
         saved: {
           month: at.toLocaleDateString("en-US", { month: "short", timeZone: "America/New_York" }),

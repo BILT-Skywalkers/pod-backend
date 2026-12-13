@@ -1,0 +1,226 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createAdapters, leaseFrom, loadConfig, NoHomeError, type Lease } from "../../packages/adapters/src/index.ts";
+import { createApp } from "./app.ts";
+import { buildingHash } from "./auth.ts";
+
+const jwt = (c: object) => `x.${Buffer.from(JSON.stringify(c)).toString("base64url")}.sig`;
+// The shape Bilt's list_my_leases returned for a real account (names changed).
+const LEASE = { leases: [{ leaseId: "l1", propertyName: "Interfaces 1 Test Property", unitName: "100-A" }] };
+
+let adapters: Awaited<ReturnType<typeof createAdapters>>;
+let app: ReturnType<typeof createApp>;
+let lease: () => Promise<Lease>;
+beforeEach(async () => {
+  adapters = await createAdapters(
+    loadConfig({ BILT_MODE: "live", SESSION_SECRET: "test-secret", BUILDING_HASH_PEPPER: "test-pepper" }),
+  );
+  lease = async () => leaseFrom(LEASE)!;
+  adapters.bilt = { mode: "live", readLease: () => lease() };
+  app = createApp(async () => adapters);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const cookiesOf = (r: Response) =>
+  r.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0]!)
+    .filter((c) => !c.endsWith("="))
+    .join("; ");
+
+/** Runs the whole round trip as a browser would, with Bilt's token endpoint stubbed. */
+async function signIn(sub: string, name = "Rhea Shastri") {
+  const start = await app.request("/api/auth/bilt/start");
+  expect(start.status).toBe(302);
+  const to = new URL(start.headers.get("location")!);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit) => {
+      expect(url).toBe("https://www.bilt.com/realms/BILT/protocol/openid-connect/token");
+      const body = new URLSearchParams(String(init.body));
+      expect(body.get("code_verifier")).toBeTruthy();
+      expect(body.get("redirect_uri")).toBe("http://localhost:45454/callback");
+      return Response.json({ access_token: jwt({ sub }), id_token: jwt({ sub, name }) });
+    }),
+  );
+  const back = await app.request(`/api/auth/bilt/callback?code=abc&state=${to.searchParams.get("state")}`, {
+    headers: { cookie: cookiesOf(start) },
+  });
+  return { start: to, back, cookie: cookiesOf(back) };
+}
+
+describe("sign in with Bilt", () => {
+  it("sends the member to Bilt with PKCE and the exact redirect Bilt accepts", async () => {
+    const { start } = await signIn("u1");
+    expect(start.origin + start.pathname).toBe("https://www.bilt.com/realms/BILT/protocol/openid-connect/auth");
+    expect(Object.fromEntries(start.searchParams)).toMatchObject({
+      client_id: "hackathon-connector",
+      redirect_uri: "http://localhost:45454/callback",
+      code_challenge_method: "S256",
+      response_type: "code",
+      scope: "openid",
+    });
+  });
+
+  it("signs in, then shows the member's own building from the lease", async () => {
+    expect((await app.request("/api/home")).status).toBe(401);
+    const { back, cookie } = await signIn("u1");
+    expect(back.status).toBe(302);
+    expect(back.headers.get("location")).toBe("/sign-in/finding");
+    expect(back.headers.get("set-cookie")).toMatch(/HttpOnly/i);
+    const home = await (await app.request("/api/home", { headers: { cookie } })).json();
+    expect(home).toMatchObject({ building: "Interfaces 1 Test Property", unit: "100-A", demo_account: false });
+    expect(await (await app.request("/api/auth/me", { headers: { cookie } })).json()).toEqual({
+      mode: "live",
+      signed_in: true,
+      has_passcode: false,
+      locked: false,
+    });
+  });
+
+  it("puts two neighbors in the same building, and someone elsewhere in a different one", async () => {
+    await signIn("u1");
+    await signIn("u2", "Neighbor");
+    lease = async () => leaseFrom({ leases: [{ propertyName: "Another Tower", unitName: "4B" }] })!;
+    await signIn("u3", "Elsewhere");
+    const [a, b, c] = await Promise.all(["u1", "u2", "u3"].map((s) => adapters.store.getMember(`bilt-${s}`)));
+    expect(a!.building_hash).toBe(b!.building_hash);
+    expect(a!.building_hash).not.toBe(c!.building_hash);
+    expect(a!.building_hash).toBe(buildingHash("test-pepper", "name:Interfaces 1 Test Property"));
+    expect(a!.unit).toBe("100-A");
+    expect(JSON.stringify(a)).not.toContain("access_token");
+  });
+
+  it("rejects a callback whose state doesn't match", async () => {
+    const start = await app.request("/api/auth/bilt/start");
+    const r = await app.request("/api/auth/bilt/callback?code=abc&state=forged", {
+      headers: { cookie: cookiesOf(start) },
+    });
+    expect(r.headers.get("location")).toBe("/sign-in?error=expired");
+  });
+
+  it("rejects a session cookie someone edited", async () => {
+    const { cookie } = await signIn("u1");
+    const forged = cookie.replace(/bilt-u1/g, "bilt-u2");
+    expect((await app.request("/api/home", { headers: { cookie: forged } })).status).toBe(401);
+  });
+
+  it("sends a member with no home on Bilt back with a clear reason", async () => {
+    lease = async () => {
+      throw new NoHomeError();
+    };
+    const { back } = await signIn("u1");
+    expect(back.headers.get("location")).toBe("/sign-in?error=no_home");
+  });
+
+  it("signs out", async () => {
+    const { cookie } = await signIn("u1");
+    const out = await app.request("/api/auth/logout", { method: "POST", headers: { cookie } });
+    expect(out.headers.get("set-cookie")).toMatch(/pod_session=;/);
+  });
+});
+
+describe("Pod passcode for returning members", () => {
+  const post = (path: string, cookie: string, code: string) =>
+    app.request(path, {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+  const me = async (cookie: string) => (await app.request("/api/auth/me", { headers: { cookie } })).json();
+  /** A returning visit: same Bilt session, but the browser-session unlock cookie is gone. */
+  const nextVisit = (cookie: string) =>
+    cookie
+      .split("; ")
+      .filter((c) => !c.startsWith("pod_unlock="))
+      .join("; ");
+
+  it("set once after Bilt sign-in, then the passcode alone opens Pod", async () => {
+    const { cookie } = await signIn("u1");
+    expect(await me(cookie)).toMatchObject({ signed_in: true, has_passcode: false, locked: false });
+    expect((await post("/api/auth/passcode", cookie, "123456")).status).toBe(200);
+    const stored = (await adapters.store.getMember("bilt-u1"))!.passcode_hash!;
+    expect(stored).toMatch(/^scrypt\$/);
+    expect(stored).not.toContain("123456");
+
+    const later = nextVisit(cookie);
+    expect(await me(later)).toMatchObject({ signed_in: true, has_passcode: true, locked: true });
+    const blocked = await app.request("/api/home", { headers: { cookie: later } });
+    expect(blocked.status).toBe(401);
+    expect((await blocked.json()).error.code).toBe("locked");
+
+    const ok = await post("/api/auth/unlock", later, "123456");
+    expect(ok.status).toBe(200);
+    const open = `${later}; ${cookiesOf(ok)}`;
+    expect((await app.request("/api/home", { headers: { cookie: open } })).status).toBe(200);
+  });
+
+  it("can't set a new passcode while locked", async () => {
+    const { cookie } = await signIn("u1");
+    await post("/api/auth/passcode", cookie, "123456");
+    expect((await post("/api/auth/passcode", nextVisit(cookie), "000000")).status).toBe(401);
+  });
+
+  it("five wrong tries sign out; Bilt sign-in then lets them set a new one", async () => {
+    const { cookie } = await signIn("u1");
+    await post("/api/auth/passcode", cookie, "123456");
+    const later = nextVisit(cookie);
+    for (let i = 4; i >= 1; i--) {
+      const r = await post("/api/auth/unlock", later, "999999");
+      expect((await r.json()).error).toMatchObject({
+        code: "wrong_passcode",
+        message: expect.stringContaining(`${i}`),
+      });
+    }
+    const out = await post("/api/auth/unlock", later, "999999");
+    expect((await out.json()).error.code).toBe("signed_out");
+    expect(out.headers.get("set-cookie")).toMatch(/pod_session=;/);
+    expect((await adapters.store.getMember("bilt-u1"))!.passcode_hash).toBeUndefined();
+    // The right code no longer helps once signed out.
+    expect((await post("/api/auth/unlock", later, "123456")).status).toBe(401);
+    const again = await signIn("u1");
+    expect(await me(again.cookie)).toMatchObject({ signed_in: true, has_passcode: false, locked: false });
+  });
+
+  it("a server that forgot the member (restart) reads as signed out, not locked", async () => {
+    const { cookie } = await signIn("u1");
+    await post("/api/auth/passcode", cookie, "123456");
+    const { passcode_hash: _, ...m } = (await adapters.store.getMember("bilt-u1"))!;
+    void m;
+    adapters = await createAdapters(
+      loadConfig({ BILT_MODE: "live", SESSION_SECRET: "test-secret", BUILDING_HASH_PEPPER: "test-pepper" }),
+    );
+    app = createApp(async () => adapters);
+    expect(await me(nextVisit(cookie))).toMatchObject({ signed_in: false, locked: false });
+  });
+});
+
+describe("mock mode is unchanged", () => {
+  it("ignores a leftover Bilt cookie after switching back to mock", async () => {
+    const { cookie } = await signIn("u1");
+    const mock = createApp(async () =>
+      createAdapters(loadConfig({ SESSION_SECRET: "test-secret", BUILDING_HASH_PEPPER: "test-pepper" })),
+    );
+    expect(await (await mock.request("/api/home", { headers: { cookie } })).json()).toMatchObject({
+      building: "Riverside Lofts",
+    });
+  });
+
+  it("skips Bilt and keeps the sample resident", async () => {
+    const mock = createApp(async () => createAdapters(loadConfig({})));
+    const start = await mock.request("/api/auth/bilt/start");
+    expect(start.headers.get("location")).toBe("/sign-in/finding");
+    expect(await (await mock.request("/api/home")).json()).toMatchObject({
+      building: "Riverside Lofts",
+      demo_account: true,
+    });
+  });
+});
+
+describe("reading the lease", () => {
+  it("falls back to units when there's no lease, and to the address when there's no property", () => {
+    expect(leaseFrom({ leases: [] })).toBeNull();
+    expect(
+      leaseFrom({ data: { outOfNetworkRentals: [{ address: { street: "1 Main St", zip: "11201" }, unitName: "2" }] } }),
+    ).toMatchObject({ building_name: "1 Main St", unit: "2", building_key: "addr:1 Main St|11201" });
+  });
+});

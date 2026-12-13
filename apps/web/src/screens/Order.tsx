@@ -1,6 +1,6 @@
 /* 4 Whole: your order, from card hold to confirmed */
 import { useState, type ReactNode } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { usePay } from "../components/Pay.tsx";
 import { PodLogo } from "../components/PodLogo.tsx";
 import { Loading, Notice } from "../components/Status.tsx";
@@ -15,6 +15,8 @@ export function Order() {
   const { data: o, error, load } = useApi<Data>(`/orders/${encodeURIComponent(podId)}`, 3_000);
   useLivePods([podId], load);
   const [problem, setProblem] = useState<string | null>(null);
+  const [params] = useSearchParams();
+  const biltDown = params.get("bilt") === "unreachable";
   const { start, busy, sheet } = usePay(setProblem, () => void load());
   const shell = (children: ReactNode) => (
     <Screen label="Your order" className="scr--pad" overlay={sheet}>
@@ -25,7 +27,19 @@ export function Order() {
       {children}
     </Screen>
   );
-  if (!o) return shell(<Loading error={error} retry={load} />);
+  if (!o)
+    return shell(
+      <>
+        <Loading error={error} retry={load} />
+        {error && (
+          <ActionStack style={{ paddingTop: 12 }}>
+            <ButtonLink to="/shop" variant="dark">
+              Back to shop
+            </ButtonLink>
+          </ActionStack>
+        )}
+      </>,
+    );
 
   const { pod, share } = o;
   const alone = o.kind === "alone";
@@ -135,7 +149,24 @@ export function Order() {
           If the cart doesn't fill by {time(pod.closes_at)}, your hold is released automatically.
         </div>
       )}
+      {o.bilt_pay && biltDown && (
+        <Notice>Pod couldn't reach Bilt just now. Check your connection, then tap Pay again.</Notice>
+      )}
+      {o.bilt_pay && (
+        <div style={{ marginTop: 14, fontSize: 13, lineHeight: 1.45, color: "#6B6B6B" }}>
+          One order for the whole building is waiting on Bilt Checkout. Pod pays it once for everyone; in this demo, you
+          press pay. This page updates by itself when Bilt confirms.
+        </div>
+      )}
       <ActionStack style={{ paddingTop: 18 }}>
+        {o.bilt_pay && (
+          <Button
+            variant="yellow"
+            onClick={() => window.location.assign(`/api/orders/${encodeURIComponent(podId)}/pay-bilt`)}
+          >
+            Pay the building order with Bilt
+          </Button>
+        )}
         {!live && (
           <ButtonLink to="/cart/whole" variant="yellow">
             Find another cart

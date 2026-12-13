@@ -30,6 +30,12 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
     throw new RequestError("offline", "Can't reach Pod. Check your connection and try again.");
   }
   const data = await r.json().catch(() => null);
+  // Signed out or locked anywhere in the app: go to the way back in, instead of a dead "Try again".
+  const code = data?.error?.code;
+  if (r.status === 401 && !location.pathname.startsWith("/sign-in")) {
+    if (code === "signed_out") location.replace("/sign-in?error=signed_out");
+    if (code === "locked") location.replace("/sign-in/unlock");
+  }
   if (!r.ok || !data)
     throw new RequestError(
       data?.error?.code ?? "unknown",

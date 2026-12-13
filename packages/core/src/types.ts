@@ -50,6 +50,11 @@ export interface Member {
   accepted_slots: Slot[];
   preferred_slot: Slot | null;
   card: { brand: string; last4: string } | null;
+  /** From Bilt sign-in, when Bilt shares it. Used only for the member's own order emails. */
+  email?: string;
+  /** scrypt hash of the member's 6-digit Pod passcode (never the digits), and wrong tries since the last unlock. */
+  passcode_hash?: string;
+  passcode_fails?: number;
   demo: boolean;
 }
 

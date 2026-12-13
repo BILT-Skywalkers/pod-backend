@@ -1,13 +1,38 @@
 /* 0a Sign in  ·  0b Hand off to bilt.com (same screen with the system alert) */
-import { useEffect, useRef } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { api } from "../lib/api.ts";
 import { BiltHome } from "../components/Icon.tsx";
 import { PodLogo } from "../components/PodLogo.tsx";
 import { Screen } from "../components/ui.tsx";
 
+export type Me = { mode: "mock" | "live"; signed_in: boolean; has_passcode: boolean; locked: boolean };
+
+const ERRORS: Record<string, string> = {
+  no_home: "We couldn't find a home on your Bilt account. Add your lease in the Bilt app, then try again.",
+  cancelled: "Sign-in was cancelled.",
+  expired: "That sign-in took too long or was opened twice. Please try again.",
+  signed_out: "Please sign in to continue.",
+  passcode_locked: "Too many wrong passcode tries. Sign in with Bilt to set a new one.",
+  bilt_sign_in_failed: "Bilt sign-in didn't go through. Please try again.",
+};
+
 export function SignIn({ handoff = false }: { handoff?: boolean }) {
   const navigate = useNavigate();
   const dialogRef = useRef<HTMLDivElement>(null);
+  const [params] = useSearchParams();
+  const problem = ERRORS[params.get("error") ?? ""] ?? (params.get("error") ? ERRORS.bilt_sign_in_failed : null);
+  const [mode, setMode] = useState<"mock" | "live" | null>(null);
+  useEffect(() => {
+    api<Me>("/auth/me").then(
+      (r) => {
+        setMode(r.mode);
+        // Returning member: the passcode is enough while their Bilt sign-in lasts.
+        if (r.locked && !params.get("error")) navigate("/sign-in/unlock", { replace: true });
+      },
+      () => setMode(null),
+    );
+  }, [navigate, params]);
 
   useEffect(() => {
     if (!handoff) return;
@@ -54,7 +79,8 @@ export function SignIn({ handoff = false }: { handoff?: boolean }) {
                 <button
                   type="button"
                   className="ios-alert__action ios-alert__action--primary"
-                  onClick={() => navigate("/sign-in/finding")}
+                  // A full page load, not a route change: the server sends the browser to bilt.com and back.
+                  onClick={() => window.location.assign("/api/auth/bilt/start")}
                 >
                   Continue
                 </button>
@@ -76,9 +102,14 @@ export function SignIn({ handoff = false }: { handoff?: boolean }) {
           <BiltHome />
           Sign in with Bilt
         </Link>
+        {problem && (
+          <div className="signin__fineprint" role="alert" style={{ color: "#B3261E", fontWeight: 600 }}>
+            {problem}
+          </div>
+        )}
         <div className="signin__fineprint">
-          Pod uses your Bilt account to confirm the building you live in. No new account, no new password. Demo: Bilt
-          sign-in isn't connected yet, so you enter as a sample resident.
+          Pod uses your Bilt account to confirm the building you live in. No new account, no new password.
+          {mode === "mock" && " Demo: Bilt sign-in is off on this server, so you enter as a sample resident."}
         </div>
       </div>
     </Screen>
