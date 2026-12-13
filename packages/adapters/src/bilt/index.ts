@@ -3,10 +3,9 @@ export interface Lease {
   unit: string;
   building_name: string;
   building_address: string;
-  /** Stable ID of the building (never the unit), hashed into `building_hash`. */
-  building_key?: string;
-  /** False when Bilt gave only a name, which two buildings can share. */
-  sure?: boolean;
+  /** Bilt's ID for the property, and its ZIP or city, when Bilt gives them. Pod assigns its own ID from these. */
+  property_id?: string;
+  place?: string;
   dropoff: string;
 }
 /** Mock: everyone is the sample resident. Live: `live.ts`, reading the lease over the Bilt Member MCP. */

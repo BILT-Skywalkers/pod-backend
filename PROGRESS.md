@@ -28,9 +28,11 @@
 
 - **Sign in with Bilt (Dec 12):** `BILT_MODE=live` runs OAuth with PKCE against Bilt's hackathon client, reads the lease with `list_my_leases` (falling back to `get_all_units`), and hashes the building with `BUILDING_HASH_PEPPER`. Pod keeps no Bilt tokens; a signed, HttpOnly `pod_session` cookie (5 days) names the member. Checked with a real Bilt account: lease "Interfaces 1 Test Property", unit 100-A.
 
-- **Pay with Bilt (Dec 12, on this branch):** at checkout a member picks **Pay by card** (Whop, held until the cart locks) or **Pay with Bilt** (their own share only, on Bilt's page, charged when they join). The share counts once Bilt's API says it's paid. Pod refunds it through Bilt if the cart doesn't fill, the order fails, or the payment lands late. Tested on mocks and against a stand-in written from Bilt's public reference, **not yet on Bilt staging**. Locally, `POST /api/dev/close/<pod_id>` closes a cart now (in-memory data, localhost only).
+- **Pay with Bilt (Dec 12, on this branch):** at checkout a member picks **Pay by card** (Whop, held until the cart locks) or **Pay with Bilt** (their own share only, on Bilt's page, charged when they join). The share counts once Bilt's API says it's paid. Pod refunds it through Bilt if the cart doesn't fill, the order fails, or the payment lands late. Tested on mocks and against a stand-in written from Bilt's public reference, and on Bilt staging up to the payment page, **not yet paid or refunded there**. Locally, `POST /api/dev/close/<pod_id>` closes a cart now (in-memory data, localhost only).
 
 - **Order confirmation email (Dec 12):** when a building order is confirmed, each member gets an email with only their own items, what they paid, what they saved, the delivery window, drop-off and bag number, how they paid, and an order reference. Resend over HTTP with `EMAIL_MODE=live`; mock logs to the terminal. The address comes from Bilt sign-in when Bilt shares it, else `EMAIL_TO_OVERRIDE` for the sample resident. A failed email never undoes an order.
+
+- **Pod's own property IDs (Dec 12):** Bilt's lease can come without a property ID (the real one did). Pod keeps a list of properties per building name and matches each sign-in by Bilt's property ID, ZIP or city, or the name alone, so neighbors land in one building whichever details Bilt sends. Only hashes are stored.
 
 - **Passcode for returning members (Dec 12):** after Bilt sign-in a member sets a 6-digit Pod passcode (stored as an scrypt hash). While the 5-day Bilt session lasts, opening Pod asks only for the passcode; the server enforces it (`locked` on every API call until `POST /api/auth/unlock`, per browser session, 12 h max). Five wrong tries sign out and clear it; Bilt sign-in sets a new one. Signing out, locking out or signing in again ends every older cookie. Any screen that gets `signed_out` goes to sign-in, and `locked` goes to the passcode screen.
 
@@ -40,14 +42,15 @@
 - **Grocery prices are demo prices.** Brand prices are real, read from the brand's page when the member asked.
 - **Pod can't order brand items.** They stay in the cart with a link to buy on the brand's site, and are never part of the card hold.
 - Two holds can't be placed for one share, but if a request to Whop fails twice with no answer, a stray hold could exist. The webhook should void any hold with no matching share.
-- If Bilt's API gives only a building's name (no ID or address), two buildings with the same name would still share carts. The server logs when that happens.
+- If Bilt gives only a building's name and Pod knows two properties with that name, sign-in stops and asks the member to check their lease address. The first time a name is seen, Pod has to trust it.
 - The billing address and ZIP are placeholders until the Bilt lease address is available.
 
 ## Next
 - Demo polish and the video. Scheduled catalog scrapes and a Deals tab only if there's time.
 
 ## Blocked on keys or docs
-- **Pay with Bilt on staging** needs `BILT_CHECKOUT_CLIENT_ID` and `BILT_CHECKOUT_CLIENT_SECRET` in `.env`. Two things to check there: that Bilt accepts our own customer ID for a member who isn't linked, and that refunds are turned on for our client (Bilt grants that at onboarding).
+- **Pay with Bilt needs refunds turned on by Bilt.** Checked on staging Dec 12: our client gets `403 PARTNER_OPERATION_NOT_ENABLED` from the refund endpoint. Keep it off for members until Bilt enables it, because Pod couldn't return a payment.
+- **Paying on Bilt's staging page** needs the page's password (it's behind Vercel protection). Everything before that works on staging: the session is accepted for $24.46 with our own customer ID, its status reads back, and each visit gets a fresh link. Sessions last 30 minutes.
 - **Pay with Bilt on the live site** also needs those keys in the AWS workflow, which does the refunds. Until then the live site only offers cards.
 - A teammate owns the demo building, lease checks and adding users to it.
 

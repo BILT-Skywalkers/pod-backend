@@ -8,7 +8,7 @@ import {
   type Lease,
 } from "../../packages/adapters/src/index.ts";
 import { createApp } from "./app.ts";
-import { buildingHash } from "./auth.ts";
+import { buildingHash, propertyFor } from "./auth.ts";
 
 const jwt = (c: object) => `x.${Buffer.from(JSON.stringify(c)).toString("base64url")}.sig`;
 // The shape Bilt's list_my_leases returned for a real account (names changed).
@@ -276,19 +276,11 @@ describe("mock mode is unchanged", () => {
 });
 
 describe("reading the lease", () => {
-  const lofts = (city: string, unitName = "1") => ({
-    leases: [{ propertyName: "The Lofts", unitName, address: { street: `1 A St #${unitName}`, city, zip: "02101" } }],
-  });
-  it("tells apart two buildings with the same name, and keeps neighbors together", () => {
-    const key = (x: object) => leaseFrom(x)!.building_key;
-    expect(key(lofts("Boston"))).not.toBe(key(lofts("Austin")));
-    expect(key(lofts("Boston", "1"))).toBe(key(lofts("Boston", "2")));
-  });
   it("when the lease has only a name, uses the same building's details from the member's units", () => {
     const lease = leaseFrom(LEASE)!;
-    expect(lease.sure).toBe(false);
+    expect(lease).not.toHaveProperty("property_id");
     const units = [{ propertyName: "Other" }, { propertyName: "Interfaces 1 Test Property", propertyId: "p9" }];
-    expect(betterLease(lease, { leases: units })).toMatchObject({ building_key: "p9", unit: "100-A", sure: true });
+    expect(betterLease(lease, { leases: units })).toMatchObject({ property_id: "p9", unit: "100-A" });
     expect(betterLease(lease, null)).toBe(lease);
   });
 
@@ -296,6 +288,51 @@ describe("reading the lease", () => {
     expect(leaseFrom({ leases: [] })).toBeNull();
     expect(
       leaseFrom({ data: { outOfNetworkRentals: [{ address: { street: "1 Main St", zip: "11201" }, unitName: "2" }] } }),
-    ).toMatchObject({ building_name: "1 Main St", unit: "2", building_key: "addr:1 Main St|11201" });
+    ).toMatchObject({ building_name: "1 Main St", unit: "2", place: "11201" });
+  });
+});
+
+describe("Pod's own property ID", () => {
+  const home = (extra: object = {}) => ({ ...leaseFrom({ leases: [{ propertyName: "The Lofts", ...extra }] })! });
+  const idFor = (extra?: object, current?: string) => propertyFor(adapters, home(extra), current);
+  const boston = { address: { street: "1 A St #2", city: "Boston", zip: "02101" } };
+  const austin = { address: { street: "1 A St", city: "Austin", zip: "78701" } };
+
+  it("is the same for neighbors, whichever details Bilt sends for each of them", async () => {
+    const first = await idFor(); // only a name, like the real lease
+    expect(first).toMatch(/^bldg_/);
+    expect(await idFor({ ...boston, propertyId: "p9" })).toBe(first);
+    expect(await idFor({ propertyId: "p9" })).toBe(first);
+    expect(await idFor({ address: { street: "1 A St #7", zip: "02101-4455" } })).toBe(first);
+    expect(await idFor()).toBe(first);
+  });
+
+  it("tells apart properties that share a name, and never guesses between them", async () => {
+    const b = await idFor(boston);
+    const x = await idFor(austin);
+    expect(x).not.toBe(b);
+    expect(await idFor()).toBeNull();
+    expect(await idFor({}, x!)).toBe(x); // someone already placed there stays there
+    expect(await idFor({ propertyId: "p1" })).not.toBe(await idFor({ propertyId: "p2" }));
+  });
+
+  it("gives neighbors signing in at the same moment one ID", async () => {
+    const ids = await Promise.all([idFor(), idFor(boston), idFor({ propertyId: "p9" }), idFor()]);
+    expect(new Set(ids).size).toBe(1);
+  });
+
+  it("stores no building name, address or Bilt ID in the clear", async () => {
+    const put = vi.spyOn(adapters.store, "putProperties");
+    await idFor({ ...boston, propertyId: "p9" });
+    expect(JSON.stringify(put.mock.calls)).not.toMatch(/Lofts|Boston|02101|"p9"/i);
+  });
+
+  it("sends a member back with a clear reason when the building is unclear", async () => {
+    await idFor(boston);
+    await idFor(austin);
+    lease = async () => home();
+    const { back } = await signIn("u1");
+    expect(back.headers.get("location")).toBe("/sign-in?error=which_building");
+    expect(await adapters.store.getMember("bilt-u1")).toBeNull();
   });
 });

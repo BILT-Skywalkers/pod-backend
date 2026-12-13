@@ -9,6 +9,8 @@ import { Screen } from "../components/ui.tsx";
 export type Me = { mode: "mock" | "live"; signed_in: boolean; has_passcode: boolean; locked: boolean };
 
 const ERRORS: Record<string, string> = {
+  which_building:
+    "More than one building has that name, and Bilt didn't say which is yours. Check that your lease in the Bilt app has the full address.",
   no_home: "We couldn't find a home on your Bilt account. Add your lease in the Bilt app, then try again.",
   cancelled: "Sign-in was cancelled.",
   expired: "That sign-in took too long or was opened twice. Please try again.",

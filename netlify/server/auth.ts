@@ -7,8 +7,8 @@ import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from
 import type { Context, Hono } from "hono";
 import { z } from "zod";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { NoHomeError, type Adapters } from "../../packages/adapters/src/index.ts";
-import { DEMO_USER_ID, type Member } from "../../packages/core/src/index.ts";
+import { ConflictError, NoHomeError, type Adapters, type Lease } from "../../packages/adapters/src/index.ts";
+import { DEMO_USER_ID, matchProperty, type Member } from "../../packages/core/src/index.ts";
 
 const SESSION = "pod_session";
 const FLOW = "pod_bilt_flow";
@@ -40,6 +40,28 @@ const newId = () => b64url(randomBytes(12));
 /** HMAC of the normalized building, so Pod never stores the address itself as a key. */
 export const buildingHash = (pepper: string, key: string) =>
   `bldg_${createHmac("sha256", pepper).update(key.trim().toLowerCase().replace(/\s+/g, " ")).digest("hex").slice(0, 16)}`;
+
+/** Pod's ID for the member's building, from whatever Bilt told us. Null if the name alone could mean several. */
+export async function propertyFor(a: Adapters, lease: Lease, current?: string): Promise<string | null> {
+  const ref = (key: string) => buildingHash(a.cfg.BUILDING_HASH_PEPPER!, key);
+  const name = `name:${lease.building_name}`;
+  const clues = {
+    ...(lease.property_id && { bilt_ref: ref(`id:${lease.property_id}`) }),
+    ...(lease.place && { place_ref: ref(`place:${lease.place}`) }),
+  };
+  const new_id = ref(lease.property_id ? `id:${lease.property_id}` : lease.place ? `${name}|${lease.place}` : name);
+  for (let tries = 0; ; tries++) {
+    const { known, version } = await a.store.getProperties(ref(name));
+    const match = matchProperty(known, clues, new_id, current);
+    if (!match || JSON.stringify(match.known) === JSON.stringify(known)) return match?.property_id ?? null;
+    try {
+      await a.store.putProperties(ref(name), { known: match.known, version });
+      return match.property_id;
+    } catch (e) {
+      if (!(e instanceof ConflictError) || tries >= 5) throw e; // a neighbor signed in at the same moment
+    }
+  }
+}
 
 /** Claims from a JWT we just got from Bilt's token endpoint over TLS. Not used to trust anything else. */
 function claims(jwt: string | undefined): Record<string, string | undefined> {
@@ -252,13 +274,15 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters }>)
 
     const user_id = `bilt-${who.sub}`;
     const old = await a.store.getMember(user_id);
+    const building_hash = await propertyFor(a, lease, old?.building_hash);
+    if (!building_hash) return fail("which_building");
     const session = newId(); // signing in again ends older sessions
     const name = who.name ?? ([who.given_name, who.family_name].filter(Boolean).join(" ") || "Bilt member");
     await a.store.putMember({
       user_id,
       name,
       unit: lease.unit,
-      building_hash: buildingHash(a.cfg.BUILDING_HASH_PEPPER!, lease.building_key ?? lease.building_address),
+      building_hash,
       building_name: lease.building_name,
       dropoff: lease.dropoff,
       accepted_slots: old?.accepted_slots ?? ALL_SLOTS,

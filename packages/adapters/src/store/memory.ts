@@ -11,7 +11,7 @@ import type {
   PromptJob,
   Share,
 } from "../../../core/src/index.ts";
-import { ConflictError, REPLACEABLE, type Store } from "./types.ts";
+import { ConflictError, REPLACEABLE, type PropertyList, type Store } from "./types.ts";
 
 const c = <T>(x: T): T => structuredClone(x);
 
@@ -22,6 +22,7 @@ export class MemoryStore implements Store {
   private pods = new Map<string, Pod>();
   private shares = new Map<string, Share>();
   private prompts = new Map<string, PromptJob>();
+  private properties = new Map<string, PropertyList>();
   private visits = new Map<string, BrandVisit>();
   private quotas = new Map<string, number>();
   private orders = new Map<string, PodOrder>();
@@ -112,6 +113,13 @@ export class MemoryStore implements Store {
   }
   async unclaimEvent(id: string) {
     this.events.delete(id);
+  }
+  async getProperties(name_ref: string) {
+    return c(this.properties.get(name_ref) ?? { known: [], version: 0 });
+  }
+  async putProperties(name_ref: string, l: PropertyList) {
+    if ((this.properties.get(name_ref)?.version ?? 0) !== l.version) throw new ConflictError("properties changed");
+    this.properties.set(name_ref, c({ known: l.known, version: l.version + 1 }));
   }
   async getPrompt(u: string, id: string) {
     return c(this.prompts.get(`${u}|${id}`) ?? null);
