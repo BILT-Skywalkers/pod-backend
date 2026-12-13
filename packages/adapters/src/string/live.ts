@@ -5,7 +5,7 @@ import { SiteRefused, type ProductPage, type StringClient } from "./index.ts";
 
 // Only the workers import this file, so Playwright never reaches the web server's bundle.
 const API = "https://browser.usestring.ai/v1";
-const Session = z.object({ id: z.string(), cdpUrl: z.string(), watchUrl: z.string() });
+const Session = z.object({ id: z.string(), cdpUrl: z.string() });
 const pages = new Map<BrandId, { at: number; urls: ProductPage[] }>();
 const FRESH_MS = 6 * 60 * 60_000;
 
@@ -50,7 +50,7 @@ export class LiveString implements StringClient {
     return urls;
   }
 
-  async readPages(...[store, urls, watching, enough]: Parameters<StringClient["readPages"]>) {
+  async readPages(...[store, urls, enough]: Parameters<StringClient["readPages"]>) {
     const s = Session.parse(
       await this.call("POST", "/sessions", {
         timeout: "2m",
@@ -59,7 +59,6 @@ export class LiveString implements StringClient {
       }),
     );
     try {
-      await watching(s.watchUrl);
       const browser = await chromium.connectOverCDP(s.cdpUrl);
       const context = browser.contexts()[0]!;
       const page = context.pages()[0] ?? (await context.newPage());
@@ -76,7 +75,6 @@ export class LiveString implements StringClient {
           .first()
           .waitFor({ state: "attached" })
           .catch(() => {});
-        await page.waitForTimeout(1_200); // lets the photos load for whoever is watching
         const read = await page.evaluate(() => ({
           structured: [...document.querySelectorAll('script[type="application/ld+json"]')].map(
             (x) => x.textContent ?? "",

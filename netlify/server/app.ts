@@ -114,7 +114,7 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
     const ask = z
       .union([
         z.strictObject({ url: z.string().min(1).max(500) }),
-        z.strictObject({ store: BrandIdSchema, query: z.string().trim().min(1).max(120) }),
+        z.strictObject({ store: BrandIdSchema, query: z.string().trim().min(1).max(120).optional() }),
       ])
       .parse(await c.req.json());
     return c.json(await c.var.s.visitBrand(c.var.user, ask));

@@ -13,6 +13,7 @@ const ERRORS: Record<string, string> = {
     "More than one building has that name, and Bilt didn't say which is yours. Check that your lease in the Bilt app has the full address.",
   no_home: "We couldn't find a home on your Bilt account. Add your lease in the Bilt app, then try again.",
   cancelled: "Sign-in was cancelled.",
+  busy: "Pod is very busy today. Please try again tomorrow.",
   expired: "That sign-in took too long or was opened twice. Please try again.",
   signed_out: "Please sign in to continue.",
   passcode_locked: "Too many wrong passcode tries. Sign in with Bilt to set a new one.",

@@ -36,7 +36,7 @@ export function Cart() {
         <div className="cart-empty">
           <div className="t2">Your cart is empty</div>
           <div className="sub" style={{ fontSize: 14 }}>
-            Add groceries from Buy it again, then pool them with your building.
+            Add a few groceries, then pool them with your building.
           </div>
           <ButtonLink to="/shop" variant="dark" style={{ marginTop: 8 }}>
             Shop groceries

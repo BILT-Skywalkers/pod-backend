@@ -74,15 +74,8 @@ export async function runPrompt(a: Adapters, job: PromptJob): Promise<PromptJob>
         const day = new Date().toISOString().slice(0, 10);
         if (n < MAX_VISITS && (await store.takeQuota(`visit#${day}`, VISITS_PER_DAY))) {
           try {
-            await agent("scout", "working", `Choosing what to open at ${name}`);
-            const products = await findAtBrand(
-              a,
-              { store: ask.store, query: ask.query, url: null, want: 2 },
-              {
-                watching: async (watch_url) =>
-                  void (await agent("scout", "working", `Reading ${name}'s pages`, { watch_url })),
-              },
-            );
+            await agent("scout", "working", `Looking at ${name}`);
+            const products = await findAtBrand(a, { store: ask.store, query: ask.query, url: null, want: 2 });
             product = (await bestFirst(a, ask.query, products))[0] ?? null;
           } catch (e) {
             // The groceries are still worth having.
@@ -93,7 +86,7 @@ export async function runPrompt(a: Adapters, job: PromptJob): Promise<PromptJob>
       }
       if (found.length) {
         const n = found.filter((f) => f.product).length;
-        await agent("scout", n ? "done" : "failed", `Found ${n} of ${found.length}`, { watch_url: null });
+        await agent("scout", n ? "done" : "failed", `Found ${n} of ${found.length}`);
       }
       return found;
     };
@@ -148,7 +141,6 @@ export async function runPrompt(a: Adapters, job: PromptJob): Promise<PromptJob>
     for (const s of job.agents) if (s.state === "working") s.state = "failed";
     await save({
       stage: "failed",
-      watch_url: null,
       note: "I couldn't do that just now. Try again, or search for the items.",
     });
   }

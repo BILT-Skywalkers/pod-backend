@@ -10,14 +10,9 @@ export interface StringClient {
   productPages(store: BrandId): Promise<ProductPage[]>;
   /**
    * Opens pages one after another in a real browser and reads them until `enough` says stop. Never clicks, signs in or
-   * buys. `watching` gets the live view link once the browser is open.
+   * buys.
    */
-  readPages(
-    store: BrandId,
-    urls: string[],
-    watching: (url: string) => Promise<void>,
-    enough: (page: PageData) => boolean,
-  ): Promise<void>;
+  readPages(store: BrandId, urls: string[], enough: (page: PageData) => boolean): Promise<void>;
 }
 /** The site refused, or String needs approval for it. Never retried: someone has to ask for access. */
 export class SiteRefused extends Error {}
@@ -35,7 +30,7 @@ export class MockString implements StringClient {
       title: s.replaceAll("-", " "),
     }));
   }
-  async readPages(...[store, urls, , enough]: Parameters<StringClient["readPages"]>) {
+  async readPages(...[store, urls, enough]: Parameters<StringClient["readPages"]>) {
     for (const url of urls) {
       const name = url.split("/").pop()!.replaceAll("-", " ");
       const labels = store === BRANDS[0].id ? ["S", "M", "L"] : ["Black", "Navy"];

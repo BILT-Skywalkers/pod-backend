@@ -78,7 +78,7 @@ describe("shopping a brand", () => {
   it("adds what the page showed to the member's one cart, without touching the grocery order", async () => {
     const before = await s.cart(ME);
     const v = await look({ store: "buck-mason", query: "white slub tee" });
-    expect(v).toMatchObject({ stage: "done", demo: true, watch_url: null });
+    expect(v).toMatchObject({ stage: "done", demo: true });
     expect(v).not.toHaveProperty("user_id");
     const p = v.products[0]!;
     const c = await s.addFromBrand(ME, v.visit_id, p.source_url, p.options[0]!.id);
@@ -108,7 +108,40 @@ describe("shopping a brand", () => {
     const v = await look({ store: "bellroy", query: "wallet" });
     const old = new Date(Date.now() - 4 * 60_000).toISOString();
     await a.store.putVisit({ ...(await a.store.getVisit(ME, v.visit_id))!, stage: "reading", started_at: old });
-    expect(await s.brandVisit(ME, v.visit_id)).toMatchObject({ stage: "failed", watch_url: null });
+    expect(await s.brandVisit(ME, v.visit_id)).toMatchObject({ stage: "failed" });
+  });
+  it("shows a first look right away, then shares it with the next member for a while", async () => {
+    let opened = 0;
+    const read = a.string.readPages.bind(a.string);
+    a.string.readPages = (...x) => (opened++, read(...x));
+    const v = await look({ store: "buck-mason" });
+    expect(v).toMatchObject({ stage: "done", query: null });
+    expect(v.products.length).toBeGreaterThan(2);
+    const next = await s.visitBrand("demo-n1", { store: "buck-mason" });
+    expect(next).toMatchObject({ stage: "done", products: v.products });
+    expect(next.visit_id).not.toBe(v.visit_id);
+    expect(opened).toBe(1);
+    const p = next.products[0]!;
+    expect((await s.addFromBrand("demo-n1", next.visit_id, p.source_url, p.options[0]!.id)).brands_cents).toBe(4800);
+    const old = (await a.store.getVisit("shelf", "buck-mason"))!;
+    await a.store.putVisit({ ...old, started_at: new Date(Date.now() - 7 * 60 * 60_000).toISOString() });
+    await look({ store: "buck-mason" });
+    expect(opened).toBe(2);
+  });
+  it("shows items as they're read, and keeps them if the rest fails", async () => {
+    const read = a.string.readPages.bind(a.string);
+    const seen: number[] = [];
+    const put = a.store.putVisit.bind(a.store);
+    a.store.putVisit = (j) => (seen.push(j.products.length), put(j));
+    a.string.readPages = async (store, urls, enough) => {
+      await read(store, urls.slice(0, 2), enough);
+      throw new Error("browser closed");
+    };
+    const v = await look({ store: "buck-mason" });
+    expect(v).toMatchObject({ stage: "done", note: null });
+    expect(v.products).toHaveLength(2);
+    expect(seen).toEqual([0, 0, 0, 1, 2, 2]);
+    expect(await a.store.getVisit("shelf", "buck-mason")).toBeNull(); // a partial look isn't shared
   });
   it("stops when the site refuses, and is capped", async () => {
     a.string.readPages = async () => {

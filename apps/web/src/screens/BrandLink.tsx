@@ -1,11 +1,11 @@
-/* 7b Paste a link: a product page from a live brand opens in Pod's browser, the same as searching the brand */
+/* 7b Paste a link: shows that one product, the same as searching the brand */
 import { useState } from "react";
 import { LinkIcon } from "../components/Icon.tsx";
 import { Loading, Notice } from "../components/Status.tsx";
 import { Button, Screen, TopBar } from "../components/ui.tsx";
 import { api, type Brand, type Visit } from "../lib/api.ts";
 import { useApi } from "../lib/useApi.ts";
-import { Layer } from "./Brand.tsx";
+import { AddedBanner, Finds, type Added } from "./Brand.tsx";
 
 const names = (brands: Brand[]) =>
   brands.length > 1
@@ -19,12 +19,19 @@ export function BrandLink() {
   const { data, error, load } = useApi<{ brands: Brand[] }>("/brands");
   const [url, setUrl] = useState("");
   const [visit, setVisit] = useState<Visit | null>(null);
+  const [added, setAdded] = useState<Added | null>(null);
   const [opening, setOpening] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   if (visit && data) {
     const brand = data.brands.find((b) => b.id === visit.store);
-    if (brand) return <Layer brand={brand} first={visit} onClose={() => setVisit(null)} />;
+    if (brand)
+      return (
+        <Screen label={brand.name} className="scr--pad brand-store" overlay={<AddedBanner added={added} />}>
+          <TopBar back="/brands" backLabel="Back to brands" title={brand.name} />
+          <Finds brand={brand} first={visit} onAdded={setAdded} />
+        </Screen>
+      );
   }
 
   const open = () => {
@@ -51,8 +58,8 @@ export function BrandLink() {
           }}
         >
           <div className="sub" style={{ marginTop: 8, fontSize: 14, lineHeight: 1.45 }}>
-            Found something at {names(data.brands)}? Paste the product link. Pod opens the page, reads the price and
-            stock, and adds it to your cart.
+            Found something at {names(data.brands)}? Paste the product link to see its price and sizes here and add it
+            to your cart.
           </div>
           <label className="field">
             <span className="field__label">Product link</span>
@@ -71,7 +78,7 @@ export function BrandLink() {
           </label>
           {opening && (
             <p className="sub" role="status" style={{ marginTop: 14 }}>
-              Opening a browser…
+              Getting your item…
             </p>
           )}
           {problem && (

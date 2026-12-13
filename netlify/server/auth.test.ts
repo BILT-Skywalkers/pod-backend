@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   betterLease,
@@ -7,6 +8,7 @@ import {
   NoHomeError,
   type Lease,
 } from "../../packages/adapters/src/index.ts";
+import { neighborCarts } from "../../packages/core/src/index.ts";
 import { createApp } from "./app.ts";
 import { buildingHash, propertyFor } from "./auth.ts";
 
@@ -381,5 +383,61 @@ describe("a real Bilt building in the demo", () => {
       open_carts: 0,
       sample_neighbors: false,
     });
+  });
+});
+
+describe("a visitor to the public demo", () => {
+  const visit = async () => {
+    const r = await app.request("/api/auth/bilt/start");
+    expect(r.headers.get("location")).toBe("/sign-in/finding");
+    const cookie = cookiesOf(r);
+    return async (path: string, body?: object) => {
+      const x = await app.request(path, {
+        method: body ? "POST" : "GET",
+        headers: { cookie, "content-type": "application/json" },
+        ...(body && { body: JSON.stringify(body) }),
+      });
+      return x.json();
+    };
+  };
+  beforeEach(async () => {
+    adapters = await createAdapters(loadConfig({}));
+    adapters.cfg = { ...adapters.cfg, DATA_MODE: "live" };
+    app = createApp(async () => adapters);
+  });
+  it("starts new, with an empty cart, and shares nothing with other visitors", async () => {
+    expect((await app.request("/api/home")).status).toBe(401);
+    const [one, two] = [await visit(), await visit()];
+    expect(await one("/api/home")).toMatchObject({
+      is_new: true,
+      open_carts: 3,
+      demo_account: true,
+      saved: { cents: 0, carts: 0 },
+      cart: { count: 0 },
+    });
+    await one("/api/cart/items", { product_id: "coffee-beans", qty: 2 });
+    expect((await two("/api/cart")).count).toBe(0);
+    const { best_match } = await one("/api/cart/matches");
+    expect(best_match).toMatchObject({ label: "Tonight, 8 to 9 PM", total_cents: 1800 });
+    expect((await one("/api/cart/make-whole", { pod_id: best_match.pod_id })).share.state).toBe("HELD");
+    await two("/api/cart/items", { product_id: "coffee-beans", qty: 2 });
+    expect((await two("/api/cart/matches")).best_match.total_cents).toBe(1800);
+    expect((await two("/api/cart/make-whole", { pod_id: best_match.pod_id })).error.code).toBe("not_found");
+  });
+  it("can't get in with a user ID or a made-up key", async () => {
+    const r = await app.request("/api/auth/bilt/start");
+    const [key] = cookiesOf(r).split("=").slice(1);
+    const id = `guest-${createHash("sha256").update(key!).digest("hex").slice(0, 24)}`;
+    expect(await adapters.store.getMember(id)).not.toBeNull();
+    for (const cookie of [`pod_guest=${id}`, "pod_guest=x", "pod_guest=demo-12f", "pod_guest="])
+      expect((await app.request("/api/home", { headers: { cookie } })).status).toBe(401);
+  });
+  it("still finds open carts days later", () => {
+    for (const at of ["2026-12-12T18:45:00-05:00", "2026-12-13T02:00:00-05:00", "2026-12-16T15:00:00-05:00"]) {
+      const { pods } = neighborCarts(undefined, new Date(at));
+      for (const p of pods) expect(Date.parse(p.closes_at) - Date.parse(at), p.label).toBeGreaterThan(29 * 60_000);
+      expect(pods[0]!.label).toBe(at.includes("T18:45") ? "Tomorrow, 8 to 9 PM" : "Tonight, 8 to 9 PM");
+      expect(pods.map((p) => p.total_cents)).toEqual([1800, 6420, 798]);
+    }
   });
 });

@@ -13,6 +13,7 @@ import {
   STORE,
   brandLine,
   brandPage,
+  shelf,
   matchPods,
   pointsEstimate,
   quoteAlone,
@@ -56,11 +57,13 @@ const PROMPTS_PER_HOUR = 40;
 const PROMPTS_PER_DAY = 300;
 const VISITS_PER_HOUR = 30;
 const VISITS_PER_DAY = 120;
+/** How long a first look at a brand is shared before its prices are read again. */
+const SHELF_MS = 6 * 60 * 60_000;
 /** A worker that died can't say so. After this long, stop telling the member to wait. */
 const GIVE_UP_MS = 3 * 60_000;
 const gaveUp = <J extends { stage: string; started_at: string; note: string | null }>(j: J): J =>
   j.stage !== "done" && j.stage !== "failed" && Date.now() - Date.parse(j.started_at) > GIVE_UP_MS
-    ? { ...j, stage: "failed", watch_url: null, note: "That took too long. Try again." }
+    ? { ...j, stage: "failed", note: "That took too long. Try again." }
     : j;
 /** Same placeholder as the billing address, until the lease address is available. */
 const ZIP = "10001";
@@ -594,6 +597,8 @@ export function createService(
           carts: month.length,
         },
         categories: CATEGORIES,
+        /** No finished carts yet, so there is nothing to buy "again". */
+        is_new: ledger.length === 0,
         buy_again: BUY_AGAIN.flatMap((id) => cat.get(id) ?? []).map(publicProduct),
         cart: {
           count: c.count,
@@ -705,7 +710,6 @@ export function createService(
         started_at: new Date().toISOString(),
         stage: "queued",
         agents: [],
-        watch_url: null,
         added: [],
         already: [],
         missing: [],
@@ -731,8 +735,8 @@ export function createService(
         choice,
         tries,
       })),
-    /** Opens a brand's own product pages in a live browser, from a description or a pasted product link. */
-    async visitBrand(user_id: string, ask: { store: BrandId; query: string } | { url: string }) {
+    /** Items from a brand's own product pages: a first look, a search, or a pasted product link. */
+    async visitBrand(user_id: string, ask: { store: BrandId; query?: string } | { url: string }) {
       await member(user_id);
       const page = "url" in ask ? brandPage(ask.url) : null;
       if ("url" in ask && !page)
@@ -741,6 +745,13 @@ export function createService(
           "bad_link",
           `Paste a product link from ${BRANDS.map((b) => b.host.replace("www.", "")).join(" or ")}.`,
         );
+      const browsing = "store" in ask && !ask.query;
+      const ready = browsing ? await store.getVisit(shelf(ask.store).user_id, ask.store) : null;
+      if (ready && Date.now() - Date.parse(ready.started_at) < SHELF_MS) {
+        const mine: BrandVisit = { ...ready, user_id, visit_id: newId("vis") };
+        await store.putVisit(mine);
+        return serializeOwnVisit(mine, user_id);
+      }
       const hour = new Date().toISOString().slice(0, 13);
       if (
         !(await store.takeQuota(`visit#${user_id}#${hour}`, VISITS_PER_HOUR)) ||
@@ -751,11 +762,10 @@ export function createService(
         visit_id: newId("vis"),
         user_id,
         store: "url" in ask ? page!.store : ask.store,
-        query: "url" in ask ? null : ask.query,
+        query: "url" in ask ? null : (ask.query ?? null),
         url: page?.url ?? null,
         started_at: new Date().toISOString(),
         stage: "queued",
-        watch_url: null,
         products: [],
         note: null,
         demo: false,

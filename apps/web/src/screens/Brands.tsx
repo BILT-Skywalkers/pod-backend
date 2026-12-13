@@ -1,4 +1,4 @@
-/* 6 Brands tab: building deals in the canvas's card grid, then the live brands Pod can open */
+/* 6 Brands tab: building deals in the canvas's card grid, then the brands you can shop now */
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Art, type ArtKey } from "../components/Art.tsx";
@@ -27,21 +27,19 @@ function dealNumbers(d: BrandDeal) {
   return { need: d.cta, pct: (d.booked / d.seats) * 100, progress: d.progressLabel };
 }
 
-/** A brand Pod can open right now: tapping it starts a live visit to the brand's own site. */
-function LiveCard({ brand }: { brand: Brand }) {
+/** A brand whose items you can shop now. */
+function ShopCard({ brand }: { brand: Brand }) {
   const look = LIVE_ART[brand.id] ?? { art: "tee" as const, tint: "#EDEDED" };
-  const site = brand.host.replace("www.", "");
   return (
-    <Link to={`/brands/${brand.id}`} className="brand-card" aria-label={`${brand.name}: ${brand.blurb}. Shop live`}>
+    <Link to={`/brands/${brand.id}`} className="brand-card" aria-label={`${brand.name}: ${brand.blurb}. Shop now`}>
       <div className="brand-card__img brand-card__art" style={{ background: look.tint }}>
         <Art name={look.art} size={64} />
-        <span className="brand-card__tag brand-card__tag--live">Live</span>
       </div>
       <div className="brand-card__body">
         <span className="brand-card__name">{brand.name}</span>
         <span className="brand-card__offer">{brand.blurb}</span>
-        <span className="brand-card__need">Shop live</span>
-        <span className="brand-card__progress">Pod opens {site} for you</span>
+        <span className="brand-card__need">Shop now</span>
+        <span className="brand-card__progress">Add to your cart</span>
       </div>
     </Link>
   );
@@ -160,12 +158,12 @@ export function Brands() {
       {live.length > 0 && (
         <>
           <div className="brands__section">
-            <span style={{ fontSize: 15, fontWeight: 600 }}>Shop live</span>
-            <span className="sub">Straight from their sites</span>
+            <span style={{ fontSize: 15, fontWeight: 600 }}>Shop now</span>
+            <span className="sub">Prices from their own sites</span>
           </div>
           <div className="brand-grid">
             {live.map((b) => (
-              <LiveCard key={b.id} brand={b} />
+              <ShopCard key={b.id} brand={b} />
             ))}
           </div>
         </>

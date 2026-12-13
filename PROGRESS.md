@@ -15,7 +15,7 @@
 - **Phase 7, prompt bar (Dec 12):** "taco night for 4" goes through SQS to a Lambda, where Claude plans and matches it to the catalog in about 6 seconds. Items land in the cart for review. Limits: 40 prompts an hour per member, 300 a day in all.
 - **Closing on its own (Dec 12):** with a sandbox hold placed on the live site, AWS fired the workflow about 40 seconds after the deadline; the card was charged and the order confirmed in 12 more.
 - **Live totals:** `/ws` sends cart totals and the member's own prompt progress, nothing else. Screens fall back to polling.
-- **Brands, live (Dec 12):** Buck Mason and Bellroy. Say what you want or paste a product link, watch Pod open the real page, pick a size or color, add it to your one cart. Replaced the store price comparison.
+- **Brands, live (Dec 12):** Buck Mason and Bellroy. Say what you want or paste a product link, see the items, pick a size or color, add it to your one cart. Replaced the store price comparison.
 - **Prompt bar is four agents (Dec 12):** Planner, Grocer, Brand scout, Checker, shown working. One message can mix groceries and brand items.
 - **New frontend (Dec 12):** the `pod-frontend` design now runs on the real API: sign-in, Shop, Cart, Make a whole, order, Orders, Savings and Brands. Every product has a photo. Screens use real paths (`/shop`, `/cart/whole`, `/orders/:pod_id`).
 - **Shops tab and Brands redesign (Dec 12):** the tab bar has five tabs, with Shops between Home and Brands, as on the design canvas. Shops lists six sample local partners by category, each with a storefront, resident prices and a building drop time. Brands has a link button, category chips, live brands under "Shop live", and sample deals under "Least you need to spend". Buck Mason and Bellroy are cards marked Live. The link button opens "Add a link": paste a Buck Mason or Bellroy product link and Pod opens it in the live browser.
@@ -25,11 +25,14 @@
 - **The member's real Bilt building, with carts to join (Dec 12):** `npm run dev:demo` runs everything live on the laptop. The first Bilt sign-in in a building puts sample neighbors' carts there (`SAMPLE_NEIGHBORS=on`), marked as demo data. The seed resets them too. Video script: `docs/DEMO_SCRIPT.md`.
 - **Wallet search fixed (Dec 12):** the prompt bar's own example failed because Bellroy calls its wallet "Slim Sleeve". The ranking step now also sees the product page's name.
 
+- **Every visitor to the live site is new (Dec 12):** signing in there creates a separate account with an empty cart, $0 saved and its own sample neighbors' carts. Before, everyone shared one sample account whose cart started with four items. Carts are dated from the moment of sign-in, so there is always one to join. Local mocks (`npm run dev`) keep the one resident from `docs/screens.png`.
+- **Brands show items, not the browser (Dec 12):** opening a brand shows "Getting items…" and then items as they are read, about 5 s to the first. The first look is shared for six hours. String still does the reading, but nothing in the app shows its live view now, so show it to the String judges from String's own dashboard or the video's narration.
+
 ## Before a demo
 0. Turn off Netlify's badge once: Project configuration > General > Powered by Netlify badge. On a phone it covers half of the bottom buttons.
 1. `DATA_MODE=live npm run seed` resets the carts and restarts the demo clock at 5:00 PM. "Tonight" closes two hours later, for real: the workflow runs by itself.
-2. `npm run smoke` checks the live site without changing anything, and wakes the server (it sleeps after 5 idle minutes).
-3. `npm run close -- pod_42` closes Tonight now instead of waiting. Add `--order-fails` to show everyone being refunded.
+2. `npm run smoke` checks the live site as a new visitor, and wakes the server (it sleeps after 5 idle minutes).
+3. `npm run close -- <address of your order page>` closes your cart now instead of waiting. Add `--order-fails` to show everyone being refunded.
 
 - **Sign in with Bilt (Dec 12):** `BILT_MODE=live` runs OAuth with PKCE against Bilt's hackathon client, reads the lease with `list_my_leases` (falling back to `get_all_units`), and hashes the building with `BUILDING_HASH_PEPPER`. Pod keeps no Bilt tokens; a signed, HttpOnly `pod_session` cookie (5 days) names the member. Checked with a real Bilt account: lease "Interfaces 1 Test Property", unit 100-A.
 

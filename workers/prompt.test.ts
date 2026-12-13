@@ -75,7 +75,6 @@ describe("the agents together", () => {
       ["checker", "done"],
     ]);
     expect(p.added).toHaveLength(2);
-    expect(p.watch_url).toBeNull();
     const c = await s.cart(ME);
     expect(c.brand_lines).toMatchObject([{ option: null, state: "review", unit_price_cents: 4800 }]);
     expect(c.brand_lines[0]!.options.map((o) => o.label)).toEqual(["S", "M"]); // L is sold out

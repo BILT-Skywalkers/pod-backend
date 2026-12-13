@@ -231,27 +231,6 @@ a.promo-dark {
   font-size: 16px;
 }
 
-.live-view {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  border: 0;
-  background: var(--pod-surface);
-}
-.layer {
-  display: flex;
-  flex-direction: column;
-}
-.layer .live-view {
-  flex: 1;
-  min-height: 0;
-}
-.prompt .live-view {
-  height: 440px;
-  margin: 4px 0 8px;
-  border: 1px solid var(--pod-line);
-  border-radius: 10px;
-}
 .agents {
   margin: 4px 0 8px;
   padding: 0;
@@ -292,15 +271,11 @@ a.promo-dark {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .agent.is-working .agent__dot {
+  .agent.is-working .agent__dot,
+  .finds__wait .agent__dot,
+  .find--wait > * {
     animation: none;
   }
-}
-.brand-lead {
-  margin: 10px 0 14px;
-  font-size: 15px;
-  line-height: 1.45;
-  color: var(--pod-muted);
 }
 .brand-ask {
   border: 1px solid var(--pod-line);
@@ -318,13 +293,42 @@ a.promo-dark {
   text-decoration: underline;
 }
 .finds {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 16px 16px 150px;
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+/* Room for the "Added" banner. */
+.brand-store {
+  padding-bottom: 150px;
+}
+.finds__wait {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 0;
+  font-size: 15px;
+}
+.finds__wait .agent__dot,
+.find--wait > * {
+  background: var(--pod-yellow);
+  animation: agent-pulse 1s ease-in-out infinite alternate;
+}
+.find--wait > * {
+  display: block;
+  background: #ededed;
+}
+.find--wait > div {
+  height: 280px;
+}
+.find--wait > span {
+  width: 60%;
+  height: 14px;
+  margin: 14px 16px;
+  border-radius: 7px;
+}
+.find--wait > span:last-child {
+  width: 30%;
+  margin-top: 0;
 }
 .find {
   flex: none;

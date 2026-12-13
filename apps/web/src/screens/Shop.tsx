@@ -102,7 +102,9 @@ export function Shop() {
       ? home.categories.find((c) => c.slug === category)?.label
       : all
         ? "All groceries"
-        : "Buy it again";
+        : home.is_new
+          ? "Start with the basics"
+          : "Buy it again";
 
   return (
     <Screen

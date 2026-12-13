@@ -27,7 +27,7 @@ To start over, run step 1 again, then sign out and sign in. Step 1 also clears y
 | **1:40** | The page changes to **Your groceries are ordered**. Open **Savings**. | "One delivery, my own bag, and five ninety-nine saved on one order." |
 | **1:50** | Back to Home. In the prompt bar: `Taco night for 4 and a slim wallet`. *Cut the wait, about 20 seconds, but keep the four agents on screen.* | "I can also just say what I need. Four Claude agents split the work. One plans, one matches groceries, one goes to a real brand's site, and one checks everything." |
 | **2:15** | Tap **Review in cart**. Show the **Tap to keep** marks. | "Nothing gets bought for me. It all waits here until I say yes." |
-| **2:25** | **Brands** tab. Scroll to **Shop live**, open **Buck Mason**, type `navy crewneck sweater`. Show the live page, then the results. *Cut the wait, about 10 seconds.* | "For clothes, Pod opens the brand's own site in a live String browser and reads today's prices and sizes. The deals above are samples of where this goes next: a building reaching a brand's free shipping together." |
+| **2:25** | **Brands** tab. Scroll to **Shop now**, open **Buck Mason**. Items appear one by one; scroll, pick a size, tap **Add to cart**. *Cut the wait, about 5 seconds to the first item.* | "I can shop brands too. Behind this page, a String browser is reading Buck Mason's own site, so these are today's prices and sizes, and they go in the same cart. The deals above are samples of where this goes next: a building reaching a brand's free shipping together." |
 | **2:45** | Back to Home. | "Pod runs on Netlify Server, with AWS closing every cart, Claude doing the planning, String reading the brands, and Whop holding the money. Your neighbors already live here. Now their groceries can come together. That's Pod." |
 
 **Test card:** `4242 4242 4242 4242`, any future date, any 3-digit code, any email.
@@ -36,7 +36,7 @@ To start over, run step 1 again, then sign out and sign in. Step 1 also clears y
 
 - **No carts in your building:** check you started with `npm run dev:demo`, run the seed again, then sign out and back in.
 - **The wallet isn't found:** delete what was added and ask again, or cut to the Brands tab.
-- **Bilt sign-in fails:** use https://pod-building-carts.netlify.app. The flow is the same with the sample resident, whose cart already has the four items. Close the cart with `npm run close -- pod_42`. Don't say the building comes from a lease.
+- **Bilt sign-in fails:** use https://pod-building-carts.netlify.app. The flow is the same with a sample resident in a sample building, and every sign-in there starts as a new person with an empty cart. Don't say the building comes from a lease.
 
 ## Don't say
 

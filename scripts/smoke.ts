@@ -1,9 +1,10 @@
-/** Read-only health check of a running site: npm run smoke -- https://pod-building-carts.netlify.app */
+/** Health check of a running site, as a new visitor with their own account: npm run smoke -- https://pod-building-carts.netlify.app */
 import { z } from "zod";
 
 const base = (process.argv[2] ?? "https://pod-building-carts.netlify.app").replace(/\/$/, "");
 const PRIVATE = /"(zip|card_token|building_hash|phone|payment_id|client_secret|run_id)"/;
 let failed = 0;
+let cookie = "";
 async function check(name: string, run: () => Promise<unknown>) {
   const t = Date.now();
   try {
@@ -15,7 +16,7 @@ async function check(name: string, run: () => Promise<unknown>) {
   }
 }
 async function get(path: string) {
-  const r = await fetch(base + path, { signal: AbortSignal.timeout(30_000) });
+  const r = await fetch(base + path, { headers: { cookie }, signal: AbortSignal.timeout(30_000) });
   const text = await r.text();
   if (!r.ok) throw new Error(`${r.status} ${text.slice(0, 120)}`);
   if (path.startsWith("/api") && text.startsWith("<")) throw new Error("got a web page, not the API");
@@ -39,6 +40,14 @@ await check("product photos", async () => {
 await check("server is up", async () => {
   await get("/api/health");
 });
+await check("sign in", async () => {
+  const r = await fetch(`${base}/api/auth/bilt/start`, { redirect: "manual" });
+  cookie = r.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .join("; ");
+  if (!cookie.startsWith("pod_guest=")) throw new Error(`no new account (${r.status})`);
+});
 await check("shop", async () => {
   const h = await json(
     "/home",
@@ -46,7 +55,16 @@ await check("shop", async () => {
   );
   return `${h.building}, ${h.open_carts} open carts`;
 });
-await check("cart", async () => `${(await json("/cart", z.object({ count: z.number() }))).count} items`);
+await check("cart starts empty", async () => {
+  const { count } = await json("/cart", z.object({ count: z.number() }));
+  if (count) throw new Error(`${count} items nobody added`);
+  const r = await fetch(`${base}/api/cart/items`, {
+    method: "POST",
+    headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({ product_id: "coffee-beans", qty: 2 }),
+  });
+  if (!r.ok) throw new Error(`adding an item: ${r.status}`);
+});
 await check(
   "savings",
   async () => `${(await json("/savings", z.object({ saved_cents: z.number() }))).saved_cents} cents`,
@@ -69,7 +87,7 @@ await check("matching carts", async () => {
 });
 await check("live totals", async () => {
   if (!pod) return "skipped, no open cart";
-  const ws = new WebSocket(`${base.replace(/^http/, "ws")}/ws`);
+  const ws = new WebSocket(`${base.replace(/^http/, "ws")}/ws`, { headers: { cookie } } as never);
   try {
     return await new Promise<string>((done, fail) => {
       setTimeout(() => fail(new Error("no message in 15 s")), 15_000).unref();

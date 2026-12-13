@@ -104,8 +104,22 @@ const led = (
   demo: true,
 });
 
-/** Sample neighbors' open carts, for the demo building or a real one. */
-export function neighborCarts(b: BuildingRef = DEMO_BUILDING) {
+const nyDay = (d: Date) => d.toLocaleDateString("en-US", { timeZone: "America/New_York" });
+/** Moves a sample cart to the next day (or week) it can still be joined, so a later visitor has carts too. */
+function moveUp(p: Pod, at: Date, days: number) {
+  let by = 0;
+  while (Date.parse(p.closes_at) + by * 86_400_000 - at.getTime() < 30 * 60_000) by += days;
+  if (!by) return;
+  const move = (iso: string) => new Date(Date.parse(iso) + by * 86_400_000).toISOString();
+  p.window_start = move(p.window_start);
+  p.window_end = move(p.window_end);
+  p.closes_at = move(p.closes_at);
+  if (p.slot === "evening" && nyDay(new Date(p.closes_at)) !== nyDay(at))
+    p.label = p.window_label = p.label.replace("Tonight", "Tomorrow");
+}
+
+/** Sample neighbors' open carts, for the demo building or another one. */
+export function neighborCarts(b: BuildingRef = DEMO_BUILDING, at = new Date(DEMO_NOW)) {
   const tonight = pod(b, {
     pod_id: "pod_42",
     label: "Tonight, 8 to 9 PM",
@@ -195,6 +209,9 @@ export function neighborCarts(b: BuildingRef = DEMO_BUILDING) {
   trueUp(1, 1800);
   trueUp(3, 6420);
   const pods = [tonight, sunday, early];
+  moveUp(tonight, at, 1);
+  moveUp(sunday, at, 7);
+  moveUp(early, at, 7);
   for (const p of pods)
     p.total_cents = shares.filter((s) => s.pod_id === p.pod_id).reduce((a, s) => a + s.subtotal_cents, 0);
   return { pods, shares };

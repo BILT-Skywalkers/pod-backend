@@ -53,7 +53,7 @@ The browser talks only to Netlify and to Whop's card form. It never holds a serv
 
 ## Brands and the prompt bar's agents
 
-**Brands.** The server saves a visit and queues it. `ScrapeWorker` picks up to three product pages (Claude Haiku chooses from the pages the brand lists), opens them in a String browser, and reads name, price, photo, sizes and stock from the page's own structured data. The member watches through String's view-only link. Copies of what was read go to S3 under `pages/`. Adding to the cart uses the saved visit, never a price sent by the browser.
+**Brands.** The server saves a visit and queues it. `ScrapeWorker` picks up to three product pages (six for a first look at a brand, which is shared with other members for six hours) (Claude Haiku chooses from the pages the brand lists), opens them in a String browser, and reads name, price, photo, sizes and stock from the page's own structured data. The member watches through String's view-only link. Copies of what was read go to S3 under `pages/`. Adding to the cart uses the saved visit, never a price sent by the browser.
 
 **Prompt bar.** `PromptWorker` runs four agents. The Planner (Claude Sonnet) splits the message. The Grocer (Haiku, our catalog) and the Brand scout (String browser) work at the same time. The Checker validates the result and puts it in the cart for review. None of them can pay or order.
 
