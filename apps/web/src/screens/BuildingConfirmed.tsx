@@ -5,7 +5,7 @@ import { Loading } from "../components/Status.tsx";
 import type { Home } from "../lib/api.ts";
 import { useApi } from "../lib/useApi.ts";
 
-const CAN_SEE = ["Your building and unit", "Your Bilt points balance"];
+const CAN_SEE = ["Your building and unit", "Your name"];
 const NEVER_SEES = ["Your rent amount or payment history", "Your Bilt password", "Who your neighbors are"];
 
 export function BuildingConfirmed() {

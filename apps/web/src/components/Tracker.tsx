@@ -1,0 +1,66 @@
+import type { Order } from "../lib/api.ts";
+import { time, usd } from "../lib/format.ts";
+
+type Step = { name: string; note: string; done: boolean };
+
+/** Every step comes from the server. Delivery is only a plan: the store doesn't report it back, so it's never "done". */
+export function steps({ pod, share, kind }: Order): Step[] {
+  const bilt = share.paid_with === "bilt";
+  const charged = share.state === "CHARGED" || share.state === "PARTLY_REFUNDED";
+  const ordered = pod.status === "ORDERED" || pod.status === "CONFIRMED";
+  const full = pod.needed_cents === 0;
+  const open = pod.status === "OPEN";
+  const all: (Step | false)[] = [
+    { name: bilt ? "Paid with Bilt" : "Card held", note: usd(share.pay_cents), done: true },
+    kind === "shared" && {
+      name: `${usd(pod.minimum_cents)} minimum`,
+      note: !full
+        ? `${usd(pod.needed_cents)} to go`
+        : open
+          ? `Now ${usd(pod.total_cents)}, still open to join`
+          : `Closed at ${usd(pod.total_cents)}`,
+      done: full,
+    },
+    !bilt && {
+      name: "Card charged",
+      note: charged
+        ? usd(share.pay_cents)
+        : !open
+          ? "Charging now"
+          : kind === "shared"
+            ? `At ${time(pod.closes_at)}, at closing`
+            : "When your order is placed",
+      done: charged,
+    },
+    {
+      name: "Order placed",
+      note: ordered ? (kind === "shared" ? "One order for the building" : "Your own order") : "Right after payment",
+      done: ordered,
+    },
+    { name: "Delivery", note: pod.window, done: false },
+  ];
+  return all.filter((x) => x !== false);
+}
+
+export function Tracker({ order }: { order: Order }) {
+  const all = steps(order);
+  const next = all.findIndex((s) => !s.done);
+  return (
+    <ol className="tracker" aria-label="Order progress">
+      {all.map((s, i) => (
+        <li
+          key={s.name}
+          className={s.done ? "is-done" : i === next ? "is-next" : ""}
+          aria-current={i === next ? "step" : undefined}
+        >
+          <span className="tracker__dot" aria-hidden="true" />
+          <span className="tracker__name">
+            {s.name}
+            {s.done && <span className="sr-only">, done</span>}
+          </span>
+          <span className="tracker__note">{s.note}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}

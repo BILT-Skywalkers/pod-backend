@@ -49,9 +49,17 @@ export function Orders() {
                 />
               )}
               <span className="kv sub">
-                <span>{(share.paid_with === "bilt" ? BILT_STATE : STATE)[share.state]}</span>
-                {pod.minimum_cents > 0 && (
-                  <span>{pod.needed_cents ? `${usd(pod.needed_cents)} to go` : "Minimum reached"}</span>
+                <span>
+                  {pod.status === "CONFIRMED"
+                    ? "Ordered"
+                    : (share.paid_with === "bilt" ? BILT_STATE : STATE)[share.state]}
+                </span>
+                {pod.status === "CONFIRMED" ? (
+                  <span>Delivery {pod.window}</span>
+                ) : (
+                  pod.minimum_cents > 0 && (
+                    <span>{pod.needed_cents ? `${usd(pod.needed_cents)} to go` : "Minimum reached"}</span>
+                  )
                 )}
               </span>
             </Link>

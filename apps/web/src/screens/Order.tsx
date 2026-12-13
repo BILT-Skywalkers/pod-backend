@@ -4,6 +4,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { usePay } from "../components/Pay.tsx";
 import { PodLogo } from "../components/PodLogo.tsx";
 import { Loading, Notice } from "../components/Status.tsx";
+import { Tracker } from "../components/Tracker.tsx";
 import { ActionStack, BackLink, Button, ButtonLink, DetailRow, Screen } from "../components/ui.tsx";
 import type { Order as Data } from "../lib/api.ts";
 import { time, usd } from "../lib/format.ts";
@@ -132,8 +133,8 @@ export function Order() {
           {lead}
         </div>
       </div>
-      <div style={{ marginTop: 24 }}>
-        {live && <DetailRow label="Delivery">{pod.window}</DetailRow>}
+      {live && !waiting && !canceled && <Tracker order={o} />}
+      <div style={{ marginTop: 14 }}>
         {live && <DetailRow label="Drop-off">{o.dropoff}</DetailRow>}
         {live && !waiting && (
           <DetailRow label={bilt ? "Paid with Bilt" : charged ? "Paid" : "Card hold"}>
@@ -141,10 +142,8 @@ export function Order() {
             {card}
           </DetailRow>
         )}
-        {!bilt && share.state === "HELD" && pod.status === "OPEN" && (
-          <DetailRow label="Charged">
-            {alone ? "When your order is placed" : `At ${time(pod.closes_at)}, when the cart locks`}
-          </DetailRow>
+        {live && !waiting && share.tax_cents > 0 && (
+          <DetailRow label="Sales tax (included)">{usd(share.tax_cents)}</DetailRow>
         )}
         {live && !waiting && share.saved_cents > 0 && (
           <DetailRow label="You saved">
@@ -153,7 +152,7 @@ export function Order() {
         )}
         {live && <DetailRow label="Bilt points">+{o.bilt_points_estimate} (would be earned)</DetailRow>}
       </div>
-      {share.state === "HELD" && !alone && pod.status === "OPEN" && (
+      {share.state === "HELD" && !alone && pod.status === "OPEN" && pod.needed_cents > 0 && (
         <div style={{ marginTop: 14, fontSize: 13, lineHeight: 1.45, color: "#6B6B6B" }}>
           If the cart doesn't fill by {time(pod.closes_at)},{" "}
           {bilt ? "we refund you through Bilt" : "your hold is released"} automatically.

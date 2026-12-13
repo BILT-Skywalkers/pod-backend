@@ -1,5 +1,5 @@
 import { closerFromConfig, demoClockOffset, dynamoFromConfig, loadConfig } from "@pod/adapters";
-import { demoData, neighborCarts } from "@pod/core";
+import { demoData } from "@pod/core";
 const cfg = loadConfig();
 if (cfg.DATA_MODE !== "live") {
   console.log(
@@ -10,12 +10,10 @@ if (cfg.DATA_MODE !== "live") {
   const offset = demoClockOffset(cfg);
   const store = dynamoFromConfig(cfg);
   await store.seed(d, offset);
-  const pods = [...d.pods];
-  for (const b of await store.sampleBuildings()) {
-    const carts = neighborCarts(b);
-    await store.resetBuilding(b.hash, carts);
-    pods.push(...carts.pods);
-    console.log(`Reset the sample carts in ${b.name}.`);
+  // Real buildings start with no carts: neighbors open them, or sign-in adds samples with SAMPLE_NEIGHBORS=on.
+  for (const b of await store.realBuildings()) {
+    await store.resetBuilding(b.hash, { pods: [], shares: [] });
+    console.log(`Cleared the carts, orders and savings in ${b.name}.`);
   }
   console.log(
     `Seeded ${cfg.DDB_TABLE}: ${d.catalog.length} products, ${d.pods.length} building carts, ${d.members.length} demo members.`,
@@ -23,7 +21,7 @@ if (cfg.DATA_MODE !== "live") {
   const closer = closerFromConfig(cfg);
   if (!closer) console.log("No workflow configured (POD_STATE_MACHINE_ARN), so these carts won't close by themselves.");
   else
-    for (const p of pods) {
+    for (const p of d.pods) {
       const at = new Date(Date.parse(p.closes_at) - offset);
       await closer.schedule(p, at);
       console.log(`  ${p.building_name}: ${p.label} closes at ${at.toLocaleTimeString()} your time`);

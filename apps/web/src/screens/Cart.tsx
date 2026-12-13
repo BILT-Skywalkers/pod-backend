@@ -100,6 +100,9 @@ export function Cart() {
                   <KeyValueRow muted label="Small order fee" value={usd(a.small_order_fee_cents)} />
                 )}
                 <KeyValueRow muted label="Delivery fee" value={usd(a.delivery_fee_cents)} />
+                {a.tax_cents > 0 && (
+                  <KeyValueRow muted label={`Sales tax (${cart.tax.rate})`} value={usd(a.tax_cents)} />
+                )}
                 <KeyValueRow
                   total
                   label={cart.brand_lines.length ? "Grocery total" : "Total"}

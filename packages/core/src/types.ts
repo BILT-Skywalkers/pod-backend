@@ -65,6 +65,8 @@ export interface Member {
   card: { brand: string; last4: string } | null;
   /** From Bilt sign-in, when Bilt shares it. Used only for the member's own order emails. */
   email?: string;
+  /** Delivery ZIP for sales tax, from the Bilt lease when Bilt sends one; otherwise POD_DEFAULT_ZIP. */
+  zip?: string;
   /** scrypt hash of the member's 6-digit Pod passcode (never the digits), and wrong tries since the last unlock. */
   passcode_hash?: string;
   passcode_fails?: number;
@@ -107,9 +109,13 @@ export interface Share {
   pod_id: string;
   building_hash: string;
   user_id: string;
-  lines: { product_id: string; name: string; qty: number; unit_price_cents: number }[];
+  lines: { product_id: string; name: string; qty: number; unit_price_cents: number; taxable?: boolean }[];
   subtotal_cents: number;
   fee_cents: number;
+  /** Sales tax on this member's own taxable items and their share of fees. Included in pay_cents. */
+  tax_cents?: number;
+  /** Rate used, in 1/1000ths of a percent (8875 = 8.875%). */
+  tax_rate?: number;
   pay_cents: number;
   saved_cents: number;
   state: ShareState;

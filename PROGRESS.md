@@ -22,13 +22,15 @@
 
 - **Brands tab matches design 6 (Dec 12):** deals first with brand images and hearts (saved on the device), then the live brands. The deals are samples, and one line under them says so. Logos come from Wikimedia Commons; the Sephora and Uniqlo banners are cropped from the design. They are those companies' trademarks, so get permission before using this beyond the hackathon.
 
-- **The member's real Bilt building, with carts to join (Dec 12):** `npm run dev:demo` runs everything live on the laptop. The first Bilt sign-in in a building puts sample neighbors' carts there (`SAMPLE_NEIGHBORS=on`), marked as demo data. The seed resets them too. Video script: `docs/DEMO_SCRIPT.md`.
+- **The member's real Bilt building, with carts to join (Dec 12):** `npm run dev:demo` runs everything live on the laptop. A real Bilt building starts with no carts, so two neighbors in it can fill one together (tested end to end on mocks). The seed clears it between takes. `SAMPLE_NEIGHBORS=on` adds sample carts at sign-in for a one-person demo. Video script: `docs/DEMO_SCRIPT.md`.
 - **Wallet search fixed (Dec 12):** the prompt bar's own example failed because Bellroy calls its wallet "Slim Sleeve". The ranking step now also sees the product page's name.
 
 - **Every visitor to the live site is new (Dec 12):** signing in there creates a separate account with an empty cart, $0 saved and its own sample neighbors' carts. Before, everyone shared one sample account whose cart started with four items. Carts are dated from the moment of sign-in, so there is always one to join. Local mocks (`npm run dev`) keep the one resident from `docs/screens.png`.
 - **Brands show items, not the browser (Dec 12):** opening a brand shows "Getting items…" and then items as they are read, about 5 s to the first. The first look is shared for six hours. String still does the reading, but nothing in the app shows its live view now, so show it to the String judges from String's own dashboard or the video's narration.
 - **Brand storefronts (Dec 12):** Buck Mason and Bellroy open with their own banner, a search box, a two-column product grid and a sheet to pick a size or color. The six sample deals link to those companies' sites.
 - **Agents checked (Dec 12):** six different requests run against real Claude and String, all handled correctly. A mixed grocery and brand request takes about 10 s.
+
+- **Order tracking (Dec 13):** the order page shows each step as it happens: card held, $35 minimum, card charged, order placed, delivery window. It updates by itself. $35 is a minimum, not a cap: the cart stays open to neighbors until its deadline. Delivery is only the planned window, because the store order is simulated.
 
 ## Before a demo
 0. Turn off Netlify's badge once: Project configuration > General > Powered by Netlify badge. On a phone it covers half of the bottom buttons.
@@ -46,7 +48,10 @@
 
 - **Passcode for returning members (Dec 12):** after Bilt sign-in a member sets a 6-digit Pod passcode (stored as an scrypt hash). While the 5-day Bilt session lasts, opening Pod asks only for the passcode; the server enforces it (`locked` on every API call until `POST /api/auth/unlock`, per browser session, 12 h max). Five wrong tries sign out and clear it; Bilt sign-in sets a new one. Signing out, locking out or signing in again ends every older cookie. Any screen that gets `signed_out` goes to sign-in, and `locked` goes to the passcode screen.
 
+- **Sales tax, per neighbor (Dec 12):** each member pays tax only on their own taxable items, plus tax on their fee in the same proportion. Groceries are exempt; household goods, soda, bottled water, sports drinks and candy are taxed (`packages/core/src/tax.ts`). The rate comes from the building's ZIP (all NYC ZIPs are 8.875%), from the Bilt lease when Bilt sends one, else `POD_DEFAULT_ZIP`. Tax is in the card hold, in the member's Bilt payment as its own "Sales tax" line (so Bilt's total equals Pod's), on the cart, the order page and the email. The sample resident's all-grocery cart is unchanged. An approximation for the demo, not tax advice.
+
 ## Known gaps
+- **Limits from Bilt, listed in the README:** no holds, refunds not enabled for our client, line items reject extra fields (so no bag or neighbor on an item), no way to add a charge to rent, and sign-in returns to localhost only. "Pay with your rent" is a future idea, not built.
 - **Demo-only screens, labeled in the app:** in mock mode the passcode isn't checked, the building deals under Brands are samples, and the partner shops under Shops are samples. Partner picks stay on the device: Bilt Checkout takes one store, so they can't join the building cart yet. With `BILT_MODE=mock`, local mocks have one sample resident and the live site makes a new one per sign-in.
 - **Live Bilt sign-in is local-only:** Bilt's hackathon client returns only to `http://localhost:45454/callback`, so it runs under `npm run dev`, not on Netlify. Bilt refuses the live site's address (checked Dec 12: "Invalid parameter: redirect_uri"), so ask Bilt to allow `https://pod-building-carts.netlify.app/api/auth/bilt/callback` on the `hackathon-connector` client.
 - **Grocery prices are demo prices.** Brand prices are real, read from the brand's page when the member asked.
