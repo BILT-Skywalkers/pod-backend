@@ -12,12 +12,20 @@ import type { Share } from "../../../core/src/index.ts";
 import { MockWhop, type HoldResult, type PaymentStatus, type WhopPayments } from "../whop/index.ts";
 
 export type Payments = Pick<WhopPayments, "getStatus" | "capture" | "void" | "refund">;
+/** What Bilt's page needs to know about a payment. */
+export type PaidFor = Pick<Share, "share_id" | "pod_id" | "user_id" | "lines" | "fee_cents" | "tax_cents">;
+const FEE = { shared: "Pod share fee", alone: "Store fees", preview: "Fees and tax" };
 export interface BiltPay extends Payments {
   readonly mode: "mock" | "live";
   /** Opens a payment for exactly this share. Nothing is paid until the member finishes on Bilt's page. */
   createPayment(s: Share, kind: "shared" | "alone"): Promise<HoldResult>;
   /** Where to send the member to pay. Null when Bilt won't reopen this payment, so it needs a new one. */
   payUrl(s: Share, kind: "shared" | "alone"): Promise<string | null>;
+  /**
+   * The "Add to Bilt balance" preview: a page on Bilt's staging checkout that isn't tied to any cart or order, so
+   * the test payment buys nothing. Null without Bilt's keys.
+   */
+  openPreview(s: PaidFor): Promise<{ payment_id: string; url: string } | null>;
 }
 export const isBiltPayment = (payment_id: string | null) => /^(mock_)?bilt_/.test(payment_id ?? "");
 
@@ -34,7 +42,7 @@ export function paymentsFor(a: { whop: WhopPayments; biltPay: BiltPay }, payment
 }
 
 /** Only this member's own groceries and fee. Built from the saved share, so asking twice sends the same thing. */
-export function sessionBody(s: Share, kind: "shared" | "alone", returnUrl: string) {
+export function sessionBody(s: PaidFor, kind: keyof typeof FEE, returnUrl: string) {
   const back = returnUrl.replace("{pod_id}", encodeURIComponent(s.pod_id));
   const line = (integratorSkuId: string, title: string, quantity: number, unitPriceCents: number) => ({
     integratorSkuId,
@@ -50,7 +58,7 @@ export function sessionBody(s: Share, kind: "shared" | "alone", returnUrl: strin
     orderId: s.share_id,
     lineItems: [
       ...s.lines.map((l) => line(l.product_id, l.name, l.qty, l.unit_price_cents)),
-      ...(s.fee_cents > 0 ? [line("pod-fee", kind === "shared" ? "Pod share fee" : "Store fees", 1, s.fee_cents)] : []),
+      ...(s.fee_cents > 0 ? [line("pod-fee", FEE[kind], 1, s.fee_cents)] : []),
       // Bilt's total must equal what Pod showed, so this member's own sales tax is its own line.
       ...((s.tax_cents ?? 0) > 0 ? [line("sales-tax", "Sales tax", 1, s.tax_cents!)] : []),
     ],
@@ -167,8 +175,18 @@ export class LiveBiltPay implements BiltPay {
   async payUrl(s: Share, kind: "shared" | "alone") {
     const d = await this.open(s, kind);
     if (!d.launchCode) return null;
-    return `${this.o.pageUrl}/${encodeURIComponent(d.sessionId)}#launchCode=${encodeURIComponent(d.launchCode)}`;
+    return this.pageFor(d.sessionId, d.launchCode);
   }
+  async openPreview(s: PaidFor) {
+    const back = new URL(`/bilt-balance/${encodeURIComponent(s.pod_id)}`, this.o.returnUrl).href;
+    const d = Session.parse(
+      await this.call("POST", "/checkout-sessions", sessionBody(s, "preview", back), `pay_${s.share_id}`),
+    );
+    if (!d.launchCode) throw new Error("Bilt Checkout gave no page to open");
+    return { payment_id: `bilt_${d.sessionId}`, url: this.pageFor(d.sessionId, d.launchCode) };
+  }
+  private pageFor = (id: string, code: string) =>
+    `${this.o.pageUrl}/${encodeURIComponent(id)}#launchCode=${encodeURIComponent(code)}`;
   getStatus = async (id: string) => statusFrom((await this.read(id)).status);
   /** Already paid, so "charging" it only checks that it still is. */
   async capture(id: string) {
@@ -209,6 +227,7 @@ export class MockBiltPay implements BiltPay {
     this.state.set(`mock_bilt_${s.share_id}`, "paid");
     return `/orders/${encodeURIComponent(s.pod_id)}`;
   }
+  openPreview = async () => null;
   getStatus = async (id: string) => this.state.get(id) ?? "paid";
   capture = async (id: string) => ({ status: await this.getStatus(id) });
   void = (id: string) => this.capture(id);

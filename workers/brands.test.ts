@@ -120,6 +120,21 @@ describe("shopping a brand", () => {
       share: { state: "CHARGED" },
     });
   });
+  it("empties only that brand's bag after the Bilt balance preview", async () => {
+    const v = await look({ store: "buck-mason", query: "white slub tee" });
+    await s.addFromBrand(ME, v.visit_id, v.products[0]!.source_url, "SAMPLE-0");
+    const groceries = (await s.cart(ME)).lines;
+    let id = "";
+    a.biltPay.openPreview = async (x) => {
+      id = x.pod_id;
+      expect(x.lines).toHaveLength(1);
+      return { payment_id: "bilt_s1", url: "https://staging.biltrewards.com/checkout/s1" };
+    };
+    a.biltPay.getStatus = async () => "paid";
+    await s.openBalance(ME, 4800, "buck-mason");
+    expect(await s.finishBalance(ME, id)).toMatchObject({ paid: true, amount_cents: 4800 });
+    expect(await s.cart(ME)).toMatchObject({ lines: groceries, brand_lines: [] });
+  });
   it("refunds a brand order that fails, and puts the items back in the bag", async () => {
     const v = await look({ url: "bellroy.com/products/slim-sleeve-wallet" });
     const p = v.products[0]!;
