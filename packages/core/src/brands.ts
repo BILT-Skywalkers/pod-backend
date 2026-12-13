@@ -147,6 +147,9 @@ const Structured = z.object({
   color: z.string().min(1).max(40).optional(),
   offers: z.union([z.array(Offer).min(1).max(120), Offer.transform((o) => [o])]),
 });
+/** Some pages write names in HTML, as in 4&quot; shorts. */
+const ENTITIES: Record<string, string> = { quot: '"', "#34": '"', apos: "'", "#39": "'", amp: "&" };
+const plain = (s: string) => s.replace(/&(quot|#34|apos|#39|amp);/g, (_, e: string) => ENTITIES[e]!);
 const https = (u: string) => /^https:\/\//.test(u);
 
 /** What sets each name apart: "Slim Sleeve - Navy" beside "Slim Sleeve - Tan" reads as "Navy". */
@@ -177,7 +180,7 @@ export function readProduct(store: BrandId, page: PageData, fetched_at: string):
     const r = Structured.safeParse(ungroup(json));
     if (!r.success || !https(r.data.image)) continue;
     const { image, offers, color } = r.data;
-    let name = r.data.name;
+    let name = plain(r.data.name);
     // Nomad's data calls every phone's case the same thing. Only the page title says which phone it fits.
     if (store === "nomad") name = (page.title ?? "").replace(/\s*\|\s*NOMAD\s*$/i, "").replaceAll(" - ", ", ");
     // Gymshark gives each color its own page, and leaves the color out of the name.
