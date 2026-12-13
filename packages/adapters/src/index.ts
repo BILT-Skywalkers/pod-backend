@@ -8,15 +8,19 @@ import { AwsCloser, S3Files, SqsQueue } from "./aws/live.ts";
 import {
   MockBiltCheckout,
   type BiltCheckout,
+  type BiltMember,
   type ConciergeClient,
   MockBiltMember,
   UnavailableConcierge,
 } from "./bilt/index.ts";
+import { LiveBiltMember } from "./bilt/live.ts";
+import { LiveBiltPay, MockBiltPay, type BiltPay } from "./bilt/pay.ts";
 import { MockLlm, type LlmClient } from "./llm/index.ts";
 import { LiveLlm } from "./llm/live.ts";
 import { MockProxyFetcher } from "./massive/index.ts";
 import { MockString, type StringClient } from "./string/index.ts";
 import { MockNotifier } from "./twilio/index.ts";
+import { MockMailer, ResendMailer, type Mailer } from "./email/index.ts";
 import { MockWhop, type WhopPayments } from "./whop/index.ts";
 import { LiveWhop } from "./whop/live.ts";
 
@@ -26,10 +30,13 @@ export * from "./store/memory.ts";
 export * from "./store/dynamo.ts";
 export * from "./aws/index.ts";
 export * from "./bilt/index.ts";
+export * from "./bilt/live.ts";
+export * from "./bilt/pay.ts";
 export * from "./llm/index.ts";
 export * from "./massive/index.ts";
 export * from "./string/index.ts";
 export * from "./twilio/index.ts";
+export * from "./email/index.ts";
 export * from "./whop/index.ts";
 export * from "./whop/live.ts";
 
@@ -53,7 +60,7 @@ export const closerFromConfig = (cfg: Config): PodCloser | null =>
     ? new AwsCloser(awsOptions(cfg), cfg.POD_STATE_MACHINE_ARN, cfg.SCHEDULER_ROLE_ARN)
     : null;
 export async function createAdapters(cfg: Config = loadConfig()) {
-  for (const m of ["BILT", "MASSIVE", "TWILIO"] as const)
+  for (const m of ["MASSIVE", "TWILIO"] as const)
     if (cfg[`${m}_MODE`] === "live") throw new Error(`${m}_MODE=live isn't built yet; use mock`);
   let store: Store;
   if (cfg.DATA_MODE === "live") store = dynamoFromConfig(cfg);
@@ -70,6 +77,9 @@ export async function createAdapters(cfg: Config = loadConfig()) {
           versionDate: cfg.WHOP_API_VERSION_DATE,
         })
       : new MockWhop();
+  if (cfg.BILT_MODE === "live" && (!cfg.SESSION_SECRET || !cfg.BUILDING_HASH_PEPPER))
+    throw new Error("BILT_MODE=live needs SESSION_SECRET and BUILDING_HASH_PEPPER");
+  const bilt: BiltMember = cfg.BILT_MODE === "live" ? new LiveBiltMember(cfg.BILT_MCP_URL) : new MockBiltMember();
   const llm: LlmClient =
     cfg.LLM_MODE === "live"
       ? new LiveLlm({ apiKey: cfg.ANTHROPIC_API_KEY, planner: cfg.MODEL_PLANNER, fast: cfg.MODEL_FAST })
@@ -82,8 +92,19 @@ export async function createAdapters(cfg: Config = loadConfig()) {
     files,
     closer: closerFromConfig(cfg),
     whop,
-    bilt: new MockBiltMember(),
+    bilt,
     checkout: new MockBiltCheckout() as BiltCheckout,
+    /** "Pay with Bilt", the member's own share only. */
+    biltPay: (cfg.BILT_CHECKOUT_MODE === "live"
+      ? new LiveBiltPay({
+          apiUrl: cfg.BILT_CHECKOUT_BASE_URL,
+          tokenUrl: cfg.BILT_CHECKOUT_TOKEN_URL,
+          pageUrl: cfg.BILT_CHECKOUT_PAGE_URL,
+          clientId: cfg.BILT_CHECKOUT_CLIENT_ID,
+          clientSecret: cfg.BILT_CHECKOUT_CLIENT_SECRET,
+          returnUrl: cfg.BILT_CHECKOUT_RETURN_URL,
+        })
+      : new MockBiltPay()) as BiltPay,
     concierge: new UnavailableConcierge() as ConciergeClient,
     llm,
     /** Null when there is no queue: the server then runs the prompt in its own process. */
@@ -97,6 +118,9 @@ export async function createAdapters(cfg: Config = loadConfig()) {
         : null,
     proxy: new MockProxyFetcher(),
     notifier: new MockNotifier(),
+    mailer: (cfg.EMAIL_MODE === "live"
+      ? new ResendMailer({ apiKey: cfg.RESEND_API_KEY, from: cfg.EMAIL_FROM, toOverride: cfg.EMAIL_TO_OVERRIDE })
+      : new MockMailer()) as Mailer,
   };
 }
 export type Adapters = Awaited<ReturnType<typeof createAdapters>>;

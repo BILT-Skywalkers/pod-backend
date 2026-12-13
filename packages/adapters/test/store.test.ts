@@ -135,6 +135,14 @@ function contract(name: string, make: () => Promise<Store>) {
         true,
       ]);
     });
+    it("saves a property list only if nobody else changed it first", async () => {
+      const s = await make();
+      expect(await s.getProperties("n")).toEqual({ known: [], version: 0 });
+      await s.putProperties("n", { known: [{ property_id: "p1" }], version: 0 });
+      await expect(s.putProperties("n", { known: [], version: 0 })).rejects.toBeInstanceOf(ConflictError);
+      await s.putProperties("n", { known: [{ property_id: "p1", place_ref: "x" }], version: 1 });
+      expect(await s.getProperties("n")).toEqual({ known: [{ property_id: "p1", place_ref: "x" }], version: 2 });
+    });
   });
 }
 contract("MemoryStore", async () => {

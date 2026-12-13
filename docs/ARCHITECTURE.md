@@ -7,7 +7,7 @@ Phone ── HTTPS, WebSocket ──> Netlify: React app + Netlify Server (/api/
                                  │         Step Functions (lock, capture, order, refund), Scheduler, S3
                                  │
                                  └──> Whop: card holds
-AWS workers ──> Claude, String, Bilt Checkout, Whop (capture, void, refund), Twilio
+AWS workers ──> Claude, String, Whop (capture, void, refund), Bilt Checkout (refund), Twilio
 ```
 
 The browser talks only to Netlify and to Whop's card form. It never holds a service key.
@@ -23,6 +23,7 @@ The browser talks only to Netlify and to Whop's card form. It never holds a serv
 | Store order | `ORDER#pod_id` | `META` |
 | Prompt, brand visit | `USER#id` | `PROMPT#id`, `VISIT#id` |
 | Savings entry | `USER#id` | `LEDGER#time` |
+| Properties sharing a name | `PROPERTY#hash(name)` | `LIST` |
 | Webhook receipt | `EVT#event_id` | `EVT` |
 | Building savings total | `BLDG#building_hash` | `STATS#month` |
 | Product | `CATALOG` | `PRODUCT#id` |

@@ -22,7 +22,7 @@ import type {
   PromptJob,
   Share,
 } from "../../../core/src/index.ts";
-import { ConflictError, REPLACEABLE, type Store } from "./types.ts";
+import { ConflictError, REPLACEABLE, type PropertyList, type Store } from "./types.ts";
 
 type Item = Record<string, unknown>;
 const key = {
@@ -38,6 +38,7 @@ const key = {
   visit: (u: string, id: string) => ({ PK: `USER#${u}`, SK: `VISIT#${id}` }),
   quota: (name: string) => ({ PK: `QUOTA#${name}`, SK: "QUOTA" }),
   order: (id: string) => ({ PK: `ORDER#${id}`, SK: "META" }),
+  properties: (name_ref: string) => ({ PK: `PROPERTY#${name_ref}`, SK: "LIST" }),
   clock: { PK: "META", SK: "CLOCK" },
 };
 const strip = <T>(i: Item | undefined): T | null => {
@@ -286,6 +287,22 @@ export class DynamoStore implements Store {
       throw e;
     }
   }
+  getProperties = async (name_ref: string) =>
+    (await this.get<PropertyList>(key.properties(name_ref))) ?? { known: [], version: 0 };
+  putProperties = async (name_ref: string, l: PropertyList) =>
+    void (await this.conditional(() =>
+      this.db.send(
+        new PutCommand({
+          TableName: this.table,
+          Item: { ...key.properties(name_ref), known: l.known, version: l.version + 1 },
+          ConditionExpression: l.version ? "#v = :v" : "attribute_not_exists(PK)",
+          ...(l.version && {
+            ExpressionAttributeNames: { "#v": "version" },
+            ExpressionAttributeValues: { ":v": l.version },
+          }),
+        }),
+      ),
+    ));
   getPrompt = (u: string, id: string) => this.get<PromptJob>(key.prompt(u, id));
   putPrompt = (j: PromptJob) =>
     this.put({ ...key.prompt(j.user_id, j.prompt_id), ...j, ttl: Math.floor(Date.now() / 1000) + 86_400 });

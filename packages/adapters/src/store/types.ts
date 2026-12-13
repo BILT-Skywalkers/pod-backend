@@ -9,6 +9,7 @@ import type {
   PodOrder,
   PodStatus,
   Product,
+  Property,
   PromptJob,
   Share,
   ShareState,
@@ -20,7 +21,16 @@ export class ConflictError extends Error {}
 /** States with no hold or charge behind them. An OPEN share may have a hold in flight, so it must be settled first. */
 export const REPLACEABLE: ShareState[] = ["RETRY", "RELEASED", "DROPPED"];
 
+export interface PropertyList {
+  known: Property[];
+  version: number;
+}
 export interface Store {
+  /** Properties Pod has seen under one building name (a hash of it). */
+  getProperties(name_ref: string): Promise<PropertyList>;
+  /** Saves only if nobody changed the list since `version`; ConflictError otherwise. */
+  putProperties(name_ref: string, list: PropertyList): Promise<void>;
+
   getMember(user_id: string): Promise<Member | null>;
   putMember(m: Member): Promise<void>;
 
@@ -52,7 +62,7 @@ export interface Store {
     s: Pick<Share, "pod_id" | "user_id">,
     from: ShareState[],
     to: ShareState,
-    patch?: Partial<Pick<Share, "payment_id" | "retry_until" | "refunded_cents" | "bag_no">>,
+    patch?: Partial<Pick<Share, "payment_id" | "retry_until" | "refunded_cents" | "stray_payments" | "bag_no">>,
   ): Promise<void>;
 
   /** True the first time an event ID is seen, false on every repeat. */

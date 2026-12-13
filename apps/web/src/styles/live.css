@@ -193,6 +193,28 @@ a.promo-dark {
   flex-direction: column;
   gap: 16px;
 }
+.pay-option {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--pod-line);
+  border-radius: 14px;
+  background: var(--pod-paper);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pay-option:hover,
+.pay-option:focus-visible {
+  border-color: var(--pod-ink);
+}
+.pay-option span {
+  color: var(--pod-muted);
+  font-size: 14px;
+  line-height: 1.4;
+}
 .sheet__form {
   display: flex;
   flex-direction: column;
@@ -369,4 +391,44 @@ a.promo-dark {
   font: inherit;
   font-size: 13px;
   font-weight: 600;
+}
+
+/* Brands tab */
+.brand-card {
+  position: relative;
+}
+/* The tap target is larger than the circle that shows. */
+.brand-card__save {
+  all: unset;
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 8px 8px 12px 12px;
+  cursor: pointer;
+  color: #ffffff;
+}
+.brand-card__save span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.32);
+}
+.brand-card__save:focus-visible span {
+  box-shadow: 0 0 0 3px var(--pod-yellow, #ffd60a);
+}
+.brands__note {
+  margin: 0;
+  padding: 0 16px 6px;
+  font-size: 12px;
+  color: var(--pod-muted);
+}
+.scr.brands {
+  padding-bottom: 88px;
+}
+.scr.brands .brand-grid:last-child,
+.scr.brands .brands__empty {
+  padding-bottom: 12px;
 }

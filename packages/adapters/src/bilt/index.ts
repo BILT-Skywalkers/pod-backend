@@ -3,14 +3,18 @@ export interface Lease {
   unit: string;
   building_name: string;
   building_address: string;
+  /** Bilt's ID for the property, and its ZIP or city, when Bilt gives them. Pod assigns its own ID from these. */
+  property_id?: string;
+  place?: string;
   dropoff: string;
 }
-/** Interface only: live endpoints wait for Bilt's docs (see PROGRESS.md). */
+/** Mock: everyone is the sample resident. Live: `live.ts`, reading the lease over the Bilt Member MCP. */
 export interface BiltMember {
   readonly mode: "mock" | "live";
   readLease(access_token: string): Promise<Lease>;
 }
 export type OrderStatus = "pending" | "confirmed" | "failed";
+/** The building's one store order. Simulated: Bilt Checkout takes payments (see pay.ts), it doesn't send groceries. */
 export interface BiltCheckout {
   readonly mode: "mock" | "live";
   placeOrder(o: {

@@ -63,6 +63,15 @@ export interface Member {
   accepted_slots: Slot[];
   preferred_slot: Slot | null;
   card: { brand: string; last4: string } | null;
+  /** From Bilt sign-in, when Bilt shares it. Used only for the member's own order emails. */
+  email?: string;
+  /** scrypt hash of the member's 6-digit Pod passcode (never the digits), and wrong tries since the last unlock. */
+  passcode_hash?: string;
+  passcode_fails?: number;
+  /** Changes when the passcode is entered correctly, which starts a fresh count of tries. */
+  passcode_round?: string;
+  /** Cookies only work while they match this, so signing out or locking out ends every old one. */
+  session_id?: string;
   demo: boolean;
 }
 
@@ -105,6 +114,8 @@ export interface Share {
   saved_cents: number;
   state: ShareState;
   payment_id: string | null;
+  /** Earlier Bilt payment pages for this spot that were left open. Refunded if one is ever paid. */
+  stray_payments?: string[];
   retry_until: string | null;
   refunded_cents: number;
   /** Set when the order is confirmed, in join order. */

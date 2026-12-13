@@ -111,7 +111,7 @@ describe("closing a cart", () => {
 
 describe("declined cards at the deadline", () => {
   it("waits out the 15 minutes, drops the share and orders without it", async () => {
-    await s.makeWhole(ME, "pod_43", "decline");
+    await s.makeWhole(ME, "pod_43", { token: "decline" });
     const path = await close("pod_43");
     expect(path.filter((x) => x === "lock:wait").length).toBeGreaterThanOrEqual(14);
     expect(path.filter((x) => x === "lock:wait").length).toBeLessThanOrEqual(16);
@@ -121,12 +121,12 @@ describe("declined cards at the deadline", () => {
     expect((await s.cart(ME)).count).toBe(4);
   });
   it("lets the member back in with another card while it waits, but nobody new", async () => {
-    await s.makeWhole(ME, "pod_43", "decline");
+    await s.makeWhole(ME, "pod_43", { token: "decline" });
     let paid = false;
     await runLifecycle(a, { building_hash: b, pod_id: "pod_43", force: true }, async () => {
       minutes++;
       if (minutes !== 3) return;
-      paid = (await s.makeWhole(ME, "pod_43", "ok")).share.state === "HELD";
+      paid = (await s.makeWhole(ME, "pod_43", { token: "ok" })).share.state === "HELD";
     });
     expect(paid).toBe(true);
     expect(await state("pod_43")).toBe("CHARGED");
@@ -148,7 +148,7 @@ describe("declined cards at the deadline", () => {
 
 describe("holds that arrive too late", () => {
   it("voids them without touching the order", async () => {
-    await s.makeWhole(ME, "pod_43", "decline");
+    await s.makeWhole(ME, "pod_43", { token: "decline" });
     const late = (await a.store.getShare("pod_43", ME))!;
     const hold = await a.whop.createHold({ share_id: "late", pod_id: "pod_43", amount_cents: 1, idempotency_key: "k" });
     await a.store.setShareState(late, ["RETRY"], "RELEASE_DUE", { payment_id: hold.payment_id });

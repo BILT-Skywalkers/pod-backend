@@ -31,7 +31,7 @@ export function BuildingConfirmed() {
             {home.building}, {home.unit}
           </div>
           <div className="sub">
-            {home.demo_account ? "Sample building. Bilt sign-in comes next." : "Confirmed from your Bilt lease"}
+            {home.demo_account ? "Sample building, labeled demo data" : "Confirmed from your Bilt lease"}
           </div>
         </div>
         <Check />

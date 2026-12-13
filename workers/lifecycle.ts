@@ -1,5 +1,12 @@
-import { paymentsFor, type Adapters, type CloseInput, type PodCloser } from "../packages/adapters/src/index.ts";
-import type { Pod, Share } from "../packages/core/src/index.ts";
+import {
+  paymentsFor,
+  type Adapters,
+  type CloseInput,
+  isBiltPayment,
+  orderConfirmedEmail,
+  type PodCloser,
+} from "../packages/adapters/src/index.ts";
+import { DEMO_USER_ID, type Pod, type Share } from "../packages/core/src/index.ts";
 import { createService } from "../netlify/server/service.ts";
 
 /**
@@ -54,6 +61,26 @@ export function createLifecycle(a: Adapters): Record<Step, (i: StepInput) => Pro
   /** Out before charging. A payment that may still turn into a hold is left for the release step. */
   const drop = (s: Share) => store.setShareState(s, ["OPEN", "RETRY"], s.payment_id ? "RELEASE_DUE" : "DROPPED");
 
+  /** Refunds any Bilt page the member left open and paid later. Returns how many could still be paid. */
+  async function returnStrays(s: Share) {
+    const open: string[] = [];
+    for (const id of s.stray_payments ?? []) {
+      if (id === s.payment_id && s.state !== "DROPPED") continue;
+      try {
+        const pay = paymentsFor(a, id);
+        const status = await pay.getStatus(id);
+        if (status === "paid") await pay.refund(id, "full", `refund_${id}`);
+        else if (status !== "failed" && status !== "refunded") open.push(id);
+      } catch (e) {
+        console.error("stray payment", id, e instanceof Error ? e.message : e);
+        open.push(id);
+      }
+    }
+    if (open.length !== (s.stray_payments ?? []).length)
+      await store.setShareState(s, [s.state], s.state, { stray_payments: open });
+    return open.length;
+  }
+
   return {
     /** Closes the pod, waits out card retries, then checks the minimum. Runs again after each wait. */
     async lock(i) {
@@ -63,7 +90,7 @@ export function createLifecycle(a: Adapters): Record<Step, (i: StepInput) => Pro
         if (!i.force && at.getTime() < Date.parse(pod.closes_at)) return "skip";
         // Anyone whose hold just went through still counts.
         for (const s of await shares(i.pod_id))
-          if (s.state === "OPEN" && s.payment_id)
+          if (s.payment_id && (s.state === "OPEN" || isBiltPayment(s.payment_id)))
             await service.paymentChanged({ ...s, payment_id: s.payment_id }).catch((e) => console.error("settle", e));
         await store.setPodStatus(pod, ["OPEN"], "LOCKED", i.run_id);
         const until = new Date(at.getTime() + GRACE_MS).toISOString();
@@ -85,7 +112,7 @@ export function createLifecycle(a: Adapters): Record<Step, (i: StepInput) => Pro
       );
       if (waiting.length) {
         for (const s of waiting)
-          if (s.state === "OPEN" && s.payment_id)
+          if (s.payment_id && (s.state === "OPEN" || isBiltPayment(s.payment_id)))
             await service.paymentChanged({ ...s, payment_id: s.payment_id }).catch((e) => console.error("settle", e));
         return "wait";
       }
@@ -104,7 +131,7 @@ export function createLifecycle(a: Adapters): Record<Step, (i: StepInput) => Pro
       if (pod.status !== "CHARGING") return "skip";
       for (const s of await shares(i.pod_id)) {
         if (s.state !== "HELD" || !s.payment_id) continue;
-        const pay = paymentsFor(a.whop, s.payment_id);
+        const pay = paymentsFor(a, s.payment_id);
         let status;
         try {
           status = (await pay.capture(s.payment_id, `capture_${s.share_id}`)).status;
@@ -196,6 +223,7 @@ export function createLifecycle(a: Adapters): Record<Step, (i: StepInput) => Pro
           inOrder.reduce((n, s) => n + s.saved_cents, 0),
         );
       for (const s of inOrder) await a.notifier.send(s.user_id, `Your groceries are ordered: ${pod.window_label}.`);
+      await emailConfirmations(a, pod, inOrder);
       return "release";
     },
 
@@ -210,7 +238,7 @@ export function createLifecycle(a: Adapters): Record<Step, (i: StepInput) => Pro
         try {
           if (s.state === "OPEN" || s.state === "RETRY") await drop(s);
           if (!s.payment_id || (s.state !== "HELD" && s.state !== "CHARGED")) continue;
-          const pay = paymentsFor(a.whop, s.payment_id);
+          const pay = paymentsFor(a, s.payment_id);
           // A capture that timed out can leave a HELD share that Whop has really charged.
           const taken = s.state === "CHARGED" || (await pay.getStatus(s.payment_id)) === "paid";
           if (taken) await pay.refund(s.payment_id, "full", `refund_${s.share_id}`);
@@ -240,10 +268,11 @@ export function createLifecycle(a: Adapters): Record<Step, (i: StepInput) => Pro
     async release(i) {
       let left = 0;
       for (const s of await shares(i.pod_id)) {
+        left += await returnStrays(s);
         if (s.state !== "RELEASE_DUE") continue;
         try {
           if (s.payment_id) {
-            const pay = paymentsFor(a.whop, s.payment_id);
+            const pay = paymentsFor(a, s.payment_id);
             let status = await pay.getStatus(s.payment_id);
             if (status === "authorized") ({ status } = await pay.void(s.payment_id, `void_${s.share_id}`));
             if (status === "paid") {
@@ -264,7 +293,11 @@ export function createLifecycle(a: Adapters): Record<Step, (i: StepInput) => Pro
       }
       if (!left) return "done";
       if (Date.now() - Date.parse(i.started_at) < RELEASE_PATIENCE_MS) return "wait";
-      console.error("gave up releasing; Whop drops uncaptured holds by itself within days", i.pod_id, left);
+      console.error(
+        "gave up releasing; Whop drops holds by itself within days, but check Bilt for a late payment",
+        i.pod_id,
+        left,
+      );
       return "done";
     },
   };
@@ -293,6 +326,37 @@ export async function runLifecycle(
     if (next === "skip" || next === "done") return path;
     if (next === "wait") await sleep(step === "release" ? 120_000 : 15_000);
     else step = next;
+  }
+}
+
+/** One email per member, sent after the pod is confirmed. A failed email is logged, never undoes the order. */
+async function emailConfirmations(a: Adapters, pod: Pod, inOrder: Share[]) {
+  const ref = (await a.store.getOrder(pod.pod_id))?.session_id ?? pod.pod_id;
+  for (const [n, s] of inOrder.entries()) {
+    try {
+      const m = await a.store.getMember(s.user_id);
+      const to = m?.email ?? (s.user_id === DEMO_USER_ID ? a.cfg.EMAIL_TO_OVERRIDE : undefined);
+      if (!m || !to) continue;
+      await a.mailer.send(
+        orderConfirmedEmail({
+          to,
+          name: m.name,
+          window: pod.window_label,
+          dropoff: m.dropoff,
+          bag_no: n + 1,
+          items: s.lines,
+          subtotal_cents: s.subtotal_cents,
+          fee_cents: s.fee_cents,
+          paid_cents: s.pay_cents,
+          saved_cents: s.saved_cents,
+          order_ref: ref,
+          shared: pod.kind === "shared",
+          paid_with: isBiltPayment(s.payment_id) ? "Bilt" : "your card",
+        }),
+      );
+    } catch (e) {
+      console.error("order email failed", s.user_id, e instanceof Error ? e.message : e);
+    }
   }
 }
 

@@ -1,4 +1,6 @@
 import {
+  isBiltPayment,
+  paymentsFor,
   ConflictError,
   type Adapters,
   type HoldResult,
@@ -79,6 +81,12 @@ const CATEGORIES = [
 ];
 const BUY_AGAIN = ["oat-milk", "bananas", "large-eggs", "coffee-beans", "sourdough-loaf", "greek-yogurt"];
 
+/** A card token from Whop's form, or "bilt" to pay on Bilt's page. */
+export interface HowToPay {
+  method?: "card" | "bilt";
+  token?: string;
+}
+
 export function createService(
   a: Adapters,
   closer: PodCloser | null = a.closer,
@@ -86,6 +94,11 @@ export function createService(
   startVisit?: (j: BrandVisit) => void | Promise<void>,
 ) {
   const { store, whop } = a;
+  /**
+   * Simulated payments are only for local data. Real ones need refunds to work, and the AWS workflow that does them
+   * doesn't have Bilt's keys yet, so Bilt is only offered when carts close inside this server.
+   */
+  const biltOffered = a.biltPay.mode === "live" ? !a.closer : a.cfg.DATA_MODE === "mock";
   let products: Promise<Map<string, Product>> | undefined;
   const catalog = () =>
     (products ??= store.listProducts().then(
@@ -305,7 +318,8 @@ export function createService(
 
   /** Moves an OPEN share to match what Whop says. Safe to call repeatedly. */
   async function settle(s: Share, payment_id: string, status: PaymentStatus) {
-    if (status === "authorized") await confirmHold(s, payment_id);
+    // Cards are held and Bilt payments are already paid. Either way the member is now in.
+    if (status === "authorized" || (status === "paid" && isBiltPayment(payment_id))) await confirmHold(s, payment_id);
     else if (status === "failed" || status === "voided") await failShare(s);
     else if (status === "paid") {
       console.error("payment was charged instead of held", s.share_id);
@@ -313,8 +327,11 @@ export function createService(
     }
   }
   async function refresh(s: Share): Promise<PaymentStatus | null> {
-    if (s.state !== "OPEN" || !s.payment_id) return null;
-    const status = await whop.getStatus(s.payment_id);
+    // A Bilt page stays open after the member backs out, so they may still have finished paying there.
+    const reopened = s.state === "RETRY" && isBiltPayment(s.payment_id);
+    if ((s.state !== "OPEN" && !reopened) || !s.payment_id) return null;
+    const status = await paymentsFor(a, s.payment_id).getStatus(s.payment_id);
+    if (reopened && status !== "paid") return status;
     try {
       await settle(s, s.payment_id, status);
     } catch (e) {
@@ -326,16 +343,41 @@ export function createService(
   /** Before a second attempt, makes sure the first can't also end up holding money. */
   async function clearUnsettled(user_id: string, pod_id: string) {
     const s = await store.getShare(pod_id, user_id);
-    if (s?.state !== "OPEN") return;
+    if (!s) return;
+    if (isBiltPayment(s.payment_id)) return leaveBilt(s);
+    if (s.state !== "OPEN") return;
     const status = await refresh(s);
     const abandoned =
       status === "requires_action" || (status === null && (await now()).getTime() - Date.parse(s.joined_at) > 60_000);
     if (abandoned) await failShare(s);
     else if (status === null || status === "pending")
-      throw new ApiError(409, "payment_pending", "We're still checking your card. Give it a few seconds.", true);
+      throw new ApiError(409, "payment_pending", "We're still checking your payment. Give it a few seconds.", true);
   }
 
-  async function pay(m: Member, pod: Pod, token?: string) {
+  /** Counts a Bilt payment if it was finished. Otherwise lets go of it; the workflow refunds it if it's ever paid. */
+  async function leaveBilt(s: Share) {
+    if (s.state !== "OPEN" && s.state !== "RETRY") return;
+    // If Bilt can't be reached, the member can still pay by card.
+    const status = await refresh(s).catch((e) => console.error("Bilt status failed", s.share_id, e?.message));
+    if (status === "paid") return;
+    const stray_payments = [...(s.stray_payments ?? []), s.payment_id!];
+    await store.setShareState(s, ["OPEN", "RETRY"], "DROPPED", { stray_payments }).catch((e) => {
+      if (!(e instanceof ConflictError)) throw e;
+    });
+  }
+  /** A Bilt page left open for another cart must not become a second order when this one is paid. */
+  async function leaveOtherBilt(m: Member, pod_id: string) {
+    const others = (await store.listPods(m.building_hash)).filter(
+      (p) => p.pod_id !== pod_id && (p.status === "OPEN" || p.status === "LOCKED"),
+    );
+    for (const s of await Promise.all(others.map((p) => store.getShare(p.pod_id, m.user_id))))
+      if (s && isBiltPayment(s.payment_id)) await leaveBilt(s);
+  }
+
+  async function pay(m: Member, pod: Pod, how: HowToPay = {}) {
+    const bilt = how.method === "bilt";
+    if (bilt && !biltOffered) throw new ApiError(400, "not_available", "Pay with Bilt isn't available yet.");
+    await leaveOtherBilt(m, pod.pod_id);
     const c = await cart(m.user_id);
     if (!c.lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
     if (c.needs_review) throw new ApiError(409, "review_needed", "Review the items that were added for you first.");
@@ -354,6 +396,8 @@ export function createService(
         ? { fee_cents: c.alone.fees_cents, pay_cents: c.alone.total_cents, saved_cents: 0 }
         : quoteShare(subtotal, pod);
     await clearUnsettled(m.user_id, pod.pod_id);
+    const prior = await store.getShare(pod.pod_id, m.user_id);
+    const strays = prior?.stray_payments ?? [];
     const share: Share = {
       share_id: newId("shr"),
       pod_id: pod.pod_id,
@@ -371,6 +415,7 @@ export function createService(
       saved_cents: q.saved_cents,
       state: "OPEN",
       payment_id: null,
+      ...(strays.length && { stray_payments: strays }),
       retry_until: grace,
       refunded_cents: 0,
       joined_at: at.toISOString(),
@@ -385,17 +430,26 @@ export function createService(
     }
     let hold: HoldResult;
     try {
-      hold = await whop.createHold({
-        share_id: share.share_id,
-        pod_id: pod.pod_id,
-        amount_cents: share.pay_cents,
-        idempotency_key: `hold_${share.share_id}`,
-        ...(token && { confirmation_token: token }),
-      });
+      hold = bilt
+        ? await a.biltPay.createPayment(share, pod.kind)
+        : await whop.createHold({
+            share_id: share.share_id,
+            pod_id: pod.pod_id,
+            amount_cents: share.pay_cents,
+            idempotency_key: `hold_${share.share_id}`,
+            ...(how.token && { confirmation_token: how.token }),
+          });
     } catch (e) {
       console.error("hold failed", share.share_id, e instanceof Error ? e.message : e);
       await failShare(share);
-      throw new ApiError(409, "payment_failed", "We couldn't place a hold on your card. Please try again.", true);
+      throw new ApiError(
+        409,
+        "payment_failed",
+        bilt
+          ? "We couldn't reach Bilt. Try again, or pay by card."
+          : "We couldn't place a hold on your card. Please try again.",
+        true,
+      );
     }
     try {
       await store.setShareState(share, ["OPEN"], "OPEN", { payment_id: hold.payment_id });
@@ -403,7 +457,7 @@ export function createService(
       if (!(e instanceof ConflictError)) throw e;
       // The cart closed while Whop was answering. Hand the hold to the workflow to release.
       await store.setShareState(share, ["DROPPED"], "RELEASE_DUE", { payment_id: hold.payment_id });
-      throw new ApiError(409, "cart_closed", "That cart just closed. Your hold will be released.", true);
+      throw new ApiError(409, "cart_closed", "That cart just closed. Any payment will be returned.", true);
     }
     if (hold.amount_cents !== null && hold.amount_cents !== share.pay_cents) {
       console.error("hold amount mismatch", share.share_id, hold.amount_cents, share.pay_cents);
@@ -413,7 +467,7 @@ export function createService(
     let status = hold.status;
     for (let i = 0; status === "pending" && i < 8; i++) {
       await new Promise((r) => setTimeout(r, 750));
-      status = await whop.getStatus(hold.payment_id);
+      status = await paymentsFor(a, hold.payment_id).getStatus(hold.payment_id);
     }
     await settle(share, hold.payment_id, status);
     return {
@@ -435,7 +489,7 @@ export function createService(
       share: serializeOwnShare(share, user_id),
       dropoff: m.dropoff,
       // The seeded card is sample data, so never show it next to a real hold.
-      card: whop.mode === "mock" ? m.card : null,
+      card: whop.mode === "mock" && !isBiltPayment(share.payment_id) ? m.card : null,
       bilt_points_estimate: pointsEstimate(share.pay_cents),
     };
   }
@@ -484,6 +538,8 @@ export function createService(
       const m = await member(user_id);
       return {
         mode: whop.mode,
+        /** Null when members can only pay by card. */
+        bilt: biltOffered ? a.biltPay.mode : null,
         account_id: whop.accountId,
         environment: "sandbox" as const,
         // Whop needs a full billing address for cards. This one is a placeholder for the demo building;
@@ -526,8 +582,8 @@ export function createService(
       return {
         building: m.building_name,
         unit: m.unit,
-        /** Until Bilt sign-in is live, everyone is the same sample member, and the app says so. */
-        demo_account: a.bilt.mode === "mock",
+        /** The sample resident says so; a member who signed in with Bilt sees their own lease. */
+        demo_account: m.demo,
         open_carts: (await openPods(m, at)).length,
         saved: {
           month: at.toLocaleDateString("en-US", { month: "short", timeZone: "America/New_York" }),
@@ -574,20 +630,32 @@ export function createService(
       return cart(user_id);
     },
     matches,
-    async makeWhole(user_id: string, pod_id: string, token?: string) {
+    /** Where to send this member to finish their own Bilt payment, or null if there's nothing left to pay. */
+    async biltPayUrl(user_id: string, pod_id: string) {
+      const m = await member(user_id);
+      const before = await store.getShare(pod_id, user_id);
+      if (before) await refresh(before);
+      const [s, pod] = await Promise.all([store.getShare(pod_id, user_id), store.getPod(m.building_hash, pod_id)]);
+      if (!s || !pod || s.state !== "OPEN" || !isBiltPayment(s.payment_id)) return null;
+      const url = await a.biltPay.payUrl(s, pod.kind);
+      // Bilt won't open the same page twice. Let them start a new payment; this one is refunded if it's ever paid.
+      if (!url) await failShare(s);
+      return url;
+    },
+    async makeWhole(user_id: string, pod_id: string, how?: HowToPay) {
       const m = await member(user_id);
       const pod = await store.getPod(m.building_hash, pod_id);
       if (!pod || pod.kind !== "shared") throw new ApiError(404, "not_found", "We couldn't find that cart.");
-      return pay(m, pod, token);
+      return pay(m, pod, how);
     },
-    async schedule(user_id: string, window_id: string, token?: string) {
+    async schedule(user_id: string, window_id: string, how?: HowToPay) {
       const [m, at, c] = await Promise.all([member(user_id), now(), cart(user_id)]);
       const w = upcomingWindows(at).find((x) => x.id === window_id);
       if (!w) throw new ApiError(400, "bad_window", "That time is no longer available. Pick another.");
       if (!c.lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
-      return pay(m, await openPod(m, w, at), token);
+      return pay(m, await openPod(m, w, at), how);
     },
-    async checkoutAlone(user_id: string, token?: string) {
+    async checkoutAlone(user_id: string, how?: HowToPay) {
       const [m, at, c] = await Promise.all([member(user_id), now(), cart(user_id)]);
       if (!c.lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
       const soon = new Date(at.getTime() + 10 * 60_000).toISOString();
@@ -612,7 +680,7 @@ export function createService(
       };
       await store.createPod(pod);
       await scheduleClose(pod);
-      return pay(m, pod, token);
+      return pay(m, pod, how);
     },
     async prompt(user_id: string, text: string) {
       await member(user_id);

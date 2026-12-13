@@ -1,18 +1,23 @@
-import { createAdapters, type Adapters } from "../../packages/adapters/src/index.ts";
-import { BrandIdSchema, DEMO_BUILDING, DEMO_USER_ID } from "../../packages/core/src/index.ts";
+import { createAdapters, type Adapters, type PodCloser } from "../../packages/adapters/src/index.ts";
+import { BrandIdSchema, DEMO_BUILDING } from "../../packages/core/src/index.ts";
 import { Hono } from "hono";
 import { z } from "zod";
-import { localCloser } from "../../workers/lifecycle.ts";
 import { runBrandVisit } from "../../workers/brands.ts";
+import { localCloser } from "../../workers/lifecycle.ts";
 import { runPrompt } from "../../workers/prompt.ts";
 import { ApiError, createService, type Service } from "./service.ts";
+import { authRoutes, whoIs } from "./auth.ts";
 
 const Qty = z.number().int().min(0).max(50);
 const Id = z.string().min(1).max(80);
-const Token = z.string().min(1).max(500).optional();
+const How = { confirmation_token: z.string().min(1).max(500).optional(), method: z.enum(["card", "bilt"]).optional() };
+const how = (b: { confirmation_token?: string; method?: "card" | "bilt" }) => ({
+  token: b.confirmation_token,
+  method: b.method,
+});
 
 export function createApp(load: () => Promise<Adapters> = createAdapters) {
-  let ready: Promise<{ a: Adapters; s: Service }> | undefined;
+  let ready: Promise<{ a: Adapters; s: Service; closer: PodCloser }> | undefined;
   const deps = () =>
     (ready ??= load().then(
       async (a) => {
@@ -23,6 +28,7 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
             await closer.schedule(p, new Date(Date.parse(p.closes_at) - (await a.store.getClockOffset())));
         return {
           a,
+          closer,
           s: createService(
             a,
             closer,
@@ -54,10 +60,14 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
     const modes = Object.fromEntries(Object.entries(cfg).filter(([k]) => k.endsWith("_MODE")));
     return c.json({ ok: true, products: (await store.listProducts()).length, modes });
   });
+  authRoutes(app, deps);
   app.use("/api/*", async (c, next) => {
-    const { s } = await deps();
-    // Until Bilt sign-in is live, everyone is the demo member. createAdapters refuses BILT_MODE=live until then.
-    c.set("user", DEMO_USER_ID);
+    const { a, s } = await deps();
+    // The member from the signed Bilt session; in BILT_MODE=mock, the sample resident. "" reads as signed out.
+    const { user, locked } = await whoIs(a, c.req.header("cookie"));
+    if (locked)
+      return c.json({ error: { code: "locked", message: "Enter your passcode to open Pod.", retryable: false } }, 401);
+    c.set("user", user);
     c.set("s", s);
     c.header("Cache-Control", "no-store");
     await next();
@@ -78,16 +88,16 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
   app.post("/api/cart/keep-all", async (c) => c.json(await c.var.s.keepAll(c.var.user)));
   app.get("/api/cart/matches", async (c) => c.json(await c.var.s.matches(c.var.user)));
   app.post("/api/cart/make-whole", async (c) => {
-    const b = z.object({ pod_id: Id, confirmation_token: Token }).parse(await c.req.json());
-    return c.json(await c.var.s.makeWhole(c.var.user, b.pod_id, b.confirmation_token));
+    const b = z.object({ pod_id: Id, ...How }).parse(await c.req.json());
+    return c.json(await c.var.s.makeWhole(c.var.user, b.pod_id, how(b)));
   });
   app.post("/api/cart/schedule", async (c) => {
-    const b = z.object({ window: Id, confirmation_token: Token }).parse(await c.req.json());
-    return c.json(await c.var.s.schedule(c.var.user, b.window, b.confirmation_token));
+    const b = z.object({ window: Id, ...How }).parse(await c.req.json());
+    return c.json(await c.var.s.schedule(c.var.user, b.window, how(b)));
   });
   app.post("/api/cart/checkout-alone", async (c) => {
-    const b = z.object({ confirmation_token: Token }).parse(await c.req.json());
-    return c.json(await c.var.s.checkoutAlone(c.var.user, b.confirmation_token));
+    const b = z.object({ ...How }).parse(await c.req.json());
+    return c.json(await c.var.s.checkoutAlone(c.var.user, how(b)));
   });
   app.get("/api/payments/config", async (c) => c.json(await c.var.s.paymentConfig(c.var.user)));
   app.post("/api/prompt", async (c) => {
@@ -116,7 +126,42 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
   });
   app.get("/api/pods/mine", async (c) => c.json(await c.var.s.myPods(c.var.user)));
   app.get("/api/orders/:pod_id", async (c) => c.json(await c.var.s.order(c.var.user, c.req.param("pod_id"))));
+  /**
+   * Local demo only: close one of the member's building carts now instead of at its deadline. Off unless the data is
+   * in memory, no AWS workflow is set up, and the request comes from this machine.
+   */
+  app.post("/api/dev/close/:pod_id", async (c) => {
+    const { a, closer } = await deps();
+    const host = (c.req.header("x-forwarded-host") ?? new URL(c.req.url).host).split(":")[0];
+    if (a.cfg.DATA_MODE !== "mock" || a.closer || !["localhost", "127.0.0.1"].includes(host ?? ""))
+      return c.json({ error: { code: "not_found", message: "Not found", retryable: false } }, 404);
+    const m = await a.store.getMember(c.var.user);
+    if (!m) throw new ApiError(401, "signed_out", "Sign in to continue.");
+    const pod_id = c.req.param("pod_id");
+    if (!(await a.store.getPod(m.building_hash, pod_id))) throw new ApiError(404, "not_found", "No such cart.");
+    await closer.closeNow({ building_hash: m.building_hash, pod_id, force: true });
+    return c.json({ ok: true, closing: pod_id, watch: `/orders/${pod_id}` });
+  });
+  /** Sends the member to Bilt to pay for their own share. A full page load, so the one-time link is never in our JSON. */
+  app.get("/api/orders/:pod_id/pay-bilt", async (c) => {
+    const pod_id = c.req.param("pod_id");
+    const back = `/orders/${encodeURIComponent(pod_id)}`;
+    try {
+      return c.redirect((await c.var.s.biltPayUrl(c.var.user, pod_id)) ?? back);
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+      console.error("Bilt pay link failed:", (e as Error).message);
+      return c.redirect(`${back}?bilt=unreachable`);
+    }
+  });
   app.get("/api/savings", async (c) => c.json(await c.var.s.savings(c.var.user)));
   app.all("*", (c) => c.json({ error: { code: "not_found", message: "Not found", retryable: false } }, 404));
-  return Object.assign(app, { service: async () => (await deps()).s });
+  return Object.assign(app, {
+    service: async () => (await deps()).s,
+    /** "" when signed out or locked, so the live socket only serves an open session. */
+    userFor: async (req: Request) => {
+      const { user, locked } = await whoIs((await deps()).a, req.headers.get("cookie"));
+      return locked ? "" : user;
+    },
+  });
 }

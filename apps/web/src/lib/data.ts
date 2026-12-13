@@ -12,6 +12,8 @@ export type BrandDeal = {
   /** Optional photo, e.g. '/brands/sephora.jpg' in /public. Falls back to art. */
   image?: string;
   imagePosition?: string;
+  /** The image is a full banner, so no heart is drawn over it. */
+  banner?: boolean;
   art: ArtKey;
   tint: string;
 } & (
@@ -24,6 +26,8 @@ export const BRAND_CATEGORIES: ("All" | BrandCategory)[] = ["All", "Fashion", "B
 export const BRAND_DEALS: BrandDeal[] = [
   {
     id: "sephora",
+    image: "/brands/sephora.webp",
+    banner: true,
     name: "Sephora",
     category: "Beauty",
     offer: "Free shipping at $50",
@@ -32,10 +36,10 @@ export const BRAND_DEALS: BrandDeal[] = [
     goal: 50,
     art: "lipstick",
     tint: "#FBE3E6",
-    imagePosition: "center 70%",
   },
   {
     id: "american-eagle",
+    image: "/brands/american-eagle.webp",
     name: "American Eagle",
     category: "Fashion",
     offer: "20% off orders of $75+",
@@ -47,6 +51,7 @@ export const BRAND_DEALS: BrandDeal[] = [
   },
   {
     id: "adidas",
+    image: "/brands/adidas.webp",
     name: "adidas",
     category: "Fashion",
     offer: "30% off full price at $100",
@@ -58,6 +63,8 @@ export const BRAND_DEALS: BrandDeal[] = [
   },
   {
     id: "uniqlo",
+    image: "/brands/uniqlo.webp",
+    banner: true,
     name: "Uniqlo",
     category: "Fashion",
     offer: "10% off and free shipping at $150",
@@ -69,6 +76,7 @@ export const BRAND_DEALS: BrandDeal[] = [
   },
   {
     id: "hollister",
+    image: "/brands/hollister.webp",
     name: "Hollister",
     category: "Fashion",
     offer: "Extra 10% off at $60",
@@ -80,6 +88,7 @@ export const BRAND_DEALS: BrandDeal[] = [
   },
   {
     id: "amc",
+    image: "/brands/amc.webp",
     name: "AMC Theatres",
     category: "Going out",
     offer: "Up to 50% off for groups of 4",

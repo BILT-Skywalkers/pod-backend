@@ -1,6 +1,7 @@
 /* Loading splash: the mark draws itself while Pod confirms your building. */
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { api, RequestError } from "../lib/api.ts";
 
 const CYCLE_MS = 4800;
 /** Leave once the last ring has filled and the caption has settled (88% of the cycle). */
@@ -17,8 +18,17 @@ export function Splash({
 
   useEffect(() => {
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const t = window.setTimeout(() => navigate(next, { replace: true }), reduce ? 1200 : HOLD_MS);
-    return () => window.clearTimeout(t);
+    // Wait for both the animation and the building. Signed out (Bilt sign-in failed or expired) goes back.
+    let gone = false;
+    const shown = new Promise((r) => window.setTimeout(r, reduce ? 1200 : HOLD_MS));
+    const home = api("/home").then(
+      () => next,
+      (e) => (e instanceof RequestError && e.code === "signed_out" ? "/sign-in?error=signed_out" : next),
+    );
+    void Promise.all([home, shown]).then(([to]) => !gone && navigate(to, { replace: true }));
+    return () => {
+      gone = true;
+    };
   }, [navigate, next]);
 
   return (

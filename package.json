@@ -50,6 +50,7 @@
     "@aws-sdk/client-sfn": "^3.1189.0",
     "@aws-sdk/client-sqs": "^3.1189.0",
     "@aws-sdk/lib-dynamodb": "^3.1189.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@netlify/server": "^0.2.1",
     "@whop/sdk": "^2.8.1",
     "hono": "^5.0.2",
