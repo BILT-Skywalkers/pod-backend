@@ -59,7 +59,7 @@ export function BrandLink() {
             <span className="field__box">
               <LinkIcon size={18} color="#6B6B6B" />
               <input
-                type="url"
+                type="text"
                 inputMode="url"
                 autoComplete="off"
                 value={url}
