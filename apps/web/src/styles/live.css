@@ -623,3 +623,74 @@ a.promo-dark {
   font-size: 20px;
   cursor: pointer;
 }
+
+/* Browse carts */
+.open-cart {
+  margin-top: 14px;
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+.open-cart__top,
+.open-cart__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.plan {
+  margin: 22px 0 24px;
+}
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  justify-items: center;
+  gap: 4px;
+  margin-top: 12px;
+}
+.calendar__month {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-bottom: 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.calendar__head {
+  font-size: 12px;
+  color: var(--pod-muted);
+}
+.calendar__day {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 20px;
+  background: none;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--pod-ink);
+  cursor: pointer;
+}
+.calendar__day:disabled {
+  font-weight: 400;
+  color: #b5b5b5;
+  cursor: default;
+}
+.calendar__day.is-picked {
+  background: var(--pod-yellow);
+}
+.plan__time {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 16px 0 12px;
+  font-size: 15px;
+}
+.plan__time select {
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--pod-line);
+  border-radius: 12px;
+  background: var(--pod-paper);
+  font: inherit;
+  color: var(--pod-ink);
+}

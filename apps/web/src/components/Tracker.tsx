@@ -1,11 +1,11 @@
 import type { Order } from "../lib/api.ts";
 import { useEffect, useState } from "react";
-import { time, usd } from "../lib/format.ts";
+import { timeOf, usd } from "../lib/format.ts";
 
 type Step = { name: string; note: string; done: boolean; countdown?: boolean };
 
 /** Every step comes from the server. Delivery is only a plan: the store doesn't report it back, so it's never "done". */
-export function steps({ pod, share, kind }: Order): Step[] {
+export function steps({ pod, share, kind, closes_in_s }: Order): Step[] {
   const bilt = share.paid_with === "bilt";
   const charged = share.state === "CHARGED" || share.state === "PARTLY_REFUNDED";
   const ordered = pod.status === "ORDERED" || pod.status === "CONFIRMED";
@@ -29,7 +29,7 @@ export function steps({ pod, share, kind }: Order): Step[] {
         : !open
           ? "Charging now"
           : kind === "shared"
-            ? `At ${time(pod.closes_at)}, at closing`
+            ? `${timeOf(pod.closes_at, closes_in_s)}, at closing`
             : "When your order is placed",
       done: charged,
       countdown: open && kind === "shared",

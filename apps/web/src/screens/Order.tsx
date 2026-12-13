@@ -7,7 +7,7 @@ import { Loading, Notice } from "../components/Status.tsx";
 import { Tracker } from "../components/Tracker.tsx";
 import { ActionStack, BackLink, Button, ButtonLink, DetailRow, Screen } from "../components/ui.tsx";
 import type { Order as Data } from "../lib/api.ts";
-import { time, usd } from "../lib/format.ts";
+import { timeOf, usd } from "../lib/format.ts";
 import { useLivePods } from "../lib/live.ts";
 import { useApi } from "../lib/useApi.ts";
 
@@ -154,7 +154,7 @@ export function Order() {
       </div>
       {share.state === "HELD" && !alone && pod.status === "OPEN" && pod.needed_cents > 0 && (
         <div style={{ marginTop: 14, fontSize: 13, lineHeight: 1.45, color: "#6B6B6B" }}>
-          If the cart doesn't fill by {time(pod.closes_at)},{" "}
+          If the cart doesn't fill by {timeOf(pod.closes_at, o.closes_in_s)},{" "}
           {bilt ? "we refund you through Bilt" : "your hold is released"} automatically.
         </div>
       )}

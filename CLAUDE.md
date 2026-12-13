@@ -9,7 +9,7 @@ Pod is a grocery app for Bilt buildings. Neighbors shop on their own, then tap *
 4. `docs/pod-plan.md` — the full product/backend plan (Pod matching, payments, pod_id glue, data model, API, risks). Diagrams in it are stripped; the text is complete.
 
 ## Words
-- UI says **building cart**; code says **pod** (`pod_id`). The one button is **Make a whole** (`POST /api/cart/make-whole`). Other buttons: **Check out alone**, **Schedule for later**, **Start a new cart**.
+- UI says **building cart**; code says **pod** (`pod_id`). The one button is **Make a whole** (`POST /api/cart/make-whole`). Other buttons: **Check out alone**, **Browse carts** (open carts by date and time, or pick your own), **Start a new cart**.
 - A member's part of a pod is a **share** (`share_id`).
 
 ## Final architecture (differs from the plan doc in two ways — follow this)
@@ -63,7 +63,7 @@ npm workspaces; Node 20; Vitest for tests; zod for every external payload and ev
 
 ## Pod matching (pure function in packages/core, heavily tested)
 Candidates: open pods in the same building and store, closing ≥ 15 min from now, window acceptable to the member.
-`score = 2·completes + min(t+b, m)/m − 0.1·hours_to_close + 0.5·window_match` (t = pod total, b = member cart, m = minimum). Ties → older pod. Return best + up to 2 alternatives, plus "Schedule for later" and "Start a new cart" options. Re-run on every cart change until the share is held; then the share is pinned. Check out alone = a pod of one with the store's normal fees.
+`score = 2·completes + min(t+b, m)/m − 0.1·hours_to_close + 0.5·window_match` (t = pod total, b = member cart, m = minimum). Ties → older pod. Return best + up to 2 alternatives, plus "Browse carts" and "Start a new cart" options. Re-run on every cart change until the share is held; then the share is pinned. Check out alone = a pod of one with the store's normal fees.
 
 ## Bilt
 - **Member MCP**: OAuth (PKCE + state) sign-in, read lease/unit → HMAC-SHA256 of the normalized building address with `BUILDING_HASH_PEPPER` → `building_hash`. Tokens expire after 15 min; 60 calls/min per member; no polling. The callback must be the deployed Netlify URL (`/api/auth/bilt/callback`); `localhost:45454` only works on one laptop.

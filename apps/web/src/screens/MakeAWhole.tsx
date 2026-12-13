@@ -15,7 +15,7 @@ export function MakeAWhole() {
   const { data: m, error, load } = useApi<Matches>("/cart/matches", 5_000);
   useLivePods(m ? [m.best_match, ...m.open_carts].flatMap((o) => o?.pod_id ?? []) : [], load);
   const [problem, setProblem] = useState<string | null>(null);
-  const [open, setOpen] = useState<"later" | "new" | null>(null);
+  const [open, setOpen] = useState(false);
   const { start, busy, sheet } = usePay((message) => {
     setProblem(message);
     void load();
@@ -36,8 +36,8 @@ export function MakeAWhole() {
   };
   const join = (o: { pod_id: string; you_pay_cents: number }) =>
     pay("/cart/make-whole", { pod_id: o.pod_id }, o.you_pay_cents);
-  const times = (which: "later" | "new", choices: Matches["schedule"]["choices"]) =>
-    open === which && (
+  const times = (choices: Matches["new_cart"]["choices"]) =>
+    open && (
       <div className="times">
         {choices.map((c) => (
           <Chip key={c.id} active={false} onClick={() => pay("/cart/schedule", { window: c.id }, c.you_pay_cents)}>
@@ -130,26 +130,27 @@ export function MakeAWhole() {
           amount={usd(o.saved_cents)}
         />
       ))}
-      {m.schedule.choices.length > 0 && (
-        <OptionRow
-          onClick={() => setOpen(open === "later" ? null : "later")}
-          icon={<Calendar />}
-          title="Schedule for later"
-          lines={["We match you to a cart for that time"]}
-          amount={`Up to ${usd(m.schedule.saved_up_to_cents)}`}
-        />
-      )}
-      {times("later", m.schedule.choices)}
+      <OptionRow
+        to="/cart/browse"
+        icon={<Calendar />}
+        title="Browse carts"
+        lines={[
+          m.browse.carts.length
+            ? `${m.browse.carts.length} open in your building, by date and time`
+            : "None open yet. Pick a date and time",
+        ]}
+        amount={`Up to ${usd(m.browse.saved_up_to_cents)}`}
+      />
       {m.new_cart.choices.length > 0 && (
         <OptionRow
-          onClick={() => setOpen(open === "new" ? null : "new")}
+          onClick={() => setOpen(!open)}
           icon={<Plus />}
           title="Start a new cart"
           lines={[`Open to neighbors for ${stay(m.new_cart.open_minutes)}, then ordered`]}
           amount={`Up to ${usd(m.new_cart.saved_up_to_cents)}`}
         />
       )}
-      {times("new", m.new_cart.choices)}
+      {times(m.new_cart.choices)}
     </Screen>
   );
 }

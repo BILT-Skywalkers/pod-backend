@@ -28,7 +28,10 @@ import {
   serializeOwnShare,
   serializePod,
   subtotalCents,
-  upcomingWindows,
+  pickableTimes,
+  pickedWindow,
+  deliveryTime,
+  startId,
   nextWindow,
   NEXT_WINDOW,
   joinLeadMs,
@@ -308,25 +311,21 @@ export function createService(
         free_delivery: q.free_delivery,
       };
     };
-    const windows = upcomingWindows(at);
     // One cart fills at a time: while a neighbor's is open to join, it's offered above instead of starting another.
     const starting = pods.some((p) => isNext(p) && joinable(p, at)) ? [] : [nextWindow(at, a.cfg.CART_WINDOW_MINUTES)];
-    const choice = (w: DeliveryWindow) => {
-      const into = pods.find((p) => sameWindow(p, w));
-      const you_pay_cents = into
-        ? quoteShareTaxed(c, into).pay_cents
-        : quoteShareTaxed(c, { total_cents: 0, free_delivery_at_cents: FREE_DELIVERY_CENTS }).pay_cents;
-      return { id: w.id, label: w.label, you_pay_cents };
-    };
+    const fresh = quoteShareTaxed(c, { total_cents: 0, free_delivery_at_cents: FREE_DELIVERY_CENTS });
+    const choice = (w: DeliveryWindow) => ({ id: w.id, label: w.label, you_pay_cents: fresh.pay_cents });
+    const browse = pods
+      .filter((p) => !mine.has(p.pod_id) && p.store === STORE && joinable(p, at))
+      .sort((x, y) => Date.parse(x.closes_at) - Date.parse(y.closes_at))
+      .map((p) => ({ ...option(p), starts: startId(p), delivery: deliveryTime(p) }));
     return {
       cart_subtotal_cents: subtotal,
       alone: c.alone,
       best_match: best && option(best.pod),
       open_carts: alternatives.map((x) => option(x.pod)),
-      schedule: {
-        choices: windows.filter((w) => w.slot !== "evening" || !pods.some((p) => sameWindow(p, w))).map(choice),
-        saved_up_to_cents: MAX_SAVING,
-      },
+      /** Every open cart in the building, soonest first, and the times to start one when none of them suit. */
+      browse: { carts: browse, days: pickableTimes(at), you_pay_cents: fresh.pay_cents, saved_up_to_cents: MAX_SAVING },
       new_cart: {
         choices: starting.map(choice),
         open_minutes: a.cfg.CART_WINDOW_MINUTES,
@@ -729,7 +728,7 @@ export function createService(
     },
     async schedule(user_id: string, window_id: string, how?: HowToPay) {
       const [m, at, c] = await Promise.all([member(user_id), now(), cart(user_id)]);
-      const w = [nextWindow(at, a.cfg.CART_WINDOW_MINUTES), ...upcomingWindows(at)].find((x) => x.id === window_id);
+      const w = window_id === NEXT_WINDOW ? nextWindow(at, a.cfg.CART_WINDOW_MINUTES) : pickedWindow(at, window_id);
       if (!w) throw new ApiError(400, "bad_window", "That time is no longer available. Pick another.");
       if (!c.lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
       return pay(m, await openPod(m, w, at), how);

@@ -52,12 +52,19 @@ describe("the demo, end to end", () => {
       free_delivery: true,
       saved_cents: 699,
     });
-    expect(m.schedule.choices.map((x: { label: string }) => x.label)).toEqual([
-      "Tonight, 9 to 10 PM",
-      "Tomorrow, 8 to 9 AM",
-      "Sun, 10 AM to 12 PM",
-      "Sat, 10 AM to 12 PM",
+    expect(m.browse.carts).toMatchObject([
+      {
+        pod_id: "pod_42",
+        delivery: { day: "Sat, Dec 12", hours: "8 to 9 PM" },
+        needed_cents: 1700,
+        you_pay_cents: 2446,
+      },
+      { pod_id: "pod_43", delivery: { day: "Sun, Dec 13", hours: "10 AM to 12 PM" }, needed_cents: 0 },
+      { pod_id: "pod_44", delivery: { day: "Mon, Dec 14", hours: "6 to 7 AM" } },
     ]);
+    expect(m.browse.days).toHaveLength(7);
+    expect(m.browse.days[0]).toMatchObject({ date: "2026-12-12", times: expect.arrayContaining(["18:30", "21:00"]) });
+    expect(m.browse.days[0].times).not.toContain("18:00");
     // 5 PM on the demo clock, open for two hours.
     expect(m.new_cart).toMatchObject({
       choices: [{ id: "next", label: "Tonight, 8 to 9 PM" }],
@@ -170,17 +177,24 @@ describe("paying", () => {
     expect(r).toMatchObject({ kind: "alone", share: { state: "HELD", pay_cents: 3045, saved_cents: 0 } });
     expect((await call("GET", "/api/home")).body.open_carts).toBe(3);
   });
-  it("schedules into an existing cart for that window, or opens one", async () => {
-    const choices = (await call("GET", "/api/cart/matches")).body.schedule.choices as { id: string; label: string }[];
-    const pick = (l: string) => choices.find((c) => c.label.startsWith(l))!.id;
-    expect((await call("POST", "/api/cart/schedule", { window: pick("Sun") })).body.pod.pod_id).toBe("pod_43");
+  it("starts a cart for the day and time a member picks, or joins the one already there", async () => {
+    const pick = (window: string) => call("POST", "/api/cart/schedule", { window });
+    expect((await pick("2026-12-13T10:00")).body.pod.pod_id).toBe("pod_43");
     await call("POST", "/api/cart/items", { product_id: "bananas" });
-    expect((await call("POST", "/api/cart/schedule", { window: pick("Tomorrow") })).body).toMatchObject({
+    expect((await pick("2026-12-15T18:30")).body).toMatchObject({
       share: { state: "HELD" },
-      pod: { total_cents: 199 },
+      pod: { total_cents: 199, window: "Tue, Dec 15, 6:30 to 7:30 PM", closes_at: "2026-12-15T22:30:00.000Z" },
     });
     expect((await call("GET", "/api/home")).body.open_carts).toBe(4);
-    expect((await call("POST", "/api/cart/schedule", { window: "2020-01-01T08" })).body.error.code).toBe("bad_window");
+    for (const bad of [
+      "2020-01-01T08:00",
+      "2026-12-12T18:00",
+      "2026-12-25T10:00",
+      "2026-12-15T18:37",
+      "2026-12-15",
+      "x",
+    ])
+      expect((await pick(bad)).body.error.code).toBe("bad_window");
   });
 });
 
