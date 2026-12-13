@@ -11,7 +11,7 @@ const part = (iso: string, what: Intl.DateTimeFormatOptions) =>
   new Date(iso).toLocaleDateString("en-US", { ...what, timeZone: "America/New_York" });
 
 export function Savings() {
-  const { data: s, error, load } = useApi<Data>("/savings");
+  const { data: s, error, load } = useApi<Data>("/savings", 5_000);
   if (!s)
     return (
       <Screen label="Savings" className="savings" overlay={<TabBar />}>

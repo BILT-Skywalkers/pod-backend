@@ -213,7 +213,9 @@ it("no endpoint exposes a neighbor's items or identity", async () => {
     )),
     await call("POST", "/api/cart/make-whole", { pod_id: "pod_42" }),
     ...(await Promise.all(
-      ["/api/pods/mine", "/api/orders/pod_42", "/api/orders/pod_43", "/api/savings"].map((p) => call("GET", p)),
+      ["/api/carts", "/api/pods/mine", "/api/orders/pod_42", "/api/orders/pod_43", "/api/savings"].map((p) =>
+        call("GET", p),
+      ),
     )),
   ];
   for (const r of out) for (const s of secrets) expect(r.text).not.toContain(s);

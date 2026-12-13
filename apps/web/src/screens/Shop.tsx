@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronDown, ChevronRight, Search } from "../components/Icon.tsx";
+import { ActiveOrders } from "../components/ActiveOrder.tsx";
 import { InfoSheet } from "../components/InfoSheet.tsx";
 import { PodLogo } from "../components/PodLogo.tsx";
 import { Photo, tint } from "../components/Product.tsx";
@@ -24,7 +25,7 @@ const CATEGORY_PHOTO: Record<string, string> = {
 };
 
 export function Shop() {
-  const { data: home, setData, error, load } = useApi<Home>("/home", 15_000);
+  const { data: home, setData, error, load } = useApi<Home>("/home", 5_000);
   const [address, setAddress] = useState(false);
   const [q, setQ] = useState("");
   const [category, setCategory] = useState<string | null>(null);
@@ -191,15 +192,20 @@ export function Shop() {
       )}
 
       {!searching && (
+        <div className="shop__active">
+          <ActiveOrders onChange={load} />
+        </div>
+      )}
+      {!searching && (
         <div className="stat-row">
-          <Link to={home.cart.count ? "/cart/whole" : "/cart"} className="stat-card stat-card--wide">
+          <Link to="/carts" className="stat-card stat-card--wide">
             <span className="stat-card__label">
               In your building <ChevronRight color="#111111" />
             </span>
             <span className="stat-card__value is-amber">
-              {home.open_carts} {home.open_carts === 1 ? "cart" : "carts"} open
+              {home.open_carts ? `${home.open_carts} ${home.open_carts === 1 ? "cart" : "carts"} open` : "No carts yet"}
             </span>
-            <span className="stat-card__foot">Join one at checkout</span>
+            <span className="stat-card__foot">{home.open_carts ? "Join one at checkout" : "Start one"}</span>
           </Link>
           <Link to="/savings" className="stat-card">
             <span className="stat-card__label">

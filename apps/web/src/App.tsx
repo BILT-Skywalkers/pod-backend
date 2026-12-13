@@ -10,6 +10,7 @@ import { Notices } from "./components/Notices.tsx";
 import { Shop } from "./screens/Shop.tsx";
 import { Cart } from "./screens/Cart.tsx";
 import { MakeAWhole } from "./screens/MakeAWhole.tsx";
+import { Carts } from "./screens/Carts.tsx";
 import { BrowseCarts } from "./screens/BrowseCarts.tsx";
 import { Order } from "./screens/Order.tsx";
 import { Orders } from "./screens/Orders.tsx";
@@ -31,6 +32,7 @@ const TITLES: Record<string, string> = {
   "/cart": "Cart",
   "/cart/whole": "Make a whole",
   "/cart/browse": "Browse carts",
+  "/carts": "Carts in your building",
   "/orders": "Orders",
   "/savings": "Savings",
   "/shops": "Shops",
@@ -83,6 +85,7 @@ export default function App() {
           <Route path="/cart" element={<Cart />} />
           <Route path="/cart/whole" element={<MakeAWhole />} />
           <Route path="/cart/browse" element={<BrowseCarts />} />
+          <Route path="/carts" element={<Carts />} />
           <Route path="/orders" element={<Orders />} />
           <Route path="/orders/:podId" element={<Order />} />
           <Route path="/savings" element={<Savings />} />

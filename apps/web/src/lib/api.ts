@@ -9,6 +9,7 @@ export type PaymentConfig = Out<"paymentConfig">;
 export type Placed = Out<"makeWhole">;
 export type Savings = Out<"savings">;
 export type MyPods = Out<"myPods">;
+export type Carts = Out<"carts">;
 export type Prompt = Out<"prompt">;
 export type Visit = Out<"brandVisit">;
 export type Brand = ReturnType<Service["brands"]>[number];

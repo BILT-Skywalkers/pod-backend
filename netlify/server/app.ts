@@ -138,6 +138,7 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
     const b = z.object({ source_url: z.string().max(500), option_id: Id }).parse(await c.req.json());
     return c.json(await c.var.s.addFromBrand(c.var.user, c.req.param("id"), b.source_url, b.option_id));
   });
+  app.get("/api/carts", async (c) => c.json(await c.var.s.carts(c.var.user)));
   app.get("/api/pods/mine", async (c) => c.json(await c.var.s.myPods(c.var.user)));
   app.get("/api/orders/:pod_id", async (c) => c.json(await c.var.s.order(c.var.user, c.req.param("pod_id"))));
   /**
@@ -171,10 +172,23 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
   /** The "Add to Bilt balance" preview: off to Bilt's staging checkout. A full page load, like pay-bilt. */
   app.get("/api/bilt-balance/start", async (c) => {
     const q = z
-      .object({ amount: z.coerce.number().int().min(1).max(1_000_00), store: Id.optional() })
+      .object({
+        amount: z.coerce.number().int().min(1).max(1_000_00),
+        store: Id.optional(),
+        pod: Id.optional(),
+        window: Id.optional(),
+        alone: z.literal("1").optional(),
+      })
       .parse(c.req.query());
+    const target = q.pod
+      ? { pod_id: q.pod }
+      : q.window
+        ? { window: q.window }
+        : q.alone
+          ? { alone: true as const }
+          : undefined;
     try {
-      return c.redirect(await c.var.s.openBalance(c.var.user, q.amount, q.store));
+      return c.redirect(await c.var.s.openBalance(c.var.user, q.amount, q.store, target));
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) throw e;
       console.error("Bilt balance preview failed:", (e as Error).message);

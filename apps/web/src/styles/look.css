@@ -1964,3 +1964,23 @@ img.shop-row__photo {
     stroke-dasharray: none;
   }
 }
+
+/* Orders under way, on Home, in the empty cart and in the building's carts */
+.active-orders .order-card {
+  text-align: left;
+}
+.shop__active {
+  padding: 0 16px;
+}
+.cart-empty .active-orders {
+  width: 100%;
+}
+.order-card__locks {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.carts {
+  padding-bottom: 110px;
+}

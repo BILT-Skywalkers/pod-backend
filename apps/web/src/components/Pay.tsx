@@ -94,12 +94,14 @@ function PaySheet({
     if (config.balance_page) {
       const store = storeOf(request.path);
       return window.location.assign(
-        `/api/bilt-balance/start?amount=${request.amount_cents}${store ? `&store=${encodeURIComponent(store)}` : ""}`,
+        `/api/bilt-balance/start?${new URLSearchParams({ amount: String(request.amount_cents), ...(store ? { store } : joins(request)) })}`,
       );
     }
     await emptyAfter(request.path).catch(() => {});
     setPreviewed(true);
   };
+  /** Groceries paid at Bilt's test checkout go into the building cart. A brand's bag stays a preview. */
+  const orders = config.balance_page && !storeOf(request.path);
   // The pay button sits at the bottom of the page, but the card form has to own it.
   const [footer, setFooter] = useState<HTMLElement | null>(null);
   const amount = usd(request.amount_cents);
@@ -164,7 +166,7 @@ function PaySheet({
             {way === "bilt" && (
               <p className="pay-option__note">
                 {amount} would be added to your next rent payment on <strong>{nextRent()}</strong>. This is a preview:
-                Bilt doesn't offer it yet, so no order is placed.
+                Bilt doesn't offer it yet{orders ? "" : ", so no order is placed"}.
                 {config.balance_page && " Next you'll see Bilt's own checkout, in test mode."}
               </p>
             )}
@@ -195,20 +197,40 @@ function PaySheet({
   );
 }
 /** The end of the "Add to Bilt balance" preview, whether or not it went through Bilt's test checkout. */
-export function AddedToBalance({ amount, tested, onDone }: { amount: string; tested?: boolean; onDone: () => void }) {
+export function AddedToBalance({
+  amount,
+  tested,
+  ordered,
+  onDone,
+}: {
+  amount: string;
+  tested?: boolean;
+  /** Groceries: the order went ahead, paid with Bilt's test payment. */
+  ordered?: boolean;
+  onDone: () => void;
+}) {
   return (
     <Success
       title="Added to your Bilt balance"
       name="Pod order"
       amount={amount}
-      badge={`Preview. ${tested ? "That was Bilt's test checkout. " : ""}Nothing was added to your rent, and no order was placed.`}
+      badge={`Preview. ${tested ? "That was Bilt's test checkout. " : ""}Nothing was added to your rent${ordered ? "" : ", and no order was placed"}.`}
       onDone={onDone}
     >
-      <div className="sub">Settles with your {nextRent()} rent payment. Nothing to pay today.</div>
+      <div className="sub">
+        {ordered && "Your groceries are in. "}Settles with your {nextRent()} rent payment. Nothing to pay today.
+      </div>
     </Success>
   );
 }
 const storeOf = (path: string) => path.match(/^\/brands\/([^/]+)\//)?.[1];
+/** Which cart the groceries go into once Bilt's page is paid. */
+function joins({ path, body }: Request): Record<string, string> {
+  const b = body as { pod_id?: string; window?: string };
+  if (b.pod_id) return { pod: b.pod_id };
+  if (b.window) return { window: b.window };
+  return path === "/cart/checkout-alone" ? { alone: "1" } : {};
+}
 /** The preview ends like a real checkout: what was "bought" leaves the cart, or that brand's bag. */
 async function emptyAfter(path: string) {
   const store = storeOf(path);
