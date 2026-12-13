@@ -225,7 +225,7 @@ a.promo-dark {
   min-height: 0;
 }
 .prompt .live-view {
-  height: 260px;
+  height: 440px;
   margin: 4px 0 8px;
   border: 1px solid var(--pod-line);
   border-radius: 10px;

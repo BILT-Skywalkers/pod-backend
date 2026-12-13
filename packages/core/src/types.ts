@@ -144,6 +144,7 @@ export interface PromptJob {
   prompt_id: string;
   user_id: string;
   text: string;
+  started_at: string;
   stage: "queued" | "planning" | "finding" | "checking" | "done" | "failed";
   /** The agents that worked on this, in the order they started. */
   agents: AgentStep[];

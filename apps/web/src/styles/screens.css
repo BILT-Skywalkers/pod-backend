@@ -661,7 +661,8 @@
 }
 
 .cart-line__price {
-  width: 50px;
+  min-width: 50px;
+  flex: none;
   text-align: right;
   font-size: 15px;
   font-weight: 600;

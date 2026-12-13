@@ -104,6 +104,12 @@ describe("shopping a brand", () => {
     expect((await look({ url: "bellroy.com/products/slim-sleeve-wallet" })).products).toHaveLength(1);
     await expect(s.visitBrand(ME, { url: "https://evil.test/products/x" })).rejects.toMatchObject({ code: "bad_link" });
   });
+  it("says so when a visit died instead of waiting forever", async () => {
+    const v = await look({ store: "bellroy", query: "wallet" });
+    const old = new Date(Date.now() - 4 * 60_000).toISOString();
+    await a.store.putVisit({ ...(await a.store.getVisit(ME, v.visit_id))!, stage: "reading", started_at: old });
+    expect(await s.brandVisit(ME, v.visit_id)).toMatchObject({ stage: "failed", watch_url: null });
+  });
   it("stops when the site refuses, and is capped", async () => {
     a.string.readPages = async () => {
       throw new SiteRefused("403");

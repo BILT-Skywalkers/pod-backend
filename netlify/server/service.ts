@@ -54,6 +54,12 @@ const PROMPTS_PER_HOUR = 40;
 const PROMPTS_PER_DAY = 300;
 const VISITS_PER_HOUR = 30;
 const VISITS_PER_DAY = 120;
+/** A worker that died can't say so. After this long, stop telling the member to wait. */
+const GIVE_UP_MS = 3 * 60_000;
+const gaveUp = <J extends { stage: string; started_at: string; note: string | null }>(j: J): J =>
+  j.stage !== "done" && j.stage !== "failed" && Date.now() - Date.parse(j.started_at) > GIVE_UP_MS
+    ? { ...j, stage: "failed", watch_url: null, note: "That took too long. Try again." }
+    : j;
 /** Same placeholder as the billing address, until the lease address is available. */
 const ZIP = "10001";
 const RETRY_MS = 15 * 60_000;
@@ -625,6 +631,7 @@ export function createService(
         prompt_id: newId("prm"),
         user_id,
         text,
+        started_at: new Date().toISOString(),
         stage: "queued",
         agents: [],
         watch_url: null,
@@ -641,7 +648,7 @@ export function createService(
     async promptStatus(user_id: string, prompt_id: string) {
       const j = await store.getPrompt(user_id, prompt_id);
       if (!j) throw new ApiError(404, "not_found", "We couldn't find that request.");
-      return serializeOwnPrompt(j, user_id);
+      return serializeOwnPrompt(gaveUp(j), user_id);
     },
     brands: () =>
       BRANDS.map(({ id, name, host, category, blurb, choice, tries }) => ({
@@ -690,7 +697,7 @@ export function createService(
     async brandVisit(user_id: string, visit_id: string) {
       const j = await store.getVisit(user_id, visit_id);
       if (!j) throw new ApiError(404, "not_found", "We couldn't find that. Search again.");
-      return serializeOwnVisit(j, user_id);
+      return serializeOwnVisit(gaveUp(j), user_id);
     },
     /** Adds what a visit found. The name and price come from the page Pod read, never from the browser asking. */
     async addFromBrand(user_id: string, visit_id: string, source_url: string, option_id: string) {

@@ -21,7 +21,7 @@ The browser talks only to Netlify and to Whop's card form. It never holds a serv
 | Building cart (pod) | `BLDG#building_hash` | `POD#pod_id` |
 | Member's share | `POD#pod_id` | `SHARE#user_id` |
 | Store order | `ORDER#pod_id` | `META` |
-| Prompt, latest price check | `USER#id` | `PROMPT#id`, `PRICECHECK` |
+| Prompt, brand visit | `USER#id` | `PROMPT#id`, `VISIT#id` |
 | Savings entry | `USER#id` | `LEDGER#time` |
 | Webhook receipt | `EVT#event_id` | `EVT` |
 | Building savings total | `BLDG#building_hash` | `STATS#month` |
@@ -49,14 +49,15 @@ The browser talks only to Netlify and to Whop's card form. It never holds a serv
 6. At the deadline the workflow locks the pod, captures every hold and places one Bilt order.
 7. If the pod never fills, holds are voided. If the order fails twice, everyone is refunded.
 
-## The live price check
+## Brands and the prompt bar's agents
 
-1. "Check prices live" saves a check and queues it. The scrape worker opens a String browser session and saves its view-only link, which the matches screen embeds.
-2. The browser enters the building's ZIP on Mercato, reads the store's minimum and delivery fee, and searches for each item (up to six). It never adds to a cart or signs in.
-3. Plain code reads the prices. Claude only picks which listing is the same product, or none.
-4. The result keeps the source link and time, and the pages' contents go to S3 under `prices/`. No total is stored if an item is missing or the fee is unknown.
+**Brands.** The server saves a visit and queues it. `ScrapeWorker` picks up to three product pages (Claude Haiku chooses from the pages the brand lists), opens them in a String browser, and reads name, price, photo, sizes and stock from the page's own structured data. The member watches through String's view-only link. Copies of what was read go to S3 under `pages/`. Adding to the cart uses the saved visit, never a price sent by the browser.
 
-CAPTCHA solving is off and a refusal is never retried. Two checks run at once at most.
+**Prompt bar.** `PromptWorker` runs four agents. The Planner (Claude Sonnet) splits the message. The Grocer (Haiku, our catalog) and the Brand scout (String browser) work at the same time. The Checker validates the result and puts it in the cart for review. None of them can pay or order.
+
+**One cart.** Brand items are cart lines whose ID contains `~`. They carry their source page and time. They never count toward a building cart or a card hold, because Pod can't place orders with those brands.
+
+**Limits.** Two visits at a time, 30 an hour per member, 120 a day in all. A 401 or 403 stops the visit.
 
 ## Why holds use Whop's payment form
 

@@ -24,7 +24,7 @@ import {
 import { LambdaInvoke } from "aws-cdk-lib/aws-stepfunctions-tasks";
 import type { Construct } from "constructs";
 import { buildSync } from "esbuild";
-import { cpSync } from "node:fs";
+import { cpSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = join(import.meta.dirname, "../..");
@@ -44,7 +44,7 @@ function bundle(entry: string) {
     banner: { js: 'import{createRequire}from"node:module";const require=createRequire(import.meta.url);' },
   });
   // Playwright loads its own files at run time, so it ships whole instead of bundled.
-  if (entry === "scrape-handler")
+  if (readFileSync(join(outdir, "index.mjs"), "utf8").includes("playwright-core"))
     cpSync(join(ROOT, "node_modules/playwright-core"), join(outdir, "node_modules/playwright-core"), {
       recursive: true,
     });
