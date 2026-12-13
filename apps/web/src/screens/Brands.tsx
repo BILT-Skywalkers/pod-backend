@@ -15,9 +15,9 @@ type Category = (typeof BRAND_CATEGORIES)[number];
 function dealNumbers(d: BrandDeal) {
   if (d.kind === "spend") {
     return {
-      need: `Spend $${Math.max(0, d.goal - d.building)}`,
+      need: `Add $${Math.max(0, d.goal - d.building)}`,
       pct: (d.building / d.goal) * 100,
-      progress: `Building at $${d.building} of $${d.goal}`,
+      progress: `$${d.building} of $${d.goal}`,
     };
   }
   return { need: d.cta, pct: (d.booked / d.seats) * 100, progress: d.progressLabel };
@@ -99,13 +99,32 @@ function DealCard({ deal, saved, onSave }: { deal: BrandDeal; saved: boolean; on
         <span className="brand-card__name">{deal.name}</span>
         <span className="brand-card__offer">{deal.offer}</span>
         <span className="brand-card__need">{need}</span>
-        <ProgressBar percent={pct} height={4} style={{ marginTop: 4 }} />
+        <ProgressBar percent={pct} color="#FFD60A" height={4} style={{ marginTop: 4 }} />
         <span className="brand-card__progress">{progress}</span>
         <a className="brand-card__visit" href={deal.url} target="_blank" rel="noreferrer">
           Visit {new URL(deal.url).hostname.replace("www.", "")}
         </a>
       </div>
     </div>
+  );
+}
+
+/** The sample deal the building is nearest to. */
+function Feature({ deal }: { deal: BrandDeal }) {
+  const { need, pct, progress } = dealNumbers(deal);
+  return (
+    <a className="feature-card" href={deal.url} target="_blank" rel="noreferrer">
+      <span className="feature-card__body">
+        <span className="feature-card__label">Closest to unlocking (sample)</span>
+        <strong>
+          {deal.name}: {deal.offer.toLowerCase()}
+        </strong>
+        <span className="feature-card__line">{need} and the whole building gets it.</span>
+        <ProgressBar percent={pct} height={6} style={{ background: "rgba(17, 17, 17, 0.15)" }} />
+        <span className="feature-card__count">{progress}</span>
+      </span>
+      {deal.image && <img src={deal.image} alt="" />}
+    </a>
   );
 }
 
@@ -117,6 +136,7 @@ export function Brands() {
   const inCat = (c: string) => cat === "All" || c === cat;
   const live = (data?.brands ?? []).filter((b) => inCat(b.category));
   const deals = BRAND_DEALS.filter((d) => inCat(d.category));
+  const closest = [...deals].sort((a, b) => dealNumbers(b).pct - dealNumbers(a).pct)[0];
 
   return (
     <Screen label="Brands" className="brands" overlay={<TabBar />}>
@@ -134,24 +154,11 @@ export function Brands() {
         ))}
       </div>
       {cart && cart.brand_lines.length > 0 && (
-        <div style={{ padding: "0 12px" }}>
+        <div style={{ padding: "0 16px" }}>
           <BagRows cart={cart} />
         </div>
       )}
-      {deals.length > 0 && (
-        <>
-          <div className="brands__section">
-            <span style={{ fontSize: 15, fontWeight: 600 }}>Least you need to spend</span>
-            <span className="sub">Your building helps</span>
-          </div>
-          <div className="brand-grid">
-            {deals.map((d) => (
-              <DealCard key={d.id} deal={d} saved={saved.includes(d.id)} onSave={() => toggle(d.id)} />
-            ))}
-          </div>
-          <p className="brands__note">Sample deals for this demo, not offers from these brands.</p>
-        </>
-      )}
+      {closest && <Feature deal={closest} />}
       {!data && (
         <div style={{ padding: "14px 12px 0" }}>
           <Loading error={error} retry={load} />
@@ -160,12 +167,25 @@ export function Brands() {
       {live.length > 0 && (
         <>
           <div className="brands__section">
-            <span style={{ fontSize: 15, fontWeight: 600 }}>Shop now</span>
+            <h2 className="t2">Shop now</h2>
             <span className="sub">Prices from their own sites</span>
           </div>
           <div className="brand-grid">
             {live.map((b) => (
               <ShopCard key={b.id} brand={b} />
+            ))}
+          </div>
+        </>
+      )}
+      {deals.length > 0 && (
+        <>
+          <div className="brands__section">
+            <h2 className="t2">All deals</h2>
+            <span className="sub">Samples, not live offers</span>
+          </div>
+          <div className="brand-grid">
+            {deals.map((d) => (
+              <DealCard key={d.id} deal={d} saved={saved.includes(d.id)} onSave={() => toggle(d.id)} />
             ))}
           </div>
         </>

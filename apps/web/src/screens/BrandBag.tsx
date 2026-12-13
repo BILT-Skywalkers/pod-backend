@@ -129,6 +129,8 @@ export function BrandBag() {
                   path: `/brands/${id}/checkout`,
                   body: {},
                   amount_cents: price.total_cents,
+                  title: `${bag.count} ${bag.count === 1 ? "item" : "items"} from ${brand.name}`,
+                  detail: "Bought on its own",
                   charged: "You're charged when your order is placed.",
                 })
               }

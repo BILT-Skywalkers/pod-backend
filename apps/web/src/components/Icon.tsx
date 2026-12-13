@@ -38,19 +38,6 @@ export const ChevronRight = ({ size = 16, color = "#9A9A9A", strokeWidth = 2.4 }
   </svg>
 );
 
-export const ChevronDown = ({ size = 14, color = "#111111", strokeWidth = 2.4 }: IconProps) => (
-  <svg
-    {...base(size)}
-    fill="none"
-    stroke={color}
-    strokeWidth={strokeWidth}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <path d="M6 9l6 6 6-6" />
-  </svg>
-);
-
 export const Search = ({ size = 18, color = "#6B6B6B", strokeWidth = 2.2 }: IconProps) => (
   <svg {...base(size)} fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round">
     <circle cx="11" cy="11" r="7" />
@@ -67,13 +54,6 @@ export const LinkIcon = ({ size = 22, color = "#111111", strokeWidth = 2 }: Icon
 export const Close = ({ size = 20, color = "#111111", strokeWidth = 2.2 }: IconProps) => (
   <svg {...base(size)} fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round">
     <path d="M6 6l12 12M18 6 6 18" />
-  </svg>
-);
-
-export const Lock = ({ size = 11, color = "#6B6B6B", strokeWidth = 2.6 }: IconProps) => (
-  <svg {...base(size)} fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinejoin="round">
-    <rect x="5" y="11" width="14" height="10" rx="2" />
-    <path d="M8 11V8a4 4 0 0 1 8 0v3" />
   </svg>
 );
 
@@ -214,23 +194,6 @@ export const TabOrders = ({ strokeWidth }: { strokeWidth: number }) => (
   >
     <path d="M6 7h12l-1 13H7z" />
     <path d="M9 7a3 3 0 0 1 6 0" />
-  </svg>
-);
-
-/** Small donut used for "Sunday restock" (cart 74% full). */
-export const FillRing = ({ percent }: { percent: number }) => (
-  <svg width="26" height="26" viewBox="0 0 60 60" aria-hidden="true">
-    <g fill="none" strokeWidth="9" transform="rotate(-90 30 30)">
-      <circle cx="30" cy="30" r="22" stroke="#D9D9D9" />
-      <circle
-        cx="30"
-        cy="30"
-        r="22"
-        stroke="#111111"
-        pathLength={100}
-        strokeDasharray={`${percent} ${100 - percent}`}
-      />
-    </g>
   </svg>
 );
 

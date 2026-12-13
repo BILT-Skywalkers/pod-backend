@@ -4,8 +4,7 @@
  */
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { ChevronLeft, ChevronRight, TabBrands, TabHome, TabOrders, TabSavings, TabShops } from "./Icon.tsx";
-import { PodLogo } from "./PodLogo.tsx";
+import { ChevronLeft, TabBrands, TabHome, TabOrders, TabSavings, TabShops } from "./Icon.tsx";
 
 /* ---------- Buttons ---------- */
 export type ButtonVariant = "yellow" | "dark" | "outline";
@@ -106,16 +105,6 @@ export function KeyValueRow({
   );
 }
 
-/** Ruled detail row: muted label left, value right. */
-export function DetailRow({ label, children, compact }: { label: ReactNode; children: ReactNode; compact?: boolean }) {
-  return (
-    <div className={`detail-row ${compact ? "detail-row--compact" : ""}`}>
-      <span className="muted">{label}</span>
-      <span className="detail-row__value">{children}</span>
-    </div>
-  );
-}
-
 /* ---------- Bars ---------- */
 export function ProgressBar({
   percent,
@@ -142,83 +131,6 @@ export function ProgressBar({
       aria-label={label}
     >
       <div className="progress__fill" style={{ width: `${p}%`, background: color }} />
-    </div>
-  );
-}
-
-/* ---------- Pod tip (grey card with the mark) ---------- */
-export function PodTip({
-  logo,
-  padding,
-  style,
-  children,
-}: {
-  logo: [number, number];
-  padding: string;
-  style?: CSSProperties;
-  children: ReactNode;
-}) {
-  return (
-    <div className="pod-tip" style={{ padding, ...style }}>
-      <PodLogo width={logo[0]} height={logo[1]} />
-      <div className="pod-tip__text">{children}</div>
-    </div>
-  );
-}
-
-/* ---------- Option row (Make a whole → Other options) ---------- */
-export function OptionRow({
-  to,
-  onClick,
-  icon,
-  title,
-  lines,
-  amount,
-}: {
-  to?: string;
-  onClick?: () => void;
-  icon: ReactNode;
-  title: string;
-  lines: string[];
-  amount: string;
-}) {
-  const inner = (
-    <>
-      <div className="option-row__icon">{icon}</div>
-      <div className="option-row__body">
-        <span className="option-row__title">{title}</span>
-        {lines.map((l) => (
-          <span key={l} className="sub">
-            {l}
-          </span>
-        ))}
-      </div>
-      <div className="option-row__amount">
-        <span className="option-row__value">{amount}</span>
-        <span className="sub" style={{ fontSize: 12 }}>
-          saved
-        </span>
-      </div>
-      <ChevronRight />
-    </>
-  );
-  return to ? (
-    <Link to={to} className="option-row">
-      {inner}
-    </Link>
-  ) : (
-    <button type="button" className="option-row option-row--button" onClick={onClick}>
-      {inner}
-    </button>
-  );
-}
-
-/* ---------- Numbered step ---------- */
-export function Step({ n, children }: { n: number; children: ReactNode }) {
-  return (
-    <div className="step">
-      <span className="step__n">{n}</span>
-      <span className="step__text">{children}</span>
     </div>
   );
 }

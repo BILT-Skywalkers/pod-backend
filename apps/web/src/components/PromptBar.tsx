@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, type Cart, type Prompt } from "../lib/api.ts";
 import { usePrompt } from "../lib/live.ts";
 import { Link } from "react-router-dom";
-import { ChevronRight } from "./Icon.tsx";
-import { PodLogo } from "./PodLogo.tsx";
+import { ChevronRight, Close } from "./Icon.tsx";
+import { PodLogo, PodO } from "./PodLogo.tsx";
 
 const AGENT: Record<Prompt["agents"][number]["id"], string> = {
   planner: "Planner",
@@ -11,10 +11,11 @@ const AGENT: Record<Prompt["agents"][number]["id"], string> = {
   scout: "Brand scout",
   checker: "Checker",
 };
+const IDEAS = ["Taco night for 4", "Breakfast for the week", "Oat milk and a phone case"];
 const list = (xs: string[]) => new Intl.ListFormat("en-US").format(xs);
 
 /** Say what you need in plain words. Items land in the cart for review; nothing is bought from here. */
-export function PromptBar({ onDone }: { onDone: () => void }) {
+function PromptBar({ onDone, onBusy }: { onDone: () => void; onBusy: (busy: boolean) => void }) {
   const [text, setText] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [cart, setCart] = useState<Cart | null>(null);
@@ -29,6 +30,7 @@ export function PromptBar({ onDone }: { onDone: () => void }) {
     void api<Cart>("/cart").then(setCart, () => {});
     onDone();
   });
+  useEffect(() => onBusy(busy), [busy, onBusy]);
   const send = (e: FormEvent) => {
     e.preventDefault();
     if (!text.trim() || busy) return;
@@ -64,6 +66,15 @@ export function PromptBar({ onDone }: { onDone: () => void }) {
           <ChevronRight size={18} color="#111111" />
         </button>
       </form>
+      {!p && !text && (
+        <div className="prompt__ideas">
+          {IDEAS.map((t) => (
+            <button key={t} type="button" className="chip" onClick={() => setText(t)}>
+              {t}
+            </button>
+          ))}
+        </div>
+      )}
       {p && p.agents.length > 0 && (
         <ol className="agents" aria-label="Pod's agents">
           {p.agents.map((x) => (
@@ -97,5 +108,77 @@ export function PromptBar({ onDone }: { onDone: () => void }) {
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * The floating AI shopper button and its sheet. The sheet stays mounted while closed, so the agents' progress is
+ * still there when it opens again.
+ */
+export function AiShopper({ raised, onDone }: { raised: boolean; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState(false);
+  const sheet = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
+  useEffect(() => {
+    if (!open) return;
+    setReady(false);
+    sheet.current?.querySelector("input")?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+  const status = busy ? "Shopping…" : ready ? "Ready to review" : null;
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className={`ai-shopper ${raised ? "is-raised" : ""} ${status ? "is-talking" : ""}`}
+        aria-label={status ? `AI shopper, ${status}` : "AI shopper"}
+        onClick={() => setOpen(true)}
+      >
+        <PodO size={38} />
+        <span className="ai-shopper__label">{status ?? "AI shopper"}</span>
+      </button>
+      <div
+        ref={sheet}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ai-title"
+        className="scrim scrim--sheet"
+        hidden={!open}
+        onClick={(e) => e.target === e.currentTarget && close()}
+      >
+        <div className="sheet">
+          <div className="ai-sheet__head">
+            <PodO size={44} />
+            <div>
+              <h2 id="ai-title" className="t2" style={{ margin: 0 }}>
+                AI shopper
+              </h2>
+              <p className="sub" style={{ margin: "2px 0 0" }}>
+                Finds groceries and brand items. You review them before paying.
+              </p>
+            </div>
+            <button type="button" className="icon-btn" aria-label="Close" onClick={close}>
+              <Close />
+            </button>
+          </div>
+          <PromptBar
+            onBusy={setBusy}
+            onDone={() => {
+              setReady(true);
+              onDone();
+            }}
+          />
+        </div>
+      </div>
+    </>
   );
 }

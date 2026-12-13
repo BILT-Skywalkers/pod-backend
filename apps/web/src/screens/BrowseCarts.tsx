@@ -70,7 +70,14 @@ export function BrowseCarts() {
   const pay = (path: string, body: object, amount_cents: number) => {
     if (busy) return;
     setProblem(null);
-    void start({ path, body, amount_cents });
+    void start({
+      path,
+      body,
+      amount_cents,
+      title: `Your ${usd(m.cart_subtotal_cents)} order`,
+      detail: "Building cart",
+      was_cents: m.alone.total_cents,
+    });
   };
   const { carts, days, you_pay_cents } = m.browse;
   const day = days.find((d) => d.date === picked.date) ?? days[0];

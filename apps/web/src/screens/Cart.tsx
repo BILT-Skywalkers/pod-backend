@@ -3,16 +3,19 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { usePay } from "../components/Pay.tsx";
 import { BagRows } from "../components/Bag.tsx";
+import { PodLogo } from "../components/PodLogo.tsx";
 import { Photo } from "../components/Product.tsx";
 import { Loading, Notice } from "../components/Status.tsx";
-import { ActionStack, Button, ButtonLink, KeyValueRow, PodTip, Screen, TopBar } from "../components/ui.tsx";
-import { api, type Cart as CartData } from "../lib/api.ts";
+import { ActionStack, Button, ButtonLink, KeyValueRow, Screen, TopBar } from "../components/ui.tsx";
+import { api, type Cart as CartData, type Matches } from "../lib/api.ts";
 import { usd } from "../lib/format.ts";
 import { useApi } from "../lib/useApi.ts";
 
 export function Cart() {
   const navigate = useNavigate();
   const { data: cart, setData, error, load } = useApi<CartData>("/cart");
+  // Only for "Save up to": the real most any open cart can save.
+  const { data: matches } = useApi<Matches>("/cart/matches");
   const [problem, setProblem] = useState<string | null>(null);
   const { start, busy, sheet } = usePay(setProblem);
 
@@ -26,6 +29,7 @@ export function Cart() {
     );
   const setQty = (id: string, qty: number) => save(api(`/cart/items/${encodeURIComponent(id)}`, "PATCH", { qty }));
   const a = cart?.alone;
+  const save_cents = matches ? Math.max(matches.best_match?.saved_cents ?? 0, matches.browse.saved_up_to_cents) : 0;
 
   return (
     <Screen label="Cart" className="scr--pad" overlay={sheet}>
@@ -95,10 +99,16 @@ export function Cart() {
             </div>
 
             <BagRows cart={cart} />
-            <PodTip logo={[36, 38]} padding="14px 16px" style={{ marginTop: 18 }}>
-              <strong>Skip {usd(a.fees_cents)} in fees.</strong>{" "}
-              <span className="muted">Add your order to a cart your neighbors already started.</span>
-            </PodTip>
+            <div className="fee-callout">
+              <strong>
+                Skip the fees with <PodLogo width={42} height={44} fill="#FFD60A" />
+              </strong>
+              <span>
+                {save_cents > 0
+                  ? `Join your neighbors and save up to ${usd(save_cents)}.`
+                  : "Join a cart your neighbors already started."}
+              </span>
+            </div>
             {problem && (
               <div style={{ marginTop: 12 }}>
                 <Notice>{problem}</Notice>
@@ -115,24 +125,35 @@ export function Cart() {
             <ActionStack style={{ paddingTop: 18 }}>
               <Button
                 variant="yellow"
+                className={save_cents > 0 ? "btn--split" : ""}
                 disabled={cart.needs_review || busy}
                 onClick={() => void navigate("/cart/whole")}
               >
                 Make a whole
+                {save_cents > 0 && <span className="btn__tag">Save up to {usd(save_cents)}</span>}
               </Button>
               <Button
                 variant="outline"
+                className={busy ? "" : "btn--split"}
                 disabled={cart.needs_review || busy}
                 onClick={() =>
                   void start({
                     path: "/cart/checkout-alone",
                     body: {},
                     amount_cents: a.total_cents,
+                    title: `${cart.count} ${cart.count === 1 ? "item" : "items"}, on your own`,
+                    detail: `${cart.store}, normal fees`,
                     charged: "You're charged when your order is placed.",
                   })
                 }
               >
-                {busy ? "One moment…" : `Check out alone, ${usd(a.total_cents)}`}
+                {busy ? (
+                  "One moment…"
+                ) : (
+                  <>
+                    Check out alone <span>{usd(a.total_cents)}</span>
+                  </>
+                )}
               </Button>
             </ActionStack>
           </>

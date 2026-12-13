@@ -2,14 +2,11 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Art } from "../components/Art.tsx";
-import { ChevronLeft, Search } from "../components/Icon.tsx";
-import { PodLogoOnDark } from "../components/PodLogo.tsx";
+import { ChevronLeft, ChevronRight, Search } from "../components/Icon.tsx";
 import { Notice } from "../components/Status.tsx";
 import { Screen, TabBar, TopBar } from "../components/ui.tsx";
-import type { Home } from "../lib/api.ts";
 import { PARTNER_SHOPS, residentCents, type PartnerShop } from "../lib/data.ts";
 import { usd } from "../lib/format.ts";
-import { useApi } from "../lib/useApi.ts";
 
 /* Picks stay on this device: partner orders can't go through Bilt Checkout yet. */
 type Bag = Record<string, Record<string, number>>;
@@ -44,8 +41,24 @@ function useShopBag(shopId: string) {
 const matches = (shop: PartnerShop, q: string) =>
   [shop.name, shop.category, ...shop.items.map((i) => i.name)].some((t) => t.toLowerCase().includes(q));
 
+/** Sample drops: every morning at 8, for orders in by 10 the night before, New York time. */
+function nextDrop(at = new Date()) {
+  const [h, min] = at
+    .toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/New_York" })
+    .split(":")
+    .map(Number) as [number, number];
+  const tonight = h < 22;
+  const left = ((tonight ? 22 : 46) - h) * 60 - min;
+  const when = new Date(at.getTime() + 2 * 86_400_000);
+  return {
+    tonight,
+    day: tonight ? "Tomorrow" : when.toLocaleDateString("en-US", { weekday: "long", timeZone: "America/New_York" }),
+    left: `${Math.floor(left / 60)}h ${left % 60}m`,
+  };
+}
+
 export function Shops() {
-  const { data: home } = useApi<Home>("/home");
+  const drop = nextDrop();
   const [q, setQ] = useState("");
   const query = q.trim().toLowerCase();
   const shops = query ? PARTNER_SHOPS.filter((s) => matches(s, query)) : PARTNER_SHOPS;
@@ -53,10 +66,7 @@ export function Shops() {
   return (
     <Screen label="Shops" className="shops" overlay={<TabBar />}>
       <div className="shops__head">
-        <h1 className="t1">Shops</h1>
-        <div className="sub" style={{ marginTop: 2, fontSize: 14 }}>
-          Local partners near {home?.building ?? "your building"}
-        </div>
+        <h1 className="t1">My shops</h1>
       </div>
       <label className="search" style={{ marginTop: 12 }}>
         <Search />
@@ -68,29 +78,54 @@ export function Shops() {
           onChange={(e) => setQ(e.target.value)}
         />
       </label>
-      <div className="resident-rates on-dark">
-        <PodLogoOnDark width={28} height={30} />
-        <span>Resident rates. Your building orders together, so local shops price you like a bulk customer.</span>
-      </div>
-      {shops.length > 0 ? (
-        <div className="shop-grid">
-          {shops.map((s) => (
-            <Link key={s.id} to={`/shops/${s.id}`} className="shop-tile" style={{ background: s.tint }}>
-              <Art name={s.art} size={52} />
-              <div className="shop-tile__body">
-                <span className="shop-tile__category">{s.category}</span>
-                <span className="shop-tile__name">{s.name}</span>
-                <span className="shop-tile__off">{s.off_pct}% off</span>
-              </div>
-            </Link>
-          ))}
-        </div>
-      ) : (
-        <div className="sub shops__empty" role="status">
-          No shops or items match "{q.trim()}".
-        </div>
+      {!query && (
+        <>
+          <section className="drop-card">
+            <div>
+              <div className="drop-card__label">Next building drop (sample)</div>
+              <div className="drop-card__when">{drop.day}, 8 AM</div>
+              <div>Order by 10 PM {drop.tonight ? "tonight" : "tomorrow"}</div>
+            </div>
+            <span className="drop-card__timer">{drop.left} left</span>
+          </section>
+          <h2 className="t2 shops__section">Categories</h2>
+          <div className="cat-grid">
+            {PARTNER_SHOPS.map((s) => (
+              <Link key={s.id} to={`/shops/${s.id}`} className="cat-tile" style={{ background: s.tint }}>
+                <Art name={s.art} size={34} />
+                <span>
+                  <strong>{s.category}</strong>
+                  <span>Up to {s.off_pct}% off</span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        </>
       )}
-      <p className="sub shops__note">Sample partner shops. Ordering from them isn't live yet.</p>
+      <h2 className="t2 shops__section">{query ? "Results" : "Partner shops"}</h2>
+      <p className="shops__notice">Sample partner shops with resident prices. Ordering from them isn't live yet.</p>
+      <div className="shop-list">
+        {shops.map((s) => (
+          <Link key={s.id} to={`/shops/${s.id}`} className="shop-row">
+            <span className="shop-row__photo" style={{ background: s.tint }}>
+              <Art name={s.art} size={36} />
+            </span>
+            <span className="shop-row__text">
+              <strong>{s.name}</strong>
+              <span className="sub">
+                {s.category}, {s.distance}
+              </span>
+              <span className="shop-row__off">{s.off_pct}% off</span>
+            </span>
+            <ChevronRight />
+          </Link>
+        ))}
+        {!shops.length && (
+          <p className="sub" role="status">
+            No shops or items match "{q.trim()}".
+          </p>
+        )}
+      </div>
     </Screen>
   );
 }

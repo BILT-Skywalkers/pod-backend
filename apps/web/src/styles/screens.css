@@ -256,99 +256,6 @@
   }
 }
 
-/* ---------- 0c Building confirmed ---------- */
-.building-card {
-  margin-top: 20px;
-  padding: 16px;
-  display: flex;
-  gap: 14px;
-  align-items: center;
-}
-
-.building-card__icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  background: var(--pod-surface);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.permission-heading {
-  margin: 0;
-}
-
-.permission-list {
-  list-style: none;
-  margin: 12px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.permission-list li {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  font-size: 15px;
-}
-
-.permission-list svg {
-  flex: none;
-}
-
-/* ---------- 0d Passcode ---------- */
-.passcode-dots {
-  margin-top: 40px;
-  display: flex;
-  justify-content: center;
-  gap: 18px;
-}
-
-.passcode-dot {
-  width: 14px;
-  height: 14px;
-  border-radius: 7px;
-  box-shadow: inset 0 0 0 1.5px var(--pod-ink);
-  transition: background 120ms ease;
-}
-
-.passcode-dot.is-filled {
-  background: var(--pod-ink);
-}
-
-.keypad {
-  margin-top: auto;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px 24px;
-  padding: 0 12px;
-}
-
-.keypad__key {
-  all: unset;
-  height: 64px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 26px;
-  font-weight: 400;
-  border-radius: 32px;
-  cursor: pointer;
-  transition: background 80ms ease;
-}
-
-.keypad__key:active {
-  background: #efefef;
-}
-
-.keypad__key:focus-visible {
-  outline: 2px solid var(--pod-ink);
-  outline-offset: -2px;
-}
-
 .faceid-link {
   margin-top: 14px;
   min-height: 44px;
@@ -425,58 +332,6 @@
   -webkit-appearance: none;
 }
 
-.shop__promos {
-  margin: 14px 16px 0;
-  display: flex;
-  gap: 10px;
-}
-
-.promo-dark {
-  flex: 1.25;
-  border-radius: 14px;
-  background: var(--pod-ink);
-  color: var(--pod-paper);
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.promo-dark__title {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.promo-dark__sub {
-  font-size: 12px;
-  color: var(--pod-on-dark-muted);
-}
-
-.promo-savings {
-  flex: 1;
-  border-radius: 14px;
-  border: 1px solid var(--pod-line);
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  text-decoration: none;
-}
-
-.promo-savings__top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.promo-savings__amount {
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--pod-green);
-}
-
 .categories {
   padding: 16px 12px 4px;
   display: flex;
@@ -506,68 +361,6 @@
   font-size: 14px;
   font-weight: 600;
   color: var(--pod-muted);
-}
-
-.again-row {
-  padding: 12px 16px 0;
-  display: flex;
-  gap: 12px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.again-row::-webkit-scrollbar {
-  display: none;
-}
-
-.again-item {
-  width: 108px;
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.again-item__tile {
-  position: relative;
-  height: 100px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.again-item__add {
-  all: unset;
-  position: absolute;
-  right: 6px;
-  bottom: 6px;
-  width: 28px;
-  height: 28px;
-  border-radius: 14px;
-  background: var(--pod-ink);
-  color: var(--pod-paper);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.again-item__add:focus-visible {
-  outline: 2px solid var(--pod-ink);
-  outline-offset: 2px;
-}
-
-.again-item__price {
-  font-size: 14px;
-  font-weight: 600;
-  margin-top: 4px;
-}
-
-.again-item__name {
-  font-size: 13px;
 }
 
 .again-empty {
@@ -748,16 +541,6 @@
   gap: 14px;
 }
 
-.joined__badge {
-  width: 132px;
-  height: 132px;
-  border-radius: 66px;
-  background: var(--pod-yellow);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .joined__lede {
   font-size: 15px;
   line-height: 1.45;
@@ -770,72 +553,12 @@
   padding: 14px 16px calc(var(--pod-tabbar-h) + 16px);
 }
 
-.savings__summary {
-  margin-top: 14px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-}
-
-.savings__total {
-  font-size: 40px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1.1;
-}
-
-.week-chart {
-  margin-top: 16px;
-  height: 140px;
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
-}
-
-.week-chart__col {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-
-.week-chart__amount {
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.week-chart__bar {
-  width: 44px;
-  border-radius: 6px;
-}
-
-.building-savings {
-  margin-top: 14px;
-  border-radius: 14px;
-  background: var(--pod-surface);
-  padding: 12px 14px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
 .recent-row {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 11px 0;
   border-bottom: 1px solid var(--pod-line);
-}
-
-.recent-row__icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 18px;
-  background: var(--pod-surface);
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 /* ---------- 6 Brands ---------- */
@@ -990,69 +713,6 @@
   color: var(--pod-green);
 }
 
-.found__item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--pod-line);
-}
-
-.found__total {
-  display: flex;
-  justify-content: space-between;
-  padding: 12px 0;
-  font-size: 15px;
-}
-
-/* ---------- 9 / 10 Brand bag ---------- */
-.bag-item {
-  display: flex;
-  gap: 14px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--pod-line);
-}
-
-.bag-item__body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.offer-box {
-  margin-top: 18px;
-  border: 1px solid var(--pod-line);
-  border-radius: 14px;
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.offer-box__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-}
-
-.pushed__status {
-  margin-top: 8px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.pushed__check {
-  width: 32px;
-  height: 32px;
-  border-radius: 16px;
-  background: var(--pod-green);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .steps {
   margin-top: 10px;
   display: flex;
@@ -1067,73 +727,6 @@
 
 .shops__head {
   padding: 14px 16px 0;
-}
-
-.resident-rates {
-  margin: 12px 16px 0;
-  border-radius: 12px;
-  background: var(--pod-ink);
-  color: var(--pod-paper);
-  padding: 12px 14px;
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  font-size: 13px;
-  line-height: 1.35;
-}
-
-.shop-grid {
-  padding: 16px 16px 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.shop-tile {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  height: 156px;
-  box-sizing: border-box;
-  padding: 14px;
-  border-radius: 16px;
-  text-decoration: none;
-  transition: transform 120ms ease;
-}
-
-.shop-tile:active {
-  transform: scale(0.98);
-}
-
-.shop-tile__body {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.shop-tile__category {
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.shop-tile__name {
-  font-size: 12px;
-  color: #4a4740;
-}
-
-.shop-tile__off {
-  margin-top: 4px;
-  align-self: flex-start;
-  background: var(--pod-paper);
-  border-radius: 6px;
-  padding: 3px 7px;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.shops__empty {
-  padding: 24px 16px 0;
-  font-size: 14px;
 }
 
 .shops__note {
@@ -1279,23 +872,6 @@
 /* Brand cards say which are live and which are samples. */
 .brand-card__art {
   position: relative;
-}
-
-.brand-card__tag {
-  position: absolute;
-  left: 8px;
-  top: 8px;
-  background: rgba(255, 255, 255, 0.92);
-  border-radius: 6px;
-  padding: 2px 6px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--pod-muted);
-}
-
-.brand-card__tag--live {
-  background: var(--pod-ink);
-  color: var(--pod-paper);
 }
 
 a.brand-card:active {

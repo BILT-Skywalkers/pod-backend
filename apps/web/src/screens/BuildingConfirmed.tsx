@@ -8,6 +8,12 @@ import { useApi } from "../lib/useApi.ts";
 const CAN_SEE = ["Your building and unit", "Your name"];
 const NEVER_SEES = ["Your rent amount or payment history", "Your Bilt password", "Who your neighbors are"];
 
+const Yes = () => (
+  <span className="yes-dot">
+    <Check size={12} color="#111111" strokeWidth={3.4} />
+  </span>
+);
+
 export function BuildingConfirmed() {
   const { data: home, error, load } = useApi<Home>("/home");
   if (!home)
@@ -17,57 +23,56 @@ export function BuildingConfirmed() {
       </Screen>
     );
   return (
-    <Screen label="Building confirmed" style={{ padding: "28px 20px 28px" }}>
-      <div style={{ fontSize: 13, color: "#6B6B6B" }}>{home.demo_account ? "Demo account" : "Signed in with Bilt"}</div>
-      <h1 className="t1" style={{ marginTop: 6 }}>
-        Welcome home
-      </h1>
-      <div className="card building-card">
-        <div className="building-card__icon">
+    <Screen label="Building confirmed" className="welcome">
+      <header className="welcome__hero">
+        <span>{home.demo_account ? "Demo account" : "Signed in with Bilt"}</span>
+        <h1>Welcome home</h1>
+      </header>
+      <div className="building-card">
+        <span className="building-card__icon">
           <Building />
-        </div>
+        </span>
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 16, fontWeight: 600 }}>
+          <div className="building-card__name">
             {home.building}, {home.unit}
           </div>
           <div className="sub">
             {home.demo_account ? "Sample building, labeled demo data" : "Confirmed from your Bilt lease"}
           </div>
         </div>
-        <Check />
+        <Yes />
       </div>
-      <div className="sub" style={{ marginTop: 10, fontSize: 13 }}>
-        You'll see carts from this building only. Moved? It updates when your lease does.
-        {home.sample_neighbors && " The neighbors' carts are demo data."}
+      <div className="permissions">
+        <h2>Pod can see</h2>
+        <ul>
+          {CAN_SEE.map((t) => (
+            <li key={t}>
+              <Yes />
+              {t}
+            </li>
+          ))}
+        </ul>
+        <h2>Pod never sees</h2>
+        <ul>
+          {NEVER_SEES.map((t) => (
+            <li key={t}>
+              <span className="no-dot">
+                <Cross size={11} strokeWidth={3} />
+              </span>
+              {t}
+            </li>
+          ))}
+        </ul>
+        <p className="sub">
+          You'll see carts from this building only.
+          {home.sample_neighbors && " The neighbors' carts are demo data."}
+        </p>
       </div>
-
-      <h2 className="section-label permission-heading" style={{ marginTop: 26 }}>
-        Pod can see
-      </h2>
-      <ul className="permission-list">
-        {CAN_SEE.map((t) => (
-          <li key={t}>
-            <Check />
-            <span>{t}</span>
-          </li>
-        ))}
-      </ul>
-
-      <h2 className="section-label permission-heading" style={{ marginTop: 24 }}>
-        Pod never sees
-      </h2>
-      <ul className="permission-list">
-        {NEVER_SEES.map((t) => (
-          <li key={t}>
-            <Cross />
-            <span>{t}</span>
-          </li>
-        ))}
-      </ul>
-
-      <ButtonLink to="/sign-in/passcode" variant="dark" style={{ marginTop: "auto" }}>
-        Continue
-      </ButtonLink>
+      <div className="welcome__go">
+        <ButtonLink to="/sign-in/passcode" variant="yellow">
+          Continue
+        </ButtonLink>
+      </div>
     </Screen>
   );
 }

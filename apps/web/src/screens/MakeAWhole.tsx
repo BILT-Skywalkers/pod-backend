@@ -1,9 +1,10 @@
 /* 3 Carts that fit you */
 import { useState } from "react";
-import { Calendar, FillRing, Plus } from "../components/Icon.tsx";
+import { Link } from "react-router-dom";
+import { Plus, Search } from "../components/Icon.tsx";
 import { usePay } from "../components/Pay.tsx";
 import { Loading, Notice } from "../components/Status.tsx";
-import { Button, Chip, OptionRow, Screen, TopBar } from "../components/ui.tsx";
+import { Button, Chip, Screen, TopBar } from "../components/ui.tsx";
 import type { Matches } from "../lib/api.ts";
 import { closes, usd } from "../lib/format.ts";
 import { useLivePods } from "../lib/live.ts";
@@ -29,18 +30,27 @@ export function MakeAWhole() {
       </Screen>
     );
 
-  const pay = (path: string, body: object, amount_cents: number) => {
+  const pay = (path: string, body: object, amount_cents: number, detail: string) => {
     if (busy) return;
     setProblem(null);
-    void start({ path, body, amount_cents });
+    void start({
+      path,
+      body,
+      amount_cents,
+      detail,
+      title: `Your ${usd(m.cart_subtotal_cents)} order`,
+      was_cents: m.alone.total_cents,
+    });
   };
-  const join = (o: { pod_id: string; you_pay_cents: number }) =>
-    pay("/cart/make-whole", { pod_id: o.pod_id }, o.you_pay_cents);
   const times = (choices: Matches["new_cart"]["choices"]) =>
     open && (
       <div className="times">
         {choices.map((c) => (
-          <Chip key={c.id} active={false} onClick={() => pay("/cart/schedule", { window: c.id }, c.you_pay_cents)}>
+          <Chip
+            key={c.id}
+            active={false}
+            onClick={() => pay("/cart/schedule", { window: c.id }, c.you_pay_cents, `New cart, ${c.label}`)}
+          >
             {c.label}
           </Chip>
         ))}
@@ -107,53 +117,44 @@ export function MakeAWhole() {
               <strong>{usd(b.you_pay_cents)}</strong> <s className="muted">{usd(m.alone.total_cents)}</s>
             </span>
           </div>
-          <Button variant="yellow" style={{ marginTop: 14 }} disabled={busy} onClick={() => join(b)}>
+          <Button
+            variant="yellow"
+            style={{ marginTop: 14 }}
+            disabled={busy}
+            onClick={() => pay("/cart/make-whole", { pod_id: b.pod_id }, b.you_pay_cents, `Building cart, ${b.window}`)}
+          >
             {busy ? "One moment…" : "Add my order"}
           </Button>
         </section>
       )}
 
-      <h2 className="section-label" style={{ margin: "22px 0 0" }}>
-        Other options
-      </h2>
-      {m.open_carts.map((o) => (
-        <OptionRow
-          key={o.pod_id}
-          onClick={() => join(o)}
-          icon={<FillRing percent={Math.min(100, (100 * o.total_cents) / o.minimum_cents)} />}
-          title={o.label}
-          lines={[
-            `Your building, ${o.window}`,
-            `${usd(o.total_cents)} in cart${o.free_delivery ? ", free delivery with you" : ""}`,
-            closes(o.closes_at, o.closes_in_s),
-          ]}
-          amount={usd(o.saved_cents)}
-        />
-      ))}
-      <OptionRow
-        to="/cart/browse"
-        icon={<Calendar />}
-        title="Browse carts"
-        lines={[
-          m.browse.carts.length
-            ? `${m.browse.carts.length} open in your building, by date and time`
-            : "None open yet. Pick a date and time",
-        ]}
-        amount={`Up to ${usd(m.browse.saved_up_to_cents)}`}
-      />
-      {m.new_cart.choices.length > 0 && (
-        <OptionRow
-          onClick={() => setOpen(!open)}
-          icon={<Plus />}
-          title="Start a new cart"
-          lines={[
-            m.new_cart.closes_when_full
-              ? `Ordered soon after it reaches $35.00, within ${stay(m.new_cart.open_minutes)}`
-              : `Open to neighbors for ${stay(m.new_cart.open_minutes)}, then ordered`,
-          ]}
-          amount={`Up to ${usd(m.new_cart.saved_up_to_cents)}`}
-        />
-      )}
+      <h2 className="options-title">Other options</h2>
+      <div className="option-tiles">
+        <Link to="/cart/browse" className="option-tile">
+          <span className="option-tile__icon">
+            <Search color="#111111" />
+          </span>
+          <strong>Browse other carts</strong>
+          <span>
+            {m.browse.carts.length
+              ? `${m.browse.carts.length} open in your building. Save up to ${usd(m.browse.saved_up_to_cents)}`
+              : "Pick a date and time that suits you"}
+          </span>
+        </Link>
+        {m.new_cart.choices.length > 0 && (
+          <button type="button" className="option-tile" aria-expanded={open} onClick={() => setOpen(!open)}>
+            <span className="option-tile__icon">
+              <Plus />
+            </span>
+            <strong>Start a new cart</strong>
+            <span>
+              {m.new_cart.closes_when_full
+                ? `Ordered soon after it reaches $35.00, within ${stay(m.new_cart.open_minutes)}`
+                : `Neighbors can join for ${stay(m.new_cart.open_minutes)}`}
+            </span>
+          </button>
+        )}
+      </div>
       {times(m.new_cart.choices)}
     </Screen>
   );

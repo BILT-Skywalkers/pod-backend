@@ -67,15 +67,13 @@ export function Passcode({ unlock = false }: { unlock?: boolean }) {
       <div style={{ display: "flex", alignItems: "center", minHeight: 24 }}>
         {!unlock && <BackLink to="/sign-in/building" />}
       </div>
-      <h1 className="t1" style={{ marginTop: 10 }}>
-        {unlock ? "Welcome back" : "Set a Pod passcode"}
-      </h1>
-      <div style={{ marginTop: 8, fontSize: 15, lineHeight: 1.45, color: "#6B6B6B" }}>
+      <h1 className="passcode__title">{unlock ? "Welcome back" : "Set a passcode"}</h1>
+      <div className="passcode__sub">
         {unlock
           ? "Enter your Pod passcode to open Pod."
           : mode === "mock"
-            ? "Use it to open Pod. Your Bilt password stays with Bilt. In this demo, any six digits work and nothing is saved."
-            : "Next time you open Pod, these six digits are all you need. Your Bilt password stays with Bilt."}
+            ? "You'll use it to open Pod. In this demo, any six digits work and nothing is saved."
+            : "You'll use it to open Pod. Your Bilt password stays with Bilt."}
       </div>
       {problem && (
         <div style={{ marginTop: 12 }}>

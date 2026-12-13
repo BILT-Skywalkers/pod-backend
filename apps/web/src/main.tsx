@@ -7,6 +7,7 @@ import "./styles/base.css";
 import "./styles/components.css";
 import "./styles/screens.css";
 import "./styles/live.css";
+import "./styles/look.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -1,20 +1,35 @@
 import type { Order } from "../lib/api.ts";
 import { useEffect, useState } from "react";
 import { timeOf, usd } from "../lib/format.ts";
+import { Check } from "./Icon.tsx";
 
-type Step = { name: string; note: string; done: boolean; countdown?: boolean };
+type Step = {
+  name: string;
+  /** One word for the Orders tab's progress bars. Delivery has none: the store doesn't report it. */
+  short?: string;
+  note: string;
+  done: boolean;
+  countdown?: boolean;
+};
+type Progress = Pick<Order, "pod" | "share" | "kind" | "brand" | "closes_in_s">;
 
 /** Every step comes from the server. Delivery is only a plan: the store doesn't report it back, so it's never "done". */
-export function steps({ pod, share, kind, brand, closes_in_s }: Order): Step[] {
+export function steps({ pod, share, kind, brand, closes_in_s }: Progress): Step[] {
   const bilt = share.paid_with === "bilt";
   const charged = share.state === "CHARGED" || share.state === "PARTLY_REFUNDED";
   const ordered = pod.status === "ORDERED" || pod.status === "CONFIRMED";
   const full = pod.needed_cents === 0;
   const open = pod.status === "OPEN";
   const all: (Step | false)[] = [
-    { name: bilt ? "Paid with Bilt" : "Card held", note: usd(share.pay_cents), done: true },
+    {
+      name: bilt ? "Paid with Bilt" : "Card held",
+      short: bilt ? "Paid" : "Held",
+      note: usd(share.pay_cents),
+      done: true,
+    },
     kind === "shared" && {
       name: `${usd(pod.minimum_cents)} minimum`,
+      short: "Minimum",
       note: !full
         ? `${usd(pod.needed_cents)} to go`
         : open
@@ -24,6 +39,7 @@ export function steps({ pod, share, kind, brand, closes_in_s }: Order): Step[] {
     },
     !bilt && {
       name: "Card charged",
+      short: "Charged",
       note: charged
         ? usd(share.pay_cents)
         : !open
@@ -36,6 +52,7 @@ export function steps({ pod, share, kind, brand, closes_in_s }: Order): Step[] {
     },
     {
       name: "Order placed",
+      short: "Ordered",
       note: ordered
         ? brand
           ? "Simulated for this demo"
@@ -71,25 +88,48 @@ function Countdown({ seconds }: { seconds: number }) {
 
 export function Tracker({ order }: { order: Order }) {
   const all = steps(order);
-  const next = all.findIndex((s) => !s.done);
+  // Nothing ships for a brand order, so its last step never looks under way.
+  const next = order.brand && order.pod.status === "CONFIRMED" ? -1 : all.findIndex((s) => !s.done);
   return (
-    <ol className="tracker" aria-label="Order progress">
+    <ol className="timeline" aria-label="Order progress">
       {all.map((s, i) => (
         <li
           key={s.name}
-          className={s.done ? "is-done" : i === next ? "is-next" : ""}
+          className={`timeline__step ${s.done ? "is-done" : i === next ? "is-current" : "is-upcoming"}`}
           aria-current={i === next ? "step" : undefined}
         >
-          <span className="tracker__dot" aria-hidden="true" />
-          <span className="tracker__name">
-            {s.name}
-            {s.done && <span className="sr-only">, done</span>}
+          <span className="timeline__dot" aria-hidden="true">
+            {s.done && <Check size={12} color="#111111" strokeWidth={3.4} />}
           </span>
-          <span className="tracker__note">
-            {s.countdown && order.closes_in_s <= 7_200 ? <Countdown seconds={order.closes_in_s} /> : s.note}
+          <span>
+            <span className="timeline__title">
+              {s.name}
+              {s.done && <span className="sr-only">, done</span>}
+            </span>
+            <span className="timeline__detail">
+              {s.countdown && order.closes_in_s <= 7_200 ? <Countdown seconds={order.closes_in_s} /> : s.note}
+            </span>
           </span>
         </li>
       ))}
     </ol>
+  );
+}
+
+/** The same steps as a row of bars, for the Orders tab. */
+export function TrackerBars({ pod, share }: Pick<Order, "pod" | "share">) {
+  const kind = pod.minimum_cents > 0 ? "shared" : "alone";
+  const all = steps({ pod, share, kind, brand: null, closes_in_s: 0 }).filter((s) => s.short);
+  const next = all.findIndex((s) => !s.done);
+  const state = (i: number) => (all[i]!.done ? "is-done" : i === next ? "is-current" : "is-upcoming");
+  return (
+    <span className="bars" aria-hidden="true">
+      {all.map((s, i) => (
+        <span key={s.name} className={`bars__step ${state(i)}`}>
+          <span className="bars__bar">{i === next && <span className="bars__pulse" />}</span>
+          {s.short}
+        </span>
+      ))}
+    </span>
   );
 }

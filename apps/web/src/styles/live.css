@@ -60,10 +60,6 @@ button.shop__see-all:focus-visible,
 .again-item__size {
   font-size: 12px;
 }
-a.promo-dark {
-  text-decoration: none;
-}
-
 .prompt {
   margin: 10px 16px 0;
   border: 1px solid var(--pod-line);
@@ -171,14 +167,6 @@ a.promo-dark {
   padding: 12px 0;
   border-bottom: 1px solid var(--pod-line);
 }
-.order-card {
-  margin-top: 14px;
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
 .scrim--sheet {
   align-items: flex-end;
 }
@@ -193,28 +181,6 @@ a.promo-dark {
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-.pay-option {
-  display: grid;
-  gap: 4px;
-  width: 100%;
-  padding: 14px 16px;
-  border: 1px solid var(--pod-line);
-  border-radius: 14px;
-  background: var(--pod-paper);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.pay-option:hover,
-.pay-option:focus-visible {
-  border-color: var(--pod-ink);
-}
-.pay-option span {
-  color: var(--pod-muted);
-  font-size: 14px;
-  line-height: 1.4;
 }
 .sheet__form {
   display: flex;
@@ -495,82 +461,12 @@ a.promo-dark {
 .brand-card__save:focus-visible span {
   box-shadow: 0 0 0 3px var(--pod-yellow, #ffd60a);
 }
-.brands__note {
-  margin: 0;
-  padding: 0 16px 6px;
-  font-size: 12px;
-  color: var(--pod-muted);
-}
 .scr.brands {
   padding-bottom: 88px;
 }
 .scr.brands .brand-grid:last-child,
 .scr.brands .brands__empty {
   padding-bottom: 12px;
-}
-
-/* Order progress */
-.tracker {
-  margin: 22px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.tracker li {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: baseline;
-  gap: 2px 12px;
-  padding: 0 0 16px 28px;
-  font-size: 15px;
-  color: var(--pod-muted);
-}
-.tracker__note {
-  max-width: 190px;
-  font-size: 13px;
-  line-height: 1.35;
-  text-align: right;
-  color: var(--pod-muted);
-}
-.tracker__dot {
-  position: absolute;
-  left: 0;
-  top: 2px;
-  box-sizing: border-box;
-  width: 16px;
-  height: 16px;
-  border: 2px solid #d4d4d4;
-  border-radius: 8px;
-  background: var(--pod-paper);
-  z-index: 1;
-}
-.tracker li:not(:last-child)::before {
-  content: "";
-  position: absolute;
-  left: 7px;
-  top: 10px;
-  bottom: -4px;
-  width: 2px;
-  background: #e4e4e4;
-}
-.tracker .is-done,
-.tracker .is-next {
-  font-weight: 600;
-  color: var(--pod-ink);
-}
-.tracker .is-done .tracker__dot {
-  border-color: #14804a;
-  background: #14804a;
-}
-.tracker li.is-done:not(:last-child)::before {
-  background: #14804a;
-}
-.tracker .is-next .tracker__dot {
-  border-color: var(--pod-yellow);
-  background: var(--pod-yellow);
-}
-.tracker__note {
-  font-weight: 400;
 }
 
 /* In-app notifications */

@@ -1,11 +1,11 @@
 /* 4 Whole: your order, from card hold to confirmed */
 import { useState, type ReactNode } from "react";
-import { useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { usePay } from "../components/Pay.tsx";
-import { PodLogo } from "../components/PodLogo.tsx";
+import { AnimatedLogo } from "../components/PodLogo.tsx";
 import { Loading, Notice } from "../components/Status.tsx";
 import { Tracker } from "../components/Tracker.tsx";
-import { ActionStack, BackLink, Button, ButtonLink, DetailRow, Screen } from "../components/ui.tsx";
+import { ActionStack, BackLink, Button, ButtonLink, Screen } from "../components/ui.tsx";
 import type { Order as Data } from "../lib/api.ts";
 import { timeOf, usd } from "../lib/format.ts";
 import { useLivePods } from "../lib/live.ts";
@@ -18,6 +18,9 @@ export function Order() {
   const [problem, setProblem] = useState<string | null>(null);
   const [params] = useSearchParams();
   const biltDown = params.get("bilt") === "unreachable";
+  const navigate = useNavigate();
+  // Set by the payment sheet, so the celebration plays once, right after paying.
+  const placed = (useLocation().state as { placed?: boolean } | null)?.placed === true;
   const { start, busy, sheet } = usePay(setProblem, () => void load());
   const shell = (children: ReactNode) => (
     <Screen label="Your order" className="scr--pad" overlay={sheet}>
@@ -51,12 +54,14 @@ export function Order() {
       path: brand ? `/brands/${brand.id}/checkout` : alone ? "/cart/checkout-alone" : "/cart/make-whole",
       body: alone ? {} : { pod_id: podId },
       amount_cents: share.pay_cents,
+      title: brand ? `Your ${brand.name} order` : "Your groceries",
+      detail: pod.window,
     });
   const ended = pod.status === "CANCELED" || pod.status === "CONFIRMED";
   if (share.state === "RETRY" || (share.state === "DROPPED" && !ended)) {
     return shell(
       <>
-        <div className="joined__hero" style={{ marginTop: 120 }}>
+        <div className="joined__hero">
           <h1 className="t1">{bilt ? "Your Bilt payment wasn't finished" : "Your card didn't go through"}</h1>
           <div className="joined__lede">
             {share.retry_until && !alone
@@ -130,45 +135,105 @@ export function Order() {
                   : `The building cart is at ${usd(pod.total_cents)}, with ${usd(pod.needed_cents)} to go.`;
   const card = o.card ? ` on ${o.card.brand[0]!.toUpperCase()}${o.card.brand.slice(1)} ${o.card.last4}` : "";
   const live = !released && !refunded;
-  return shell(
-    <>
-      <div className="joined__hero">
-        <div className="joined__badge">
-          <PodLogo width={80} height={84} strokeWidth={16} />
+  const going = live && !waiting && !canceled;
+  if (placed && going)
+    return (
+      <Screen label="Your order is in" className="success">
+        <div className="success__bg" aria-hidden="true" />
+        <div className="success__logo">
+          <AnimatedLogo />
         </div>
-        <h1 className="t1">{title}</h1>
-        <div className="joined__lede" aria-live="polite">
-          {lead}
+        <div className="success__content">
+          <h1 className="success__title enter enter--1">
+            {alone ? (brand ? `Your ${brand.name} order is in` : "Your order is in") : "You're in the cart"}
+          </h1>
+          <div className="success__card enter enter--2">
+            <div className="success__row">
+              <span>{brand ? `${brand.name} order` : pod.window}</span>
+              <strong>{usd(share.pay_cents)}</strong>
+            </div>
+            <div className="sub">
+              {bilt
+                ? "Paid with Bilt. Refunded if the order doesn't go ahead."
+                : charged
+                  ? `Charged${card}.`
+                  : alone
+                    ? `Held${card || " on your card"}. Charged when your order is placed.`
+                    : `Held${card || " on your card"}. Charged at ${timeOf(pod.closes_at, o.closes_in_s)}, when the cart closes.`}
+            </div>
+            {share.saved_cents > 0 && <div className="saved">You saved {usd(share.saved_cents)}</div>}
+          </div>
         </div>
-      </div>
-      {live && !waiting && !canceled && <Tracker order={o} />}
-      <div style={{ marginTop: 14 }}>
-        {live && !brand && <DetailRow label="Drop-off">{o.dropoff}</DetailRow>}
-        {live && !waiting && (
-          <DetailRow label={bilt ? "Paid with Bilt" : charged ? "Paid" : "Card hold"}>
-            {usd(share.pay_cents)}
-            {card}
-          </DetailRow>
+        <Button
+          variant="dark"
+          className="success__done enter enter--3"
+          onClick={() => void navigate(`/orders/${podId}`, { replace: true, state: null })}
+        >
+          See your order
+        </Button>
+      </Screen>
+    );
+  return (
+    <Screen label="Your order" className="track" overlay={sheet}>
+      <header className="track__head">
+        <BackLink to="/orders" label="Back to orders" />
+        <h1>{title}</h1>
+        {going && !brand && <div className="track__window">{pod.window}</div>}
+        <p aria-live="polite">{lead}</p>
+      </header>
+      {going && <Tracker order={o} />}
+      <section className="receipt">
+        <div className="receipt__head">
+          <strong>Your items</strong>
+          {live && !brand && <span className="sub">To the {o.dropoff.toLowerCase()}</span>}
+        </div>
+        {share.lines.map((l) => (
+          <div key={l.product_id} className="receipt__row">
+            <span>
+              {l.qty > 1 && `${l.qty} × `}
+              {l.name}
+            </span>
+            <span>{usd(l.qty * l.unit_price_cents)}</span>
+          </div>
+        ))}
+        {share.fee_cents > 0 && (
+          <div className="receipt__row muted">
+            <span>{alone ? "Store fees" : "Share fee"}</span>
+            <span>{usd(share.fee_cents)}</span>
+          </div>
         )}
-        {live && !waiting && share.tax_cents > 0 && (
-          <DetailRow label="Sales tax (included)">{usd(share.tax_cents)}</DetailRow>
+        {share.tax_cents > 0 && (
+          <div className="receipt__row muted">
+            <span>Sales tax</span>
+            <span>{usd(share.tax_cents)}</span>
+          </div>
         )}
-        {live && !waiting && share.saved_cents > 0 && (
-          <DetailRow label="You saved">
-            <span style={{ color: "#14804A", fontWeight: 600 }}>{usd(share.saved_cents)}</span>
-          </DetailRow>
+        <div className="receipt__total">
+          <strong>
+            {!live ? "Total" : waiting ? "To pay" : bilt ? "Paid with Bilt" : charged ? "You paid" : "Held"}
+            {going && card}
+          </strong>
+          <strong>{usd(share.pay_cents)}</strong>
+        </div>
+        {live && (
+          <div className="receipt__extra">
+            <span className="sub">+{o.bilt_points_estimate} Bilt points (would be earned)</span>
+            {!waiting && share.saved_cents > 0 && <span className="saved">Saved {usd(share.saved_cents)}</span>}
+          </div>
         )}
-        {live && <DetailRow label="Bilt points">+{o.bilt_points_estimate} (would be earned)</DetailRow>}
-      </div>
+      </section>
       {share.state === "HELD" && !alone && pod.status === "OPEN" && pod.needed_cents > 0 && (
-        <div style={{ marginTop: 14, fontSize: 13, lineHeight: 1.45, color: "#6B6B6B" }}>
+        <p className="track__note">
           If the cart doesn't fill by {timeOf(pod.closes_at, o.closes_in_s)},{" "}
           {bilt ? "we refund you through Bilt" : "your hold is released"} automatically.
+        </p>
+      )}
+      {((biltDown && waiting) || problem) && (
+        <div className="track__note">
+          <Notice>{problem ?? "We couldn't reach Bilt just now. Try again, or pay by card."}</Notice>
         </div>
       )}
-      {biltDown && waiting && <Notice>We couldn't reach Bilt just now. Try again, or pay by card.</Notice>}
-      {problem && <Notice>{problem}</Notice>}
-      <ActionStack style={{ paddingTop: 18 }}>
+      <ActionStack style={{ padding: "18px 16px 28px" }}>
         {waiting && bilt && (
           <>
             <Button
@@ -191,6 +256,6 @@ export function Order() {
           Done
         </ButtonLink>
       </ActionStack>
-    </>,
+    </Screen>
   );
 }
