@@ -5,7 +5,7 @@ import { Loading, Notice } from "../components/Status.tsx";
 import { Button, Screen, TopBar } from "../components/ui.tsx";
 import { api, type Brand, type Visit } from "../lib/api.ts";
 import { useApi } from "../lib/useApi.ts";
-import { AddedBanner, Finds, type Added } from "./Brand.tsx";
+import { AddedBanner, BrandHero, Finds, type Added } from "./Brand.tsx";
 
 const names = (brands: Brand[]) =>
   brands.length > 1
@@ -29,6 +29,7 @@ export function BrandLink() {
       return (
         <Screen label={brand.name} className="scr--pad brand-store" overlay={<AddedBanner added={added} />}>
           <TopBar back="/brands" backLabel="Back to brands" title={brand.name} />
+          <BrandHero brand={brand} />
           <Finds brand={brand} first={visit} onAdded={setAdded} />
         </Screen>
       );

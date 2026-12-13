@@ -27,6 +27,8 @@
 
 - **Every visitor to the live site is new (Dec 12):** signing in there creates a separate account with an empty cart, $0 saved and its own sample neighbors' carts. Before, everyone shared one sample account whose cart started with four items. Carts are dated from the moment of sign-in, so there is always one to join. Local mocks (`npm run dev`) keep the one resident from `docs/screens.png`.
 - **Brands show items, not the browser (Dec 12):** opening a brand shows "Getting items…" and then items as they are read, about 5 s to the first. The first look is shared for six hours. String still does the reading, but nothing in the app shows its live view now, so show it to the String judges from String's own dashboard or the video's narration.
+- **Brand storefronts (Dec 12):** Buck Mason and Bellroy open with their own banner, a search box, a two-column product grid and a sheet to pick a size or color. The six sample deals link to those companies' sites.
+- **Agents checked (Dec 12):** six different requests run against real Claude and String, all handled correctly. A mixed grocery and brand request takes about 10 s.
 
 ## Before a demo
 0. Turn off Netlify's badge once: Project configuration > General > Powered by Netlify badge. On a phone it covers half of the bottom buttons.
@@ -45,7 +47,7 @@
 - **Passcode for returning members (Dec 12):** after Bilt sign-in a member sets a 6-digit Pod passcode (stored as an scrypt hash). While the 5-day Bilt session lasts, opening Pod asks only for the passcode; the server enforces it (`locked` on every API call until `POST /api/auth/unlock`, per browser session, 12 h max). Five wrong tries sign out and clear it; Bilt sign-in sets a new one. Signing out, locking out or signing in again ends every older cookie. Any screen that gets `signed_out` goes to sign-in, and `locked` goes to the passcode screen.
 
 ## Known gaps
-- **Demo-only screens, labeled in the app:** in mock mode the passcode isn't checked, the building deals under Brands are samples, and the partner shops under Shops are samples. Partner picks stay on the device: Bilt Checkout takes one store, so they can't join the building cart yet. With `BILT_MODE=mock` (the default, and the deployed site) everyone is still the sample resident.
+- **Demo-only screens, labeled in the app:** in mock mode the passcode isn't checked, the building deals under Brands are samples, and the partner shops under Shops are samples. Partner picks stay on the device: Bilt Checkout takes one store, so they can't join the building cart yet. With `BILT_MODE=mock`, local mocks have one sample resident and the live site makes a new one per sign-in.
 - **Live Bilt sign-in is local-only:** Bilt's hackathon client returns only to `http://localhost:45454/callback`, so it runs under `npm run dev`, not on Netlify. Bilt refuses the live site's address (checked Dec 12: "Invalid parameter: redirect_uri"), so ask Bilt to allow `https://pod-building-carts.netlify.app/api/auth/bilt/callback` on the `hackathon-connector` client.
 - **Grocery prices are demo prices.** Brand prices are real, read from the brand's page when the member asked.
 - **Pod can't order brand items.** They stay in the cart with a link to buy on the brand's site, and are never part of the card hold.

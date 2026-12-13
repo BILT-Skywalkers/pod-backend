@@ -1,7 +1,8 @@
 /* 7 Shop a brand: items read from the brand's own site, ready to add to your cart */
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
-import { ChevronRight } from "../components/Icon.tsx";
+import { ChevronRight, Close } from "../components/Icon.tsx";
 import { PodLogoOnDark } from "../components/PodLogo.tsx";
 import { Loading, Notice } from "../components/Status.tsx";
 import { Button, ButtonLink, Chip, Screen, TopBar } from "../components/ui.tsx";
@@ -63,6 +64,7 @@ function Store({ brand, brands }: { brand: BrandInfo; brands: BrandInfo[] }) {
   return (
     <Screen label={brand.name} className="scr--pad brand-store" overlay={<AddedBanner added={added} />}>
       <TopBar back="/brands" backLabel="Back to brands" title={brand.name} />
+      <BrandHero brand={brand} />
       <form
         className="prompt__form brand-ask"
         onSubmit={(e) => {
@@ -81,7 +83,7 @@ function Store({ brand, brands }: { brand: BrandInfo; brands: BrandInfo[] }) {
           <ChevronRight size={18} color="#111111" />
         </button>
       </form>
-      <div className="times" style={{ borderBottom: 0 }}>
+      <div className="brand-chips">
         {[null, ...brand.tries].map((t) => (
           <Chip
             key={t ?? "all"}
@@ -106,6 +108,16 @@ function Store({ brand, brands }: { brand: BrandInfo; brands: BrandInfo[] }) {
         />
       )}
     </Screen>
+  );
+}
+
+/** The brand's own banner, from its website. */
+export function BrandHero({ brand }: { brand: BrandInfo }) {
+  return (
+    <div className="brand-hero">
+      <img src={`/brands/${brand.id}.webp`} alt="" />
+      <p>{brand.blurb}</p>
+    </div>
   );
 }
 
@@ -148,10 +160,17 @@ export function Finds({
     return () => clearInterval(t);
   }, [id, over]);
   const products = v?.products ?? [];
+  const list = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState<Product | null>(null);
+  // A pasted link is one product, so go straight to its sizes.
+  const only = over && products.length === 1 && !v?.query ? products[0]! : null;
+  useEffect(() => {
+    if (only) setOpen(only);
+  }, [only?.source_url]);
   const site = brand.host.replace("www.", "");
 
   return (
-    <div className="finds" aria-busy={!over}>
+    <div className="finds" aria-busy={!over} ref={list}>
       {!over && (
         <p className="finds__wait" role="status">
           <span className="agent__dot" aria-hidden="true" />
@@ -160,63 +179,118 @@ export function Finds({
       )}
       {v?.note && <Notice>{v.note}</Notice>}
       {v?.demo && products.length > 0 && <p className="sub">Sample products, not from the real site.</p>}
-      {products.map((p) => (
-        <Find
-          key={p.source_url}
-          p={p}
-          brand={brand}
-          visit={v!.visit_id}
-          onAdded={(cart) => onAdded({ name: p.name, cart })}
-        />
-      ))}
-      {!over && (
-        <div className="card find find--wait" aria-hidden="true">
-          <div />
-          <span />
-          <span />
-        </div>
-      )}
+      <div className="finds__grid">
+        {products.map((p) => (
+          <button key={p.source_url} type="button" className="find" onClick={() => setOpen(p)}>
+            <img src={photo(p.image_url)} alt="" />
+            <span className="find__name">{p.name}</span>
+            <span className="find__price">{priceOf(p)}</span>
+            {p.options.length > 1 && (
+              <span className="find__more">
+                {inStock(p) === 1 ? `1 ${brand.choice.toLowerCase()}` : `${inStock(p)} ${brand.choice.toLowerCase()}s`}{" "}
+                in stock
+              </span>
+            )}
+          </button>
+        ))}
+        {!over &&
+          Array.from({ length: Math.max(1, 4 - products.length) }, (_, i) => (
+            <div key={i} className="find find--wait" aria-hidden="true">
+              <div />
+              <span />
+              <span />
+            </div>
+          ))}
+      </div>
+      {open &&
+        createPortal(
+          <Pick
+            p={open}
+            brand={brand}
+            visit={v!.visit_id}
+            onClose={() => setOpen(null)}
+            onAdded={(cart) => {
+              setOpen(null);
+              onAdded({ name: open.name, cart });
+            }}
+          />,
+          list.current!.closest(".screen")!,
+        )}
       {over && !v.demo && products.length > 0 && (
         <p className="sub">
           Prices and stock from {site}, checked at{" "}
-          {new Date(products[0]!.fetched_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.
+          {new Date(products[0]!.fetched_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.{" "}
+          <a href={`https://${brand.host}`} target="_blank" rel="noreferrer">
+            Visit {site}
+          </a>
         </p>
       )}
     </div>
   );
 }
 
-function Find({
+const inStock = (p: Product) => p.options.filter((o) => o.in_stock).length;
+function priceOf(p: Product) {
+  const prices = p.options.map((o) => o.price_cents);
+  const from = Math.min(...prices);
+  return `${from < Math.max(...prices) ? "From " : ""}${usd(from)}`;
+}
+
+/** One product: choose a size or color, then add it. */
+function Pick({
   p,
   brand,
   visit,
+  onClose,
   onAdded,
 }: {
   p: Product;
   brand: BrandInfo;
   visit: string;
+  onClose: () => void;
   onAdded: (c: Cart) => void;
 }) {
   const [pick, setPick] = useState(p.options.length === 1 ? p.options[0]! : null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const prices = p.options.map((o) => o.price_cents);
-  const from = Math.min(...prices);
+  const sheet = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    sheet.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const add = () => {
     if (!pick || busy) return;
     setBusy(true);
     setProblem(null);
-    api<Cart>(`/brands/visits/${visit}/add`, "POST", { source_url: p.source_url, option_id: pick.id })
-      .then(onAdded, (e: Error) => setProblem(e.message))
-      .finally(() => setBusy(false));
+    api<Cart>(`/brands/visits/${visit}/add`, "POST", { source_url: p.source_url, option_id: pick.id }).then(
+      onAdded,
+      (e: Error) => {
+        setProblem(e.message);
+        setBusy(false);
+      },
+    );
   };
   return (
-    <article className="card find">
-      <img src={photo(pick?.image_url ?? p.image_url)} alt={p.name} />
-      <div className="find__body">
-        <div className="find__head">
-          <h2>{p.name}</h2>
-          <strong>{pick ? usd(pick.price_cents) : `${from < Math.max(...prices) ? "From " : ""}${usd(from)}`}</strong>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="pick-title"
+      className="scrim scrim--sheet"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="sheet" ref={sheet} tabIndex={-1}>
+        <button type="button" className="icon-btn pick__close" aria-label="Close" onClick={onClose}>
+          <Close />
+        </button>
+        <img className="pick__photo" src={photo(pick?.image_url ?? p.image_url)} alt={p.name} />
+        <div className="pick__head">
+          <div>
+            <span className="sub">{brand.name}</span>
+            <h2 id="pick-title">{p.name}</h2>
+          </div>
+          <strong>{pick ? usd(pick.price_cents) : priceOf(p)}</strong>
         </div>
         {p.options.length > 1 && (
           <div className="find__options" role="group" aria-label={brand.choice}>
@@ -236,13 +310,13 @@ function Find({
           </div>
         )}
         {problem && <Notice>{problem}</Notice>}
-        <Button variant="yellow" size="md" disabled={!pick?.in_stock || busy} onClick={add}>
+        <Button variant="yellow" disabled={!pick?.in_stock || busy} onClick={add}>
           {pick && !pick.in_stock ? "Sold out" : pick ? "Add to cart" : `Choose a ${brand.choice.toLowerCase()}`}
         </Button>
         <a className="brand-out" href={p.source_url} target="_blank" rel="noreferrer">
           See it on {brand.host.replace("www.", "")}
         </a>
       </div>
-    </article>
+    </div>
   );
 }

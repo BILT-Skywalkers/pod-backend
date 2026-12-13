@@ -1,8 +1,40 @@
 # Pod
 
-Groceries for Bilt buildings. Neighbors shop privately, then **Make a whole** drops each cart into a shared building cart, so small orders clear the delivery minimum. Each member pays only their own share, by card through Whop or with Pay with Bilt (Bilt Checkout), and Pod places one order for the building (simulated for now).
+**Live:** https://pod-building-carts.netlify.app (payments are in Whop's sandbox, so no real money moves)
 
-Built for eeg/hack. Seeded neighbors, prices and savings are demo data. Product photos come from the [Amazon Reviews 2023](https://amazon-reviews-2023.github.io) research dataset and [TheMealDB](https://www.themealdb.com); they belong to their brands and are here for the demo only.
+Groceries for Bilt buildings. Neighbors shop privately, then **Make a whole** drops each cart into a shared building cart, so small orders clear the delivery minimum. Each member pays only their own share, and Pod places one order for the building.
+
+Built for eeg/hack.
+
+## What it does
+
+- **Sign in with Bilt.** Pod reads the member's building and unit from their lease. On the live site, where Bilt sign-in isn't available yet, every sign-in creates a new sample resident with an empty cart.
+- **Shop.** About 160 groceries with photos, search and categories.
+- **Make a whole.** Plain code picks the best open cart in the building and shows what you save. Neighbors see totals, never names or items.
+- **Pay your own share.** Whop holds your card and charges it only when the cart goes ahead. If the cart doesn't fill, the hold is released. Pay with Bilt (Bilt Checkout) is built too, but off until Bilt enables refunds.
+- **Closing a cart.** An AWS Step Functions workflow locks the cart at its deadline, charges every hold, places one order and confirms. If the order fails twice, everyone gets their money back.
+- **Ask for anything.** "Taco night for 4 and a slim wallet" goes to four agents (below). Everything they add waits in the cart for you to keep.
+- **Brands.** Buck Mason and Bellroy each have a storefront with items, prices, sizes and stock read from their own sites through a String browser. Items appear as they are read. You can also search, or paste a product link.
+- **Savings and Orders.** What you saved, fee by fee, and where each order is.
+
+### The four agents
+
+| Agent | Runs on | Job |
+| --- | --- | --- |
+| Planner | Claude Sonnet | Splits the message into groceries and brand items |
+| Grocer | Claude Haiku | Matches groceries to products in the catalog |
+| Brand scout | Claude Haiku and a String browser | Finds brand items on the brand's own site |
+| Checker | Plain code | Checks stock and prices, then adds items to the cart for review |
+
+The Grocer and the Brand scout work at the same time. None of the agents can pay or place an order.
+
+### What's simulated
+
+- The order to the grocery store, and grocery prices.
+- The neighbors' carts, the building deals on the Brands tab, and the partners on the Shops tab. Each brand deal links to that company's own site.
+- Pod can't order brand items. They stay in your cart with a link to buy them on the brand's site.
+
+Grocery photos come from the [Amazon Reviews 2023](https://amazon-reviews-2023.github.io) research dataset and [TheMealDB](https://www.themealdb.com). Brand logos and photos come from the brands' own sites and Wikimedia Commons. All belong to their owners and are here for the demo only.
 
 ## Run it
 
@@ -32,6 +64,15 @@ To test the DynamoDB store too: start `amazon/dynamodb-local` in Docker, then ru
 | `docs` | [Architecture](docs/ARCHITECTURE.md), [build plan](docs/BUILD_PLAN.md), [product plan](docs/pod-plan.md), screens |
 
 Read `CLAUDE.md` for the rules the code must keep, and `PROGRESS.md` for what's done and what's blocked.
+
+## Deploy and check
+
+```
+npm run cdk:deploy                     # AWS: database, workflow, workers
+npm run deploy                         # Netlify: app and API (15 credits each time)
+npm run smoke                          # checks the live site as a new visitor
+npm run close -- <order page address>  # closes that cart now instead of at its deadline
+```
 
 ## Keys
 

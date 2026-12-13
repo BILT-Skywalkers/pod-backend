@@ -1,7 +1,7 @@
 /* 6 Brands tab: building deals in the canvas's card grid, then the brands you can shop now */
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Art, type ArtKey } from "../components/Art.tsx";
+import { Art } from "../components/Art.tsx";
 import { Heart, LinkIcon } from "../components/Icon.tsx";
 import { Loading } from "../components/Status.tsx";
 import { Chip, ProgressBar, Screen, TabBar } from "../components/ui.tsx";
@@ -10,11 +10,6 @@ import type { Brand } from "../lib/api.ts";
 import { useApi } from "../lib/useApi.ts";
 
 type Category = (typeof BRAND_CATEGORIES)[number];
-
-const LIVE_ART: Record<string, { art: ArtKey; tint: string }> = {
-  "buck-mason": { art: "tee", tint: "#ECE7DF" },
-  bellroy: { art: "wallet", tint: "#F3E6DA" },
-};
 
 function dealNumbers(d: BrandDeal) {
   if (d.kind === "spend") {
@@ -29,12 +24,9 @@ function dealNumbers(d: BrandDeal) {
 
 /** A brand whose items you can shop now. */
 function ShopCard({ brand }: { brand: Brand }) {
-  const look = LIVE_ART[brand.id] ?? { art: "tee" as const, tint: "#EDEDED" };
   return (
     <Link to={`/brands/${brand.id}`} className="brand-card" aria-label={`${brand.name}: ${brand.blurb}. Shop now`}>
-      <div className="brand-card__img brand-card__art" style={{ background: look.tint }}>
-        <Art name={look.art} size={64} />
-      </div>
+      <img src={`/brands/${brand.id}.webp`} alt="" className="brand-card__img" />
       <div className="brand-card__body">
         <span className="brand-card__name">{brand.name}</span>
         <span className="brand-card__offer">{brand.blurb}</span>
