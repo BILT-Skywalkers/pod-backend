@@ -76,7 +76,3 @@ export class MockWhop implements WhopPayments {
     return { status: p.status };
   }
 }
-
-/** Seeded neighbors have made-up payments, so they never reach Whop even when it's live. Stateless: reseeding reuses IDs. */
-export const paymentsFor = (whop: WhopPayments, payment_id: string): WhopPayments =>
-  payment_id.startsWith("mock_pay_") && whop.mode === "live" ? new MockWhop() : whop;

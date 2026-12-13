@@ -14,30 +14,90 @@ interface Request {
 }
 type LiveConfig = PaymentConfig & { account_id: string };
 
-/** Places a hold. Opens Whop's card form when payments are live; goes straight through on the mock. */
+/** Pays for an order: by card through Whop (held until the cart locks), or on the member's own Bilt account. */
 export function usePay(onError: (message: string) => void, onPlaced?: () => void) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState<{ request: Request; config: LiveConfig } | null>(null);
+  const [step, setStep] = useState<{ show: "choose" | "card"; request: Request; config: PaymentConfig } | null>(null);
   const placed = (o: Placed) => {
-    setForm(null);
+    setStep(null);
     void navigate(`/orders/${o.pod.pod_id}`);
     onPlaced?.();
   };
-  const start = async (request: Request) => {
+  const run = async (job: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
     try {
-      const config = await api<PaymentConfig>("/payments/config");
-      if (config.mode === "live" && config.account_id) setForm({ request, config: config as LiveConfig });
-      else placed(await api<Placed>(request.path, "POST", request.body));
+      await job();
     } catch (e) {
+      setStep(null);
       onError((e as Error).message);
     }
     setBusy(false);
   };
-  const sheet: ReactNode = form && <CardSheet {...form} onClose={() => setForm(null)} onPlaced={placed} />;
+  const byCard = async (request: Request, config: PaymentConfig) => {
+    if (config.mode === "live" && config.account_id) setStep({ show: "card", request, config });
+    else placed(await api<Placed>(request.path, "POST", { ...request.body, method: "card" }));
+  };
+  const byBilt = async (request: Request) => {
+    const o = await api<Placed>(request.path, "POST", { ...request.body, method: "bilt" });
+    // A full page load: the server sends the browser on to Bilt.
+    window.location.assign(`/api/orders/${encodeURIComponent(o.pod.pod_id)}/pay-bilt`);
+  };
+  const start = (request: Request) =>
+    run(async () => {
+      const config = await api<PaymentConfig>("/payments/config");
+      if (config.bilt) setStep({ show: "choose", request, config });
+      else await byCard(request, config);
+    });
+  const close = () => setStep(null);
+  const sheet: ReactNode =
+    step?.show === "card" ? (
+      <CardSheet request={step.request} config={step.config as LiveConfig} onClose={close} onPlaced={placed} />
+    ) : step ? (
+      <ChooseSheet
+        amount_cents={step.request.amount_cents}
+        practice={step.config.bilt === "mock"}
+        busy={busy}
+        onCard={() => void run(() => byCard(step.request, step.config))}
+        onBilt={() => void run(() => byBilt(step.request))}
+        onClose={close}
+      />
+    ) : null;
   return { start, busy, sheet };
+}
+
+function ChooseSheet(props: {
+  amount_cents: number;
+  practice: boolean;
+  busy: boolean;
+  onCard: () => void;
+  onBilt: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <div role="dialog" aria-modal="true" aria-labelledby="choose-title" className="scrim scrim--sheet">
+      <div className="sheet">
+        <h2 id="choose-title" className="t2" style={{ margin: 0 }}>
+          Pay {usd(props.amount_cents)}
+        </h2>
+        <button type="button" className="pay-option" disabled={props.busy} onClick={props.onCard}>
+          <strong>Pay by card</strong>
+          <span>Held now, charged only when the order goes ahead.</span>
+        </button>
+        <button type="button" className="pay-option" disabled={props.busy} onClick={props.onBilt}>
+          <strong>Pay with Bilt</strong>
+          <span>
+            Charged now to the payment method in your Bilt account. Refunded if the order doesn't go ahead.
+            {props.practice && " Practice mode: Bilt's page is skipped and nothing is charged."}
+          </span>
+        </button>
+        <Button variant="outline" disabled={props.busy} onClick={props.onClose}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 const whop = loadWhopOnce();

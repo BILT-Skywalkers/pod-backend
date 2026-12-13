@@ -69,5 +69,6 @@ export function serializeOwnShare(s: Share, viewer_id: string) {
     retry_until,
     refunded_cents,
     bag_no,
+    paid_with: /^(mock_)?bilt_/.test(s.payment_id ?? "") ? ("bilt" as const) : ("card" as const),
   };
 }

@@ -20,19 +20,22 @@ const SESSION_DAYS = 5; // Bilt's refresh limit; past it the member signs in aga
 const ALL_SLOTS: Member["accepted_slots"] = ["morning", "midday", "evening", "weekend"];
 
 const b64url = (b: Buffer) => b.toString("base64url");
-const mac = (secret: string, v: string) => b64url(createHmac("sha256", secret).update(v).digest());
-export function sign(secret: string, value: string) {
-  return `${value}.${mac(secret, value)}`;
+/** The purpose is signed too, so one kind of cookie can never stand in for another. */
+const mac = (secret: string, purpose: string, v: string) =>
+  b64url(createHmac("sha256", secret).update(`${purpose}\n${v}`).digest());
+export function sign(secret: string, purpose: string, value: string) {
+  return `${value}.${mac(secret, purpose, value)}`;
 }
-export function unsign(secret: string, signed: string | undefined): string | null {
+export function unsign(secret: string, purpose: string, signed: string | undefined): string | null {
   if (!signed) return null;
   const i = signed.lastIndexOf(".");
   if (i < 1) return null;
   const value = signed.slice(0, i);
   const a = Buffer.from(signed.slice(i + 1));
-  const b = Buffer.from(mac(secret, value));
+  const b = Buffer.from(mac(secret, purpose, value));
   return a.length === b.length && timingSafeEqual(a, b) ? value : null;
 }
+const newId = () => b64url(randomBytes(12));
 
 /** HMAC of the normalized building, so Pod never stores the address itself as a key. */
 export const buildingHash = (pepper: string, key: string) =>
@@ -67,44 +70,45 @@ export function checkPasscode(code: string, stored: string | undefined) {
   const b = Buffer.from(hash, "base64url");
   return a.length === b.length && timingSafeEqual(a, b);
 }
-const unlocked = (a: Adapters, header: string | null | undefined, user: string) => {
-  const [uid, exp] = unsign(a.cfg.SESSION_SECRET!, cookieOf(header, UNLOCK))?.split("|") ?? [];
-  return uid === user && Number(exp) > Date.now();
-};
+/** A signed "user|session|expiry" cookie, or null if it's missing, edited or too old. */
+function pass(a: Adapters, header: string | null | undefined, name: string) {
+  const [user, session, exp] = unsign(a.cfg.SESSION_SECRET!, name, cookieOf(header, name))?.split("|") ?? [];
+  return user && session && Number(exp) > Date.now() ? { user, session } : null;
+}
 
 /**
  * The caller and whether Pod is locked for them. Locked: signed in with Bilt and has a passcode, but hasn't entered
- * it in this browser session. The sample resident (mock mode) is never locked.
+ * it in this browser session. Mock mode is always the sample resident, never locked, and ignores leftover cookies.
  */
-export async function whoIs(a: Adapters, header: string | null | undefined) {
-  const user = userFor(a, header);
-  if (!user || a.cfg.BILT_MODE !== "live") return { user, locked: false };
-  const m = await a.store.getMember(user);
-  return { user, locked: Boolean(m?.passcode_hash) && !unlocked(a, header, user) };
-}
-
-/** Who is calling: the signed-in member, the sample resident in mock mode, or nobody (""). */
-export function userFor(a: Adapters, cookieHeader: string | null | undefined): string {
-  const secret = a.cfg.SESSION_SECRET;
-  // In mock mode a leftover Bilt cookie is ignored, so switching modes never strands the browser.
-  if (a.cfg.BILT_MODE === "live" && secret && cookieHeader) {
-    const v = unsign(secret, cookieOf(cookieHeader, SESSION));
-    const [uid, exp] = v?.split("|") ?? [];
-    if (uid && Number(exp) > Date.now()) return uid;
-  }
-  return a.cfg.BILT_MODE === "mock" ? DEMO_USER_ID : "";
+export async function whoIs(
+  a: Adapters,
+  header: string | null | undefined,
+): Promise<{ user: string; locked: boolean; member: Member | null }> {
+  if (a.cfg.BILT_MODE !== "live") return { user: DEMO_USER_ID, locked: false, member: null };
+  const signedIn = pass(a, header, SESSION);
+  const m = signedIn && (await a.store.getMember(signedIn.user));
+  // Signing out or too many wrong passcodes changes session_id, so copies of old cookies stop working.
+  if (!m || m.session_id !== signedIn.session) return { user: "", locked: false, member: null };
+  const open = pass(a, header, UNLOCK);
+  const unlocked = open?.user === m.user_id && open.session === m.session_id;
+  return { user: m.user_id, locked: Boolean(m.passcode_hash) && !unlocked, member: m };
 }
 
 const secure = (c: Context) => (c.req.header("x-forwarded-proto") ?? new URL(c.req.url).protocol).startsWith("https");
 
 export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters }>) {
-  const setUnlock = (c: Context, a: Adapters, user: string) =>
-    setCookie(c, UNLOCK, sign(a.cfg.SESSION_SECRET!, `${user}|${Date.now() + UNLOCK_HOURS * 3_600_000}`), {
-      httpOnly: true,
-      sameSite: "Lax",
-      secure: secure(c),
-      path: "/",
-    });
+  const setUnlock = (c: Context, a: Adapters, user: string, session: string) =>
+    setCookie(
+      c,
+      UNLOCK,
+      sign(a.cfg.SESSION_SECRET!, UNLOCK, `${user}|${session}|${Date.now() + UNLOCK_HOURS * 3_600_000}`),
+      {
+        httpOnly: true,
+        sameSite: "Lax",
+        secure: secure(c),
+        path: "/",
+      },
+    );
   const signOut = (c: Context) => {
     deleteCookie(c, SESSION, { path: "/" });
     deleteCookie(c, UNLOCK, { path: "/" });
@@ -112,9 +116,7 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters }>)
 
   app.get("/api/auth/me", async (c) => {
     const { a } = await deps();
-    const { user, locked } = await whoIs(a, c.req.header("cookie"));
-    const real = Boolean(user) && user !== DEMO_USER_ID;
-    const m = real ? await a.store.getMember(user) : null;
+    const { member: m, locked } = await whoIs(a, c.req.header("cookie"));
     return c.json({
       mode: a.bilt.mode,
       // A cookie for a member this server no longer knows (it restarted) counts as signed out.
@@ -129,13 +131,12 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters }>)
     const { a } = await deps();
     const { code } = z.object({ code: z.string().regex(/^\d{6}$/) }).parse(await c.req.json());
     if (a.bilt.mode === "mock") return c.json({ ok: true, demo: true });
-    const { user, locked } = await whoIs(a, c.req.header("cookie"));
-    const m = user ? await a.store.getMember(user) : null;
+    const { member: m, locked } = await whoIs(a, c.req.header("cookie"));
     if (!m) return c.json({ error: { code: "signed_out", message: "Sign in to continue.", retryable: false } }, 401);
     if (locked)
       return c.json({ error: { code: "locked", message: "Enter your passcode first.", retryable: false } }, 401);
-    await a.store.putMember({ ...m, passcode_hash: hashPasscode(code), passcode_fails: 0 });
-    setUnlock(c, a, user);
+    await a.store.putMember({ ...m, passcode_hash: hashPasscode(code), passcode_fails: 0, passcode_round: newId() });
+    setUnlock(c, a, m.user_id, m.session_id!);
     return c.json({ ok: true });
   });
 
@@ -143,21 +144,22 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters }>)
   app.post("/api/auth/unlock", async (c) => {
     const { a } = await deps();
     const { code } = z.object({ code: z.string().regex(/^\d{6}$/) }).parse(await c.req.json());
-    const user = userFor(a, c.req.header("cookie"));
-    const m = user && a.bilt.mode === "live" ? await a.store.getMember(user) : null;
+    const { member: m } = await whoIs(a, c.req.header("cookie"));
     if (!m?.passcode_hash) {
       signOut(c);
       return c.json({ error: { code: "signed_out", message: "Sign in to continue.", retryable: false } }, 401);
     }
-    if (checkPasscode(code, m.passcode_hash)) {
-      await a.store.putMember({ ...m, passcode_fails: 0 });
-      setUnlock(c, a, user);
+    // Counted before checking, in one atomic step, so many guesses sent at once still only get five.
+    const allowed = await a.store.takeQuota(`unlock#${m.user_id}#${m.passcode_round}`, MAX_FAILS);
+    if (allowed && checkPasscode(code, m.passcode_hash)) {
+      await a.store.putMember({ ...m, passcode_fails: 0, passcode_round: newId() });
+      setUnlock(c, a, m.user_id, m.session_id!);
       return c.json({ ok: true });
     }
     const fails = (m.passcode_fails ?? 0) + 1;
-    if (fails >= MAX_FAILS) {
+    if (!allowed || fails >= MAX_FAILS) {
       const { passcode_hash: _, ...rest } = m;
-      await a.store.putMember({ ...rest, passcode_fails: 0 });
+      await a.store.putMember({ ...rest, passcode_fails: 0, session_id: newId() });
       signOut(c);
       return c.json(
         { error: { code: "signed_out", message: "Too many wrong tries. Sign in with Bilt again.", retryable: false } },
@@ -184,7 +186,7 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters }>)
     if (a.bilt.mode === "mock") return c.redirect("/sign-in/finding");
     const verifier = b64url(randomBytes(32));
     const state = b64url(randomBytes(16));
-    setCookie(c, FLOW, sign(a.cfg.SESSION_SECRET!, `${state}|${verifier}|${Date.now() + 10 * 60_000}`), {
+    setCookie(c, FLOW, sign(a.cfg.SESSION_SECRET!, FLOW, `${state}|${verifier}|${Date.now() + 10 * 60_000}`), {
       httpOnly: true,
       sameSite: "Lax",
       secure: secure(c),
@@ -214,7 +216,7 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters }>)
     if (a.bilt.mode === "mock") return c.redirect("/sign-in/finding");
     const { code, state, error } = c.req.query();
     if (error) return fail(error === "access_denied" ? "cancelled" : "bilt_sign_in_failed");
-    const [flowState, verifier, exp] = unsign(a.cfg.SESSION_SECRET!, getCookie(c, FLOW))?.split("|") ?? [];
+    const [flowState, verifier, exp] = unsign(a.cfg.SESSION_SECRET!, FLOW, getCookie(c, FLOW))?.split("|") ?? [];
     if (!code || !state || state !== flowState || !(Number(exp) > Date.now())) return fail("expired");
 
     let tokens: { access_token?: string; id_token?: string };
@@ -250,6 +252,7 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters }>)
 
     const user_id = `bilt-${who.sub}`;
     const old = await a.store.getMember(user_id);
+    const session = newId(); // signing in again ends older sessions
     const name = who.name ?? ([who.given_name, who.family_name].filter(Boolean).join(" ") || "Bilt member");
     await a.store.putMember({
       user_id,
@@ -262,22 +265,31 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters }>)
       preferred_slot: old?.preferred_slot ?? "evening",
       card: old?.card ?? null,
       ...((who.email ?? old?.email) && { email: who.email ?? old?.email }),
+      session_id: session,
       demo: false,
     });
 
     deleteCookie(c, FLOW, { path: "/" });
-    setUnlock(c, a, user_id);
-    setCookie(c, SESSION, sign(a.cfg.SESSION_SECRET!, `${user_id}|${Date.now() + SESSION_DAYS * 86_400_000}`), {
-      httpOnly: true,
-      sameSite: "Lax",
-      secure: secure(c),
-      path: "/",
-      maxAge: SESSION_DAYS * 86_400,
-    });
+    setUnlock(c, a, user_id, session);
+    setCookie(
+      c,
+      SESSION,
+      sign(a.cfg.SESSION_SECRET!, SESSION, `${user_id}|${session}|${Date.now() + SESSION_DAYS * 86_400_000}`),
+      {
+        httpOnly: true,
+        sameSite: "Lax",
+        secure: secure(c),
+        path: "/",
+        maxAge: SESSION_DAYS * 86_400,
+      },
+    );
     return c.redirect("/sign-in/finding");
   });
 
-  app.post("/api/auth/logout", (c) => {
+  app.post("/api/auth/logout", async (c) => {
+    const { a } = await deps();
+    const { member: m } = await whoIs(a, c.req.header("cookie"));
+    if (m) await a.store.putMember({ ...m, session_id: newId() });
     signOut(c);
     return c.json({ ok: true });
   });

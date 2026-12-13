@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAdapters, leaseFrom, loadConfig, NoHomeError, type Lease } from "../../packages/adapters/src/index.ts";
+import {
+  betterLease,
+  createAdapters,
+  leaseFrom,
+  loadConfig,
+  NoHomeError,
+  type Lease,
+} from "../../packages/adapters/src/index.ts";
 import { createApp } from "./app.ts";
 import { buildingHash } from "./auth.ts";
 
@@ -194,6 +201,58 @@ describe("Pod passcode for returning members", () => {
   });
 });
 
+describe("ways around the passcode", () => {
+  const home = async (cookie: string) => (await app.request("/api/home", { headers: { cookie } })).status;
+  const post = (path: string, cookie: string, code = "123456") =>
+    app.request(path, {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+  const only = (cookie: string, name: string) => cookie.split("; ").find((c) => c.startsWith(`${name}=`))!;
+
+  it("the sign-in cookie can't be passed off as the unlock cookie", async () => {
+    const { cookie } = await signIn("u1");
+    await post("/api/auth/passcode", cookie);
+    const session = only(cookie, "pod_session");
+    expect(await home(`${session}; ${session.replace("pod_session", "pod_unlock")}`)).toBe(401);
+  });
+
+  it("after too many wrong tries, a kept cookie neither opens Pod nor sets a new passcode", async () => {
+    const { cookie } = await signIn("u1");
+    await post("/api/auth/passcode", cookie);
+    const session = only(cookie, "pod_session");
+    for (let i = 0; i < 5; i++) await post("/api/auth/unlock", session, "999999");
+    expect(await home(session)).toBe(401);
+    expect(await home(cookie)).toBe(401);
+    expect((await post("/api/auth/passcode", session, "111111")).status).toBe(401);
+  });
+
+  it("signing out, or signing in again, ends copies of older cookies", async () => {
+    const { cookie } = await signIn("u1");
+    expect(await home(cookie)).toBe(200);
+    await app.request("/api/auth/logout", { method: "POST", headers: { cookie } });
+    expect(await home(cookie)).toBe(401);
+    const second = await signIn("u1");
+    const third = await signIn("u1");
+    expect([await home(second.cookie), await home(third.cookie)]).toEqual([401, 200]);
+  });
+
+  it("many guesses sent at once still only get five", async () => {
+    const { cookie } = await signIn("u1");
+    await post("/api/auth/passcode", cookie);
+    const session = only(cookie, "pod_session");
+    const codes = await Promise.all(
+      Array.from({ length: 30 }, async (_, i) => {
+        const r = await post("/api/auth/unlock", session, String(i).padStart(6, "0"));
+        return (await r.json()).error.code as string;
+      }),
+    );
+    expect(codes.filter((c) => c === "wrong_passcode").length).toBeLessThanOrEqual(5);
+    expect((await post("/api/auth/unlock", session)).status).toBe(401); // the right code is too late
+  });
+});
+
 describe("mock mode is unchanged", () => {
   it("ignores a leftover Bilt cookie after switching back to mock", async () => {
     const { cookie } = await signIn("u1");
@@ -217,6 +276,22 @@ describe("mock mode is unchanged", () => {
 });
 
 describe("reading the lease", () => {
+  const lofts = (city: string, unitName = "1") => ({
+    leases: [{ propertyName: "The Lofts", unitName, address: { street: `1 A St #${unitName}`, city, zip: "02101" } }],
+  });
+  it("tells apart two buildings with the same name, and keeps neighbors together", () => {
+    const key = (x: object) => leaseFrom(x)!.building_key;
+    expect(key(lofts("Boston"))).not.toBe(key(lofts("Austin")));
+    expect(key(lofts("Boston", "1"))).toBe(key(lofts("Boston", "2")));
+  });
+  it("when the lease has only a name, uses the same building's details from the member's units", () => {
+    const lease = leaseFrom(LEASE)!;
+    expect(lease.sure).toBe(false);
+    const units = [{ propertyName: "Other" }, { propertyName: "Interfaces 1 Test Property", propertyId: "p9" }];
+    expect(betterLease(lease, { leases: units })).toMatchObject({ building_key: "p9", unit: "100-A", sure: true });
+    expect(betterLease(lease, null)).toBe(lease);
+  });
+
   it("falls back to units when there's no lease, and to the address when there's no property", () => {
     expect(leaseFrom({ leases: [] })).toBeNull();
     expect(

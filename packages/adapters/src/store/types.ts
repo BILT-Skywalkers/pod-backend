@@ -52,7 +52,7 @@ export interface Store {
     s: Pick<Share, "pod_id" | "user_id">,
     from: ShareState[],
     to: ShareState,
-    patch?: Partial<Pick<Share, "payment_id" | "retry_until" | "refunded_cents" | "bag_no">>,
+    patch?: Partial<Pick<Share, "payment_id" | "retry_until" | "refunded_cents" | "stray_payments" | "bag_no">>,
   ): Promise<void>;
 
   /** True the first time an event ID is seen, false on every repeat. */

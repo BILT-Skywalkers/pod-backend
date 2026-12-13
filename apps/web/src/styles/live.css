@@ -193,6 +193,28 @@ a.promo-dark {
   flex-direction: column;
   gap: 16px;
 }
+.pay-option {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--pod-line);
+  border-radius: 14px;
+  background: var(--pod-paper);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pay-option:hover,
+.pay-option:focus-visible {
+  border-color: var(--pod-ink);
+}
+.pay-option span {
+  color: var(--pod-muted);
+  font-size: 14px;
+  line-height: 1.4;
+}
 .sheet__form {
   display: flex;
   flex-direction: column;

@@ -21,9 +21,11 @@ const UNIT_LISTS = [
 ] as const;
 
 /** Picks the member's current home from `list_my_leases` or, failing that, `get_all_units`. */
-export function leaseFrom(raw: unknown): Lease | null {
+export function leaseFrom(raw: unknown, building?: string): Lease | null {
   const data = ((raw as { data?: unknown })?.data ?? raw) as Record<string, BiltUnit[] | undefined>;
-  const all = UNIT_LISTS.flatMap((k) => data?.[k] ?? []);
+  const all = UNIT_LISTS.flatMap((k) => data?.[k] ?? []).filter(
+    (x) => !building || x.propertyName?.trim() === building,
+  );
   const u = all.find((x) => x.isCurrentlySelected) ?? all[0];
   if (!u) return null;
   const a = u.address ?? {};
@@ -34,7 +36,12 @@ export function leaseFrom(raw: unknown): Lease | null {
   const key =
     u.propertyId ??
     u.property_id ??
-    (u.propertyName ? `name:${u.propertyName}` : street && `addr:${street}|${a.zip ?? ""}`);
+    // A name alone isn't enough: plenty of cities have "The Lofts". The street is a last resort, as it can name a unit.
+    (u.propertyName
+      ? ["name:" + u.propertyName.trim(), ...(a.zip || a.city ? [a.city, a.state, a.zip] : [street])]
+          .filter(Boolean)
+          .join("|")
+      : street && `addr:${street}|${a.zip ?? ""}`);
   if (!key || !name) return null;
   return {
     name: "",
@@ -42,8 +49,16 @@ export function leaseFrom(raw: unknown): Lease | null {
     building_name: name,
     building_address: address || name,
     building_key: key,
+    sure: Boolean(u.propertyId ?? u.property_id ?? (street || a.city || a.zip)),
     dropoff: "Package room, lobby",
   };
+}
+
+/** The lease, with the same building's ID or address from the member's units when those have it. */
+export function betterLease(lease: Lease | null, units: unknown): Lease | null {
+  if (!lease) return leaseFrom(units);
+  const same = leaseFrom(units, lease.building_name);
+  return same?.sure ? { ...same, unit: lease.unit } : lease;
 }
 
 /** Reads the signed-in member's lease through the Bilt Member MCP. One sign-in costs one or two calls. */
@@ -72,11 +87,17 @@ export class LiveBiltMember implements BiltMember {
 
   async readLease(access_token: string): Promise<Lease> {
     // A home added outside the Bilt Alliance may show up only as a unit, not a lease.
-    const lease =
-      leaseFrom(await this.call(access_token, "list_my_leases")) ??
-      leaseFrom(await this.call(access_token, "get_all_units"));
-    if (!lease) throw new NoHomeError();
-    return lease;
+    const lease = leaseFrom(await this.call(access_token, "list_my_leases"));
+    if (lease?.sure) return lease;
+    // Leases can come with only the building's name, so look for its ID or address among the member's units.
+    const units = await this.call(access_token, "get_all_units").catch((e) => {
+      if (!lease) throw e;
+      return null;
+    });
+    const home = betterLease(lease, units);
+    if (!home) throw new NoHomeError();
+    if (!home.sure) console.error("Bilt gave no ID or address for a building, so only its name tells it apart");
+    return home;
   }
 }
 export class NoHomeError extends Error {

@@ -67,13 +67,14 @@ export function orderConfirmedEmail(o: {
   saved_cents: number;
   order_ref: string;
   shared: boolean;
+  paid_with: string;
 }): Email {
   const first = o.name.split(" ")[0] || "there";
   const rows = o.items.map((i) => [`${i.qty} × ${i.name}`, usd(i.qty * i.unit_price_cents)] as const);
   const totals = [
     ["Groceries", usd(o.subtotal_cents)],
     [o.shared ? "Pod share fee" : "Fees", usd(o.fee_cents)],
-    ["Paid", usd(o.paid_cents)],
+    [`Paid with ${o.paid_with}`, usd(o.paid_cents)],
   ] as const;
   const subject = `Your Pod order is confirmed: bag ${o.bag_no}, ${o.window}`;
   const text = [
@@ -87,7 +88,7 @@ export function orderConfirmedEmail(o: {
     ...totals.map(([a, b]) => `${a}: ${b}`),
     ...(o.saved_cents > 0 ? [`You saved ${usd(o.saved_cents)} by ordering with your building.`] : []),
     "",
-    `Order reference: ${o.order_ref} (paid through Bilt Checkout)`,
+    `Order reference: ${o.order_ref}`,
   ].join("\n");
   const td = 'style="padding:6px 0;border-bottom:1px solid #eee"';
   const html = `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;max-width:520px;margin:auto;color:#111">
@@ -101,7 +102,7 @@ ${rows.map(([a, b]) => `<tr><td ${td}>${esc(a)}</td><td ${td} align="right">${b}
 ${totals.map(([a, b], i) => `<tr><td style="padding:6px 0${i === 2 ? ";font-weight:700" : ""}">${a}</td><td align="right" style="padding:6px 0${i === 2 ? ";font-weight:700" : ""}">${b}</td></tr>`).join("\n")}
 </table>
 ${o.saved_cents > 0 ? `<p style="margin:16px 0 0;color:#14804A;font-weight:600">You saved ${usd(o.saved_cents)} by ordering with your building.</p>` : ""}
-<p style="margin:20px 0 0;font-size:12px;color:#888">Order reference ${esc(o.order_ref)} · paid through Bilt Checkout</p>
+<p style="margin:20px 0 0;font-size:12px;color:#888">Order reference ${esc(o.order_ref)}</p>
 </div></div>`;
   return { to: o.to, subject, html, text };
 }

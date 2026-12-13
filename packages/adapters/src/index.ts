@@ -14,7 +14,7 @@ import {
   UnavailableConcierge,
 } from "./bilt/index.ts";
 import { LiveBiltMember } from "./bilt/live.ts";
-import { LiveBiltCheckout } from "./bilt/checkout-live.ts";
+import { LiveBiltPay, MockBiltPay, type BiltPay } from "./bilt/pay.ts";
 import { MockLlm, type LlmClient } from "./llm/index.ts";
 import { LiveLlm } from "./llm/live.ts";
 import { MockProxyFetcher } from "./massive/index.ts";
@@ -31,7 +31,7 @@ export * from "./store/dynamo.ts";
 export * from "./aws/index.ts";
 export * from "./bilt/index.ts";
 export * from "./bilt/live.ts";
-export * from "./bilt/checkout-live.ts";
+export * from "./bilt/pay.ts";
 export * from "./llm/index.ts";
 export * from "./massive/index.ts";
 export * from "./string/index.ts";
@@ -93,8 +93,10 @@ export async function createAdapters(cfg: Config = loadConfig()) {
     closer: closerFromConfig(cfg),
     whop,
     bilt,
-    checkout: (cfg.BILT_CHECKOUT_MODE === "live"
-      ? new LiveBiltCheckout({
+    checkout: new MockBiltCheckout() as BiltCheckout,
+    /** "Pay with Bilt", the member's own share only. */
+    biltPay: (cfg.BILT_CHECKOUT_MODE === "live"
+      ? new LiveBiltPay({
           apiUrl: cfg.BILT_CHECKOUT_BASE_URL,
           tokenUrl: cfg.BILT_CHECKOUT_TOKEN_URL,
           pageUrl: cfg.BILT_CHECKOUT_PAGE_URL,
@@ -102,7 +104,7 @@ export async function createAdapters(cfg: Config = loadConfig()) {
           clientSecret: cfg.BILT_CHECKOUT_CLIENT_SECRET,
           returnUrl: cfg.BILT_CHECKOUT_RETURN_URL,
         })
-      : new MockBiltCheckout()) as BiltCheckout,
+      : new MockBiltPay()) as BiltPay,
     concierge: new UnavailableConcierge() as ConciergeClient,
     llm,
     /** Null when there is no queue: the server then runs the prompt in its own process. */

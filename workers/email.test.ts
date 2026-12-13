@@ -22,10 +22,11 @@ describe("order confirmation email", () => {
     expect(e.to).toBe("rhea@example.com");
     expect(e.subject).toBe("Your Pod order is confirmed: bag 3, Tonight, 8 to 9 PM");
     expect(e.text).toContain("1 × Bananas  $1.99");
-    expect(e.text).toContain("Paid: $24.46");
+    expect(e.text).toContain("Paid with your card: $24.46");
     expect(e.text).toContain("You saved $5.99");
     expect(e.text).toContain("package room, lobby");
     expect(e.html).toContain("bag 3");
+    expect(e.text + e.html).not.toContain("Bilt Checkout");
     expect(e.html).not.toContain("Demo Neighbor");
   });
 

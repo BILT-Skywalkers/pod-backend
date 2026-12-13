@@ -13,6 +13,13 @@ const STATE: Record<string, string> = {
   CHARGED: "Paid",
   PARTLY_REFUNDED: "Partly refunded",
 };
+const BILT_STATE: Record<string, string> = {
+  ...STATE,
+  OPEN: "Finish paying with Bilt",
+  RETRY: "Bilt payment not finished",
+  HELD: "Paid with Bilt",
+  CHARGED: "Paid with Bilt",
+};
 export function Orders() {
   const { data, error, load } = useApi<MyPods>("/pods/mine", 3_000);
   return (
@@ -42,7 +49,7 @@ export function Orders() {
                 />
               )}
               <span className="kv sub">
-                <span>{STATE[share.state]}</span>
+                <span>{(share.paid_with === "bilt" ? BILT_STATE : STATE)[share.state]}</span>
                 {pod.minimum_cents > 0 && (
                   <span>{pod.needed_cents ? `${usd(pod.needed_cents)} to go` : "Minimum reached"}</span>
                 )}

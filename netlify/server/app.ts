@@ -3,14 +3,18 @@ import { BrandIdSchema, DEMO_BUILDING } from "../../packages/core/src/index.ts";
 import { Hono } from "hono";
 import { z } from "zod";
 import { runBrandVisit } from "../../workers/brands.ts";
-import { localCloser, orderRequest } from "../../workers/lifecycle.ts";
+import { localCloser } from "../../workers/lifecycle.ts";
 import { runPrompt } from "../../workers/prompt.ts";
 import { ApiError, createService, type Service } from "./service.ts";
 import { authRoutes, whoIs } from "./auth.ts";
 
 const Qty = z.number().int().min(0).max(50);
 const Id = z.string().min(1).max(80);
-const Token = z.string().min(1).max(500).optional();
+const How = { confirmation_token: z.string().min(1).max(500).optional(), method: z.enum(["card", "bilt"]).optional() };
+const how = (b: { confirmation_token?: string; method?: "card" | "bilt" }) => ({
+  token: b.confirmation_token,
+  method: b.method,
+});
 
 export function createApp(load: () => Promise<Adapters> = createAdapters) {
   let ready: Promise<{ a: Adapters; s: Service; closer: PodCloser }> | undefined;
@@ -84,16 +88,16 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
   app.post("/api/cart/keep-all", async (c) => c.json(await c.var.s.keepAll(c.var.user)));
   app.get("/api/cart/matches", async (c) => c.json(await c.var.s.matches(c.var.user)));
   app.post("/api/cart/make-whole", async (c) => {
-    const b = z.object({ pod_id: Id, confirmation_token: Token }).parse(await c.req.json());
-    return c.json(await c.var.s.makeWhole(c.var.user, b.pod_id, b.confirmation_token));
+    const b = z.object({ pod_id: Id, ...How }).parse(await c.req.json());
+    return c.json(await c.var.s.makeWhole(c.var.user, b.pod_id, how(b)));
   });
   app.post("/api/cart/schedule", async (c) => {
-    const b = z.object({ window: Id, confirmation_token: Token }).parse(await c.req.json());
-    return c.json(await c.var.s.schedule(c.var.user, b.window, b.confirmation_token));
+    const b = z.object({ window: Id, ...How }).parse(await c.req.json());
+    return c.json(await c.var.s.schedule(c.var.user, b.window, how(b)));
   });
   app.post("/api/cart/checkout-alone", async (c) => {
-    const b = z.object({ confirmation_token: Token }).parse(await c.req.json());
-    return c.json(await c.var.s.checkoutAlone(c.var.user, b.confirmation_token));
+    const b = z.object({ ...How }).parse(await c.req.json());
+    return c.json(await c.var.s.checkoutAlone(c.var.user, how(b)));
   });
   app.get("/api/payments/config", async (c) => c.json(await c.var.s.paymentConfig(c.var.user)));
   app.post("/api/prompt", async (c) => {
@@ -138,17 +142,14 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
     await closer.closeNow({ building_hash: m.building_hash, pod_id, force: true });
     return c.json({ ok: true, closing: pod_id, watch: `/orders/${pod_id}` });
   });
-  /** Opens Bilt's hosted page for a building order waiting on payment. A full page load, so it redirects. */
+  /** Sends the member to Bilt to pay for their own share. A full page load, so the one-time link is never in our JSON. */
   app.get("/api/orders/:pod_id/pay-bilt", async (c) => {
     const pod_id = c.req.param("pod_id");
     const back = `/orders/${encodeURIComponent(pod_id)}`;
-    const { a } = await deps();
-    if (!(await c.var.s.order(c.var.user, pod_id)).bilt_pay || !a.checkout.payLink) return c.redirect(back);
-    const placed = await a.store.getOrder(pod_id);
-    if (!placed) return c.redirect(back);
     try {
-      return c.redirect(await a.checkout.payLink(await orderRequest(a, pod_id, placed.run_id, placed.attempt)));
+      return c.redirect((await c.var.s.biltPayUrl(c.var.user, pod_id)) ?? back);
     } catch (e) {
+      if (e instanceof ApiError) throw e;
       console.error("Bilt pay link failed:", (e as Error).message);
       return c.redirect(`${back}?bilt=unreachable`);
     }
