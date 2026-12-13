@@ -109,7 +109,15 @@ export interface Share {
   pod_id: string;
   building_hash: string;
   user_id: string;
-  lines: { product_id: string; name: string; qty: number; unit_price_cents: number; taxable?: boolean }[];
+  lines: {
+    product_id: string;
+    name: string;
+    qty: number;
+    unit_price_cents: number;
+    taxable?: boolean;
+    /** Set on brand items, so they can go back in their bag if the order falls through. */
+    brand?: CartLine["brand"];
+  }[];
   subtotal_cents: number;
   fee_cents: number;
   /** Sales tax on this member's own taxable items and their share of fees. Included in pay_cents. */
@@ -124,6 +132,8 @@ export interface Share {
   stray_payments?: string[];
   retry_until: string | null;
   refunded_cents: number;
+  /** Typed by the member when they paid. Only for this order's own email, and never sent to any screen. */
+  receipt_email?: string;
   /** Set when the order is confirmed, in join order. */
   bag_no?: number;
   joined_at: string;

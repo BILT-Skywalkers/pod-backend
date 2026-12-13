@@ -1,10 +1,11 @@
 /* 1 Shop (Home tab) */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronRight, Search } from "../components/Icon.tsx";
-import { PodLogo, PodLogoOnDark } from "../components/PodLogo.tsx";
+import { ChevronDown, ChevronRight, Search } from "../components/Icon.tsx";
+import { InfoSheet } from "../components/InfoSheet.tsx";
+import { PodLogo } from "../components/PodLogo.tsx";
 import { Photo, tint } from "../components/Product.tsx";
-import { PromptBar } from "../components/PromptBar.tsx";
+import { AiShopper } from "../components/PromptBar.tsx";
 import { Loading, Notice } from "../components/Status.tsx";
 import { Screen, TabBar } from "../components/ui.tsx";
 import { api, type Cart, type Home, type Product } from "../lib/api.ts";
@@ -24,6 +25,7 @@ const CATEGORY_PHOTO: Record<string, string> = {
 
 export function Shop() {
   const { data: home, setData, error, load } = useApi<Home>("/home", 15_000);
+  const [address, setAddress] = useState(false);
   const [q, setQ] = useState("");
   const [category, setCategory] = useState<string | null>(null);
   const [all, setAll] = useState(false);
@@ -83,7 +85,7 @@ export function Shop() {
           <img src={`/products/${p.product_id}.webp`} alt="" loading="lazy" />
           <button
             type="button"
-            className="again-item__add"
+            className={`again-item__add ${n > 0 ? "is-in" : ""}`}
             aria-label={n > 0 ? `${p.name}, ${n} in cart. Add one more` : `Add ${p.name}`}
             onClick={() => void add(p)}
           >
@@ -92,9 +94,15 @@ export function Shop() {
         </div>
         <div className="again-item__price">{usd(p.price_cents)}</div>
         <div className="again-item__name">{p.name}</div>
-        <div className="sub again-item__size">{p.size}</div>
+        {searching && <div className="sub again-item__size">{p.size}</div>}
       </div>
     );
+  };
+  /** Shows the whole store, or goes back from a search. */
+  const seeAll = () => {
+    setAll(!searching);
+    setCategory(null);
+    setQ("");
   };
   const heading = q.trim()
     ? "Results"
@@ -120,19 +128,29 @@ export function Shop() {
             </Link>
           )}
           <TabBar />
+          {address && (
+            <InfoSheet title="Your address" onClose={() => setAddress(false)}>
+              <p>
+                {home.building}, {home.unit}.{" "}
+                {home.demo_account ? "This is the sample building." : "It comes from your Bilt lease."} Pod only shows
+                carts from your own building, so it can't be changed here.
+              </p>
+            </InfoSheet>
+          )}
+          <AiShopper raised={home.cart.count > 0} onDone={() => void load()} />
         </>
       }
     >
       <div className="shop__head">
-        <PodLogo width={34} height={36} />
-        <div className="deliver-to" style={{ cursor: "default" }}>
+        <button type="button" className="deliver-to" onClick={() => setAddress(true)}>
           <span className="sub" style={{ fontSize: 12 }}>
             Deliver to
           </span>
           <span className="deliver-to__address">
-            {home.building}, {home.unit}
+            {home.building}, {home.unit} <ChevronDown />
           </span>
-        </div>
+        </button>
+        <PodLogo width={40} height={42} fill="#FFD60A" />
       </div>
 
       <label className="search">
@@ -145,7 +163,6 @@ export function Shop() {
           onChange={(e) => setQ(e.target.value)}
         />
       </label>
-      <PromptBar onDone={() => void load()} />
       {problem && (
         <div style={{ padding: "12px 16px 0" }}>
           <Notice>{problem}</Notice>
@@ -153,29 +170,34 @@ export function Shop() {
       )}
 
       {!searching && (
-        <div className="shop__promos">
-          <Link to={home.cart.count ? "/cart/whole" : "/cart"} className="promo-dark on-dark">
-            <PodLogoOnDark width={30} height={32} />
-            <span className="promo-dark__title">
-              {home.open_carts} {home.open_carts === 1 ? "cart" : "carts"} open in your building
+        <div className="stat-row">
+          <Link to={home.cart.count ? "/cart/whole" : "/cart"} className="stat-card stat-card--wide">
+            <span className="stat-card__label">
+              In your building <ChevronRight color="#111111" />
             </span>
-            <span className="promo-dark__sub">Join one at checkout</span>
+            <span className="stat-card__value is-amber">
+              {home.open_carts} {home.open_carts === 1 ? "cart" : "carts"} open
+            </span>
+            <span className="stat-card__foot">Join one at checkout</span>
           </Link>
-          <Link to="/savings" className="promo-savings">
-            <span className="promo-savings__top">
-              <span className="sub" style={{ fontSize: 12 }}>
-                Saved in {home.saved.month}
-              </span>
-              <ChevronRight />
+          <Link to="/savings" className="stat-card">
+            <span className="stat-card__label">
+              Saved in {home.saved.month} <ChevronRight color="#111111" />
             </span>
-            <span className="promo-savings__amount">{usd(home.saved.cents)}</span>
-            <span className="sub" style={{ fontSize: 12 }}>
-              {home.saved.carts} shared carts
+            <span className="stat-card__value is-green">{usd(home.saved.cents)}</span>
+            <span className="stat-card__foot">
+              {home.saved.carts} shared {home.saved.carts === 1 ? "cart" : "carts"}
             </span>
           </Link>
         </div>
       )}
 
+      <div className="shop__section-head">
+        <span className="t2">Categories</span>
+        <button type="button" className="shop__see-all" onClick={seeAll}>
+          See all
+        </button>
+      </div>
       <div className="categories" role="group" aria-label="Categories">
         {home.categories.map((c) => (
           <button
@@ -185,7 +207,7 @@ export function Shop() {
             aria-pressed={category === c.slug}
             onClick={() => setCategory(category === c.slug ? null : c.slug)}
           >
-            <Photo id={CATEGORY_PHOTO[c.slug]!} category={c.slug} box={60} />
+            <Photo id={CATEGORY_PHOTO[c.slug]!} category={c.slug} box={62} />
             {c.label}
           </button>
         ))}
@@ -193,15 +215,7 @@ export function Shop() {
 
       <div className="shop__section-head">
         <span className="t2">{heading}</span>
-        <button
-          type="button"
-          className="shop__see-all"
-          onClick={() => {
-            setAll(!searching);
-            setCategory(null);
-            setQ("");
-          }}
-        >
+        <button type="button" className="shop__see-all" onClick={seeAll}>
           {searching ? "Clear" : "See all"}
         </button>
       </div>
@@ -211,7 +225,7 @@ export function Shop() {
           {results?.length === 0 && <div className="sub again-empty">Nothing matches. Try a simpler word.</div>}
         </div>
       ) : (
-        <div className="again-row">{home.buy_again.map(item)}</div>
+        <div className="shop__grid">{home.buy_again.map(item)}</div>
       )}
     </Screen>
   );

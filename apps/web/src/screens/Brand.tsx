@@ -1,9 +1,9 @@
-/* 7 Shop a brand: items read from the brand's own site, ready to add to your cart */
+/* 7 Shop a brand: items read from the brand's own site, ready to add to that brand's bag */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useParams } from "react-router-dom";
-import { ChevronRight, Close } from "../components/Icon.tsx";
-import { PodLogoOnDark } from "../components/PodLogo.tsx";
+import { Link, useParams } from "react-router-dom";
+import { bagOf, items } from "../components/Bag.tsx";
+import { Bag as BagIcon, ChevronRight, Close, Lock, More } from "../components/Icon.tsx";
 import { Loading, Notice } from "../components/Status.tsx";
 import { Button, ButtonLink, Chip, Screen, TopBar } from "../components/ui.tsx";
 import { api, type Brand as BrandInfo, type Cart, type Visit } from "../lib/api.ts";
@@ -62,8 +62,8 @@ function Store({ brand, brands }: { brand: BrandInfo; brands: BrandInfo[] }) {
   });
 
   return (
-    <Screen label={brand.name} className="scr--pad brand-store" overlay={<AddedBanner added={added} />}>
-      <TopBar back="/brands" backLabel="Back to brands" title={brand.name} />
+    <Screen label={brand.name} className="scr--pad brand-store" overlay={<BagBanner brand={brand} added={added} />}>
+      <BrandBar brand={brand} />
       <BrandHero brand={brand} />
       <form
         className="prompt__form brand-ask"
@@ -121,23 +121,79 @@ export function BrandHero({ brand }: { brand: BrandInfo }) {
   );
 }
 
-export function AddedBanner({ added }: { added: Added | null }) {
-  if (!added) return null;
+/** The top of the in-app browser. */
+export function BrandBar({ brand }: { brand: BrandInfo }) {
   return (
-    <div className="pod-banner on-dark" role="status">
-      <div className="pod-banner__row">
-        <PodLogoOnDark width={30} height={32} />
-        <div style={{ flex: 1 }}>
-          <div className="pod-banner__title">Added {added.name}</div>
-          <div className="pod-banner__sub">
-            {added.cart.count} {added.cart.count === 1 ? "item" : "items"} in your cart
+    <div className="brand-bar">
+      <Link to="/brands" className="icon-btn" aria-label="Back to brands">
+        <Close />
+      </Link>
+      <div>
+        <strong>{brand.name}</strong>
+        <span>
+          <Lock /> {brand.host.replace("www.", "")}
+        </span>
+      </div>
+      <a
+        href={`https://${brand.host}`}
+        target="_blank"
+        rel="noreferrer"
+        className="icon-btn"
+        aria-label={`Open ${brand.name}'s own site`}
+      >
+        <More />
+      </a>
+    </div>
+  );
+}
+
+/** Pod's bag for this brand: a card while you shop, and a sheet when something lands in it. */
+export function BagBanner({ brand, added }: { brand: BrandInfo; added: Added | null }) {
+  const { data } = useApi<Cart>("/cart");
+  const [seen, setSeen] = useState<Added | null>(null);
+  const cart = added?.cart ?? data;
+  if (!cart) return null;
+  const bag = bagOf(cart, brand.id);
+  if (added && added !== seen && bag.count)
+    return (
+      <div className="found-sheet" role="status">
+        <button type="button" className="sheet__grip" aria-label="Keep shopping" onClick={() => setSeen(added)} />
+        <div className="found-sheet__row">
+          <img src={(bag.lines.find((l) => l.name === added.name) ?? bag.lines[0]!).image_url} alt="" />
+          <div>
+            <strong>Added to your bag</strong>
+            <span className="sub">
+              {items(bag.count)}, {usd(bag.total_cents)}
+            </span>
           </div>
         </div>
+        <div className="found-sheet__note">
+          <strong>{added.name}</strong>
+          Bought on its own in Pod. Your neighbors never see it.
+        </div>
+        <ButtonLink to={`/brands/${brand.id}/bag`} variant="yellow">
+          Review my bag
+        </ButtonLink>
       </div>
-      <ButtonLink to="/cart" variant="yellow" size="md" style={{ marginTop: 12 }}>
-        View cart, {usd(added.cart.alone.subtotal_cents + added.cart.brands_cents)}
-      </ButtonLink>
-    </div>
+    );
+  const card = (
+    <>
+      <span className="bag-pill__icon">
+        <BagIcon />
+      </span>
+      <span className="bag-pill__text">
+        <strong>{bag.count ? `Your ${brand.name} bag` : `Buy ${brand.name} in Pod`}</strong>
+        {bag.count ? items(bag.count) : "Shop as usual. Pod keeps your bag."}
+      </span>
+      <span className="bag-pill__total">Bag {bag.count ? usd(bag.total_cents) : "$0"}</span>
+    </>
+  );
+  return bag.count ? (
+    <Link to={`/brands/${brand.id}/bag`} className="bag-pill">
+      {card}
+    </Link>
+  ) : (
+    <div className="bag-pill">{card}</div>
   );
 }
 
@@ -311,7 +367,7 @@ function Pick({
         )}
         {problem && <Notice>{problem}</Notice>}
         <Button variant="yellow" disabled={!pick?.in_stock || busy} onClick={add}>
-          {pick && !pick.in_stock ? "Sold out" : pick ? "Add to cart" : `Choose a ${brand.choice.toLowerCase()}`}
+          {pick && !pick.in_stock ? "Sold out" : pick ? "Add to bag" : `Choose a ${brand.choice.toLowerCase()}`}
         </Button>
         <a className="brand-out" href={p.source_url} target="_blank" rel="noreferrer">
           See it on {brand.host.replace("www.", "")}

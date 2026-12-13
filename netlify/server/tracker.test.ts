@@ -17,14 +17,12 @@ const at = (status: string, state: string, total_cents: number) =>
 const done = (s: ReturnType<typeof steps>) => s.filter((x) => x.done).map((x) => x.name);
 
 it("tracks an order from the hold to the store, and never claims a delivery", () => {
-  expect(done(at("OPEN", "HELD", 2246))).toEqual(["Card held"]);
+  expect(done(at("OPEN", "HELD", 2246))).toEqual(["Joined the cart"]);
   // Past the minimum the cart stays open, and nobody is charged yet.
-  expect(done(at("OPEN", "HELD", 5210))).toEqual(["Card held", "$35.00 minimum"]);
-  expect(done(at("CHARGED", "CHARGED", 5210))).toEqual(["Card held", "$35.00 minimum", "Card charged"]);
-  expect(done(at("CONFIRMED", "CHARGED", 5210))).toEqual([
-    "Card held",
-    "$35.00 minimum",
-    "Card charged",
-    "Order placed",
-  ]);
+  expect(done(at("OPEN", "HELD", 5210))).toEqual(["Joined the cart", "Minimum reached"]);
+  // Charged isn't ordered: the cart only counts as locked once the one order is placed.
+  expect(done(at("CHARGED", "CHARGED", 5210))).toEqual(["Joined the cart", "Minimum reached"]);
+  const last = at("CONFIRMED", "CHARGED", 5210);
+  expect(done(last)).toEqual(["Joined the cart", "Minimum reached", "Cart locks"]);
+  expect(last[2]!.note).toBe("$24.46 charged, one order placed for the building");
 });

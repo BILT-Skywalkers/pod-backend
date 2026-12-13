@@ -118,6 +118,17 @@ function contract(name: string, make: () => Promise<Store>) {
       await expect(s.setPodStatus(pod, ["OPEN"], "LOCKED")).rejects.toBeInstanceOf(ConflictError);
       await expect(s.holdShare(share("a", 0), "pay")).rejects.toBeInstanceOf(ConflictError);
     });
+    it("brings an open cart's closing forward, and never back", async () => {
+      const s = await make();
+      await s.seed(demoData(), 0);
+      const pod = { building_hash: DEMO_BUILDING.hash, pod_id: "pod_42" }; // closes 7:00 PM
+      const at = (t: string) => new Date(`2026-12-12T${t}:00-05:00`);
+      expect(await s.closeSooner(pod, at("18:00"))).toBe(true);
+      expect(await s.closeSooner(pod, at("18:30"))).toBe(false);
+      expect((await s.getPod(pod.building_hash, pod.pod_id))!.closes_at).toBe("2026-12-12T23:00:00.000Z");
+      await s.setPodStatus(pod, ["OPEN"], "LOCKED", "run");
+      expect(await s.closeSooner(pod, at("17:30"))).toBe(false);
+    });
     it("patches a declined share into RETRY", async () => {
       const s = await make();
       await s.createShare(share("a", 500));

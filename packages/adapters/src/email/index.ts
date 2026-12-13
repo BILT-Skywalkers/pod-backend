@@ -24,7 +24,7 @@ export class MockMailer implements Mailer {
   sent: Email[] = [];
   async send(e: Email) {
     this.sent.push(e);
-    console.log(`[email, not sent: EMAIL_MODE=mock] to ${e.to}: ${e.subject}`);
+    console.log(`[email, not sent: EMAIL_MODE=mock] ${e.subject}`);
   }
 }
 
@@ -122,22 +122,30 @@ export function orderConfirmedEmail(o: {
   saved_cents: number;
   order_ref: string;
   shared: boolean;
+  /** Set for a bag from a brand: no building bag to pick up, and the order itself is simulated. */
+  brand?: string | null;
   paid_with: string;
 }): Email {
   const first = o.name.split(" ")[0] || "there";
   const rows = o.items.map((i) => [`${i.qty} × ${i.name}`, usd(i.qty * i.unit_price_cents)] as const);
   const totals: (readonly [string, string])[] = [
-    ["Groceries", usd(o.subtotal_cents)],
-    [o.shared ? "Pod share fee" : "Fees", usd(o.fee_cents)],
+    [o.brand ? "Items" : "Groceries", usd(o.subtotal_cents)],
+    ...(o.brand ? [] : [[o.shared ? "Pod share fee" : "Fees", usd(o.fee_cents)] as const]),
     ...((o.tax_cents ?? 0) > 0 ? [["Sales tax", usd(o.tax_cents!)] as const] : []),
     [`Paid with ${o.paid_with}`, usd(o.paid_cents)],
   ];
-  const subject = `Your Pod order is confirmed: bag ${o.bag_no}, ${o.window}`;
+  const subject = o.brand
+    ? `Your ${o.brand} order is placed`
+    : `Your Pod order is confirmed: bag ${o.bag_no}, ${o.window}`;
+  const title = o.brand ? `Your ${o.brand} order is placed` : "Your groceries are ordered";
+  const where = o.brand
+    ? "This is a demo order paid in test mode, so nothing ships."
+    : `Look for bag ${o.bag_no} at the ${o.dropoff.toLowerCase()}.`;
   const text = [
     `Hi ${first},`,
     "",
-    `Your groceries are ordered and paid. Look for bag ${o.bag_no} at the ${o.dropoff.toLowerCase()}.`,
-    `Delivery: ${o.window}`,
+    `${title}. ${where}`,
+    ...(o.brand ? [] : [`Delivery: ${o.window}`]),
     "",
     ...rows.map(([a, b]) => `${a}  ${b}`),
     "",
@@ -150,9 +158,9 @@ export function orderConfirmedEmail(o: {
   const html = `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;max-width:520px;margin:auto;color:#111">
 <div style="background:#FFD60A;padding:8px 16px;border-radius:14px 14px 0 0"><img src="cid:pod-logo" alt="Pod" width="80" height="80" style="display:block;border:0"></div>
 <div style="padding:24px;background:#fff;border:1px solid #eee;border-top:0;border-radius:0 0 14px 14px">
-<h1 style="font-size:22px;margin:0 0 8px">Your groceries are ordered</h1>
-<p style="margin:0 0 16px;color:#444">Hi ${esc(first)}, your payment is confirmed. Look for <b>bag ${o.bag_no}</b> at the ${esc(o.dropoff.toLowerCase())}.</p>
-<p style="margin:0 0 16px"><b>Delivery:</b> ${esc(o.window)}</p>
+<h1 style="font-size:22px;margin:0 0 8px">${esc(title)}</h1>
+<p style="margin:0 0 16px;color:#444">Hi ${esc(first)}, your payment is confirmed. ${esc(where)}</p>
+${o.brand ? "" : `<p style="margin:0 0 16px"><b>Delivery:</b> ${esc(o.window)}</p>`}
 <table style="width:100%;border-collapse:collapse;font-size:14px">
 ${rows.map(([a, b]) => `<tr><td ${td}>${esc(a)}</td><td ${td} align="right">${b}</td></tr>`).join("\n")}
 ${totals.map(([a, b], i) => `<tr><td style="padding:6px 0${i === totals.length - 1 ? ";font-weight:700" : ""}">${a}</td><td align="right" style="padding:6px 0${i === totals.length - 1 ? ";font-weight:700" : ""}">${b}</td></tr>`).join("\n")}
@@ -178,14 +186,16 @@ export function paymentReceivedEmail(o: {
   paid_cents: number;
   payment_ref: string;
   shared: boolean;
+  /** The brand's name when this is a bag from one brand, not groceries. */
+  brand?: string | null;
   method: "bilt" | "card";
 }): Email {
   const first = o.name.split(" ")[0] || "there";
   const bilt = o.method === "bilt";
   const rows = o.items.map((i) => [`${i.qty} × ${i.name}`, usd(i.qty * i.unit_price_cents)] as const);
   const totals: (readonly [string, string])[] = [
-    ["Groceries", usd(o.subtotal_cents)],
-    [o.shared ? "Pod share fee" : "Fees", usd(o.fee_cents)],
+    [o.brand ? `${o.brand} items` : "Groceries", usd(o.subtotal_cents)],
+    ...(o.fee_cents > 0 ? [[o.shared ? "Pod share fee" : "Fees", usd(o.fee_cents)] as const] : []),
     ...((o.tax_cents ?? 0) > 0 ? [["Sales tax", usd(o.tax_cents!)] as const] : []),
     [bilt ? "Paid with Bilt" : "Held on your card", usd(o.paid_cents)],
   ];
@@ -194,7 +204,7 @@ export function paymentReceivedEmail(o: {
     : `We placed a hold of ${usd(o.paid_cents)} on your card. You're only charged if the order goes ahead; otherwise the hold is released.`;
   const next = o.shared
     ? `You're in the ${o.window} building cart. We'll email you when the building's order is placed.`
-    : "Your order is being placed now. We'll email you again when it's confirmed.";
+    : `Your ${o.brand ? `${o.brand} ` : ""}order is being placed now. We'll email you again when it's confirmed.`;
   const subject = bilt ? `Payment received: ${usd(o.paid_cents)} with Bilt` : `Card hold placed: ${usd(o.paid_cents)}`;
   const text = [
     `Hi ${first},`,

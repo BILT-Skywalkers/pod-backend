@@ -6,7 +6,7 @@ import {
   orderConfirmedEmail,
   type PodCloser,
 } from "../packages/adapters/src/index.ts";
-import { DEMO_USER_ID, type Pod, type Share } from "../packages/core/src/index.ts";
+import { BRANDS, DEMO_USER_ID, STORE, type Pod, type Share } from "../packages/core/src/index.ts";
 import { createService } from "../netlify/server/service.ts";
 
 /**
@@ -45,8 +45,8 @@ export function createLifecycle(a: Adapters): Record<Step, (i: StepInput) => Pro
     const has = new Set(cart.map((l) => l.product_id));
     await Promise.all(
       s.lines
-        .filter((l) => ids.has(l.product_id) && !has.has(l.product_id))
-        .map(({ product_id, qty, unit_price_cents }) =>
+        .filter((l) => (l.brand || ids.has(l.product_id)) && !has.has(l.product_id))
+        .map(({ product_id, qty, unit_price_cents, brand }) =>
           store.putCartLine(s.user_id, {
             product_id,
             qty,
@@ -54,6 +54,7 @@ export function createLifecycle(a: Adapters): Record<Step, (i: StepInput) => Pro
             state: "active",
             added_by: "member",
             added_at: s.joined_at,
+            ...(brand && { brand }),
           }),
         ),
     );
@@ -222,7 +223,11 @@ export function createLifecycle(a: Adapters): Record<Step, (i: StepInput) => Pro
           (await now()).toISOString().slice(0, 7),
           inOrder.reduce((n, s) => n + s.saved_cents, 0),
         );
-      for (const s of inOrder) await a.notifier.send(s.user_id, `Your groceries are ordered: ${pod.window_label}.`);
+      for (const s of inOrder)
+        await a.notifier.send(
+          s.user_id,
+          pod.store === STORE ? `Your groceries are ordered: ${pod.window_label}.` : `Your ${pod.label} is placed.`,
+        );
       await emailConfirmations(a, pod, inOrder);
       return "release";
     },
@@ -331,11 +336,12 @@ export async function runLifecycle(
 
 /** One email per member, sent after the pod is confirmed. A failed email is logged, never undoes the order. */
 async function emailConfirmations(a: Adapters, pod: Pod, inOrder: Share[]) {
+  const brand = BRANDS.find((b) => b.id === pod.store)?.name ?? null;
   const ref = (await a.store.getOrder(pod.pod_id))?.session_id ?? pod.pod_id;
   for (const [n, s] of inOrder.entries()) {
     try {
       const m = await a.store.getMember(s.user_id);
-      const to = m?.email ?? (s.user_id === DEMO_USER_ID ? a.cfg.EMAIL_TO_OVERRIDE : undefined);
+      const to = s.receipt_email ?? m?.email ?? (s.user_id === DEMO_USER_ID ? a.cfg.EMAIL_TO_OVERRIDE : undefined);
       if (!m || !to) continue;
       await a.mailer.send(
         orderConfirmedEmail({
@@ -351,6 +357,7 @@ async function emailConfirmations(a: Adapters, pod: Pod, inOrder: Share[]) {
           paid_cents: s.pay_cents,
           saved_cents: s.saved_cents,
           order_ref: ref,
+          brand,
           shared: pod.kind === "shared",
           paid_with: isBiltPayment(s.payment_id) ? "Bilt" : "your card",
         }),

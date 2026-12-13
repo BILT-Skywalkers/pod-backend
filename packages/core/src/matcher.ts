@@ -1,6 +1,9 @@
 import type { Pod, Slot } from "./types.ts";
 
 export const MIN_LEAD_MS = 15 * 60_000;
+/** A cart that is only open for minutes can be joined closer to its end: up to the last eighth of its time. */
+export const joinLeadMs = (p: Pick<Pod, "created_at" | "closes_at">) =>
+  Math.min(MIN_LEAD_MS, (Date.parse(p.closes_at) - Date.parse(p.created_at)) / 8);
 export interface MatchInput {
   now: Date;
   building_hash: string;
@@ -34,7 +37,7 @@ export function matchPods(pods: readonly Pod[], i: MatchInput): { best: ScoredPo
         p.building_hash === i.building_hash &&
         p.store === i.store &&
         i.accepted_slots.includes(p.slot) &&
-        Date.parse(p.closes_at) - i.now.getTime() >= MIN_LEAD_MS,
+        Date.parse(p.closes_at) - i.now.getTime() >= joinLeadMs(p),
     )
     .map((p) => scorePod(p, i))
     .sort(

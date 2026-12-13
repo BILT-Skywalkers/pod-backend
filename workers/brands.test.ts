@@ -1,8 +1,16 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createService, type Service } from "../netlify/server/service.ts";
 import { SiteRefused, createAdapters, loadConfig, type Adapters } from "../packages/adapters/src/index.ts";
-import { DEMO_USER_ID as ME, brandPage, optionNames, readProduct } from "../packages/core/src/index.ts";
+import {
+  DEMO_BUILDING,
+  DEMO_USER_ID as ME,
+  applyRate,
+  brandPage,
+  optionNames,
+  readProduct,
+} from "../packages/core/src/index.ts";
 import { runBrandVisit } from "./brands.ts";
+import { runLifecycle } from "./lifecycle.ts";
 
 let a: Adapters;
 let s: Service;
@@ -75,22 +83,94 @@ describe("reading a product page", () => {
 });
 
 describe("shopping a brand", () => {
-  it("adds what the page showed to the member's one cart, without touching the grocery order", async () => {
+  it("adds what the page showed to the brand's own bag, without touching the grocery order", async () => {
     const before = await s.cart(ME);
     const v = await look({ store: "buck-mason", query: "white slub tee" });
     expect(v).toMatchObject({ stage: "done", demo: true });
     expect(v).not.toHaveProperty("user_id");
     const p = v.products[0]!;
     const c = await s.addFromBrand(ME, v.visit_id, p.source_url, p.options[0]!.id);
-    expect(c).toMatchObject({ count: before.count + 1, brands_cents: 4800, alone: before.alone });
-    expect((await s.home(ME)).cart.subtotal_cents).toBe(before.alone.subtotal_cents + 4800);
+    expect(c).toMatchObject({ count: before.count, brands_cents: 4800, alone: before.alone });
+    expect((await s.home(ME)).cart.subtotal_cents).toBe(before.alone.subtotal_cents);
 
     // The hold is for groceries only, and the brand item is still there afterwards.
     const order = await s.makeWhole(ME, "pod_42");
     expect(order.share).toMatchObject({ pay_cents: 2446, subtotal_cents: 2246 });
     expect(order.share.lines).toHaveLength(4);
-    expect(await s.cart(ME)).toMatchObject({ count: 1, lines: [], brands_cents: 4800 });
+    expect(await s.cart(ME)).toMatchObject({ count: 0, lines: [], brands_cents: 4800 });
     await expect(s.matches(ME)).rejects.toMatchObject({ code: "empty_cart" });
+  });
+  it("buys a brand's bag in Pod, on its own, and leaves the groceries alone", async () => {
+    const v = await look({ store: "buck-mason", query: "white slub tee" });
+    await s.addFromBrand(ME, v.visit_id, v.products[0]!.source_url, "SAMPLE-0");
+    const groceries = (await s.cart(ME)).lines;
+    const [bag] = (await s.cart(ME)).bags;
+    expect(bag).toMatchObject({ store: "buck-mason", total_cents: 4800, tax_cents: 0, ready: true }); // a $48 tee
+    await expect(s.checkoutAlone(ME, {}, "bellroy")).rejects.toMatchObject({ code: "empty_cart" });
+    const o = await s.checkoutAlone(ME, {}, "buck-mason");
+    expect(o).toMatchObject({
+      brand: { name: "Buck Mason" },
+      share: { state: "HELD", pay_cents: 4800, fee_cents: 0 },
+      pod: { label: "Buck Mason order" },
+    });
+    expect(await s.cart(ME)).toMatchObject({ lines: groceries, brand_lines: [], bags: [] });
+    await runLifecycle(a, { building_hash: DEMO_BUILDING.hash, pod_id: o.pod.pod_id, force: true }, async () => {});
+    expect(await s.order(ME, o.pod.pod_id)).toMatchObject({
+      pod: { status: "CONFIRMED" },
+      share: { state: "CHARGED" },
+    });
+  });
+  it("refunds a brand order that fails, and puts the items back in the bag", async () => {
+    const v = await look({ url: "bellroy.com/products/slim-sleeve-wallet" });
+    const p = v.products[0]!;
+    await s.addFromBrand(ME, v.visit_id, p.source_url, p.options[0]!.id);
+    const before = await s.cart(ME);
+    const [bag] = before.bags;
+    expect(bag!.tax_cents).toBe(applyRate(bag!.subtotal_cents, 8875)); // wallets are taxed
+    const o = await s.checkoutAlone(ME, {}, "bellroy");
+    const id = { building_hash: DEMO_BUILDING.hash, pod_id: o.pod.pod_id, force: true };
+    await runLifecycle(a, { ...id, drill: "order_fails" }, async () => {});
+    expect((await s.order(ME, o.pod.pod_id)).share).toMatchObject({
+      state: "REFUNDED",
+      refunded_cents: bag!.total_cents,
+    });
+    expect((await s.cart(ME)).brand_lines).toEqual(before.brand_lines);
+  });
+  it("reads Gymshark's sizes, and tells Nomad's phone cases apart", () => {
+    const image = "https://cdn.example.com/a.jpg";
+    const offer = { "@type": "Offer", priceCurrency: "USD", price: 70, availability: "https://schema.org/InStock" };
+    const size = (x: string) => ({ "@type": "Product", sku: "B7", mpn: `B7-${x}`, size: x, image, offers: offer });
+    const group = {
+      "@type": "ProductGroup",
+      name: "Apex 4&quot; Leggings",
+      color: "teal",
+      image: [image],
+      hasVariant: [size("xs"), size("s")],
+    };
+    const gym = readProduct(
+      "gymshark",
+      { url: "https://www.gymshark.com/products/x", structured: [JSON.stringify(group)], sizes: [] },
+      "now",
+    );
+    expect(gym!.name).toBe('Apex 4" Leggings, Teal');
+    expect(gym!.options).toMatchObject([
+      { id: "B7-xs", label: "XS", price_cents: 7000, in_stock: true },
+      { id: "B7-s", label: "S" },
+    ]);
+    const phone = {
+      "@type": "Product",
+      name: "Leather Case",
+      color: "Black",
+      image,
+      offers: [{ ...offer, sku: "N1" }],
+    };
+    const page = { url: "https://nomadgoods.com/products/x", structured: [JSON.stringify(phone)], sizes: [] };
+    const title = "Leather Case - iPhone 18 Pro - Black | NOMAD";
+    expect(readProduct("nomad", { ...page, title }, "now")).toMatchObject({
+      name: "Leather Case, iPhone 18 Pro, Black",
+      options: [{ label: "Black" }],
+    });
+    expect(readProduct("nomad", page, "now")).toBeNull(); // never sold without saying which phone it fits
   });
   it("won't add something sold out, made up, or found by someone else", async () => {
     const v = await look({ store: "buck-mason", query: "white slub tee" });

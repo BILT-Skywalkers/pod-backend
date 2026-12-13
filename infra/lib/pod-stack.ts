@@ -78,6 +78,11 @@ export class PodStack extends Stack {
     // Values are set by hand after the first deploy (see docs/ARCHITECTURE.md), so no key is ever in a template.
     const whopKey = new Secret(this, "WhopKey", { secretName: "pod/whop-api-key" });
 
+    const mailKey = new Secret(this, "MailKey", { secretName: "pod/resend-api-key" });
+    // The mail account order emails are sent from, and its app password.
+    const smtpUser = new Secret(this, "SmtpUser", { secretName: "pod/smtp-user" });
+    const smtpPass = new Secret(this, "SmtpPass", { secretName: "pod/smtp-pass" });
+
     const common = {
       DATA_MODE: "live",
       DDB_TABLE: table.tableName,
@@ -107,9 +112,21 @@ export class PodStack extends Stack {
       WHOP_MODE: "live",
       WHOP_ENV: "sandbox",
       WHOP_COMPANY_ID: "biz_XINLPAD9kY8lny",
-      SECRETS: JSON.stringify({ WHOP_API_KEY: whopKey.secretName }),
+      // Until the mail account's secrets are set, sending fails and is logged. The order itself isn't affected.
+      EMAIL_MODE: "live",
+      EMAIL_PROVIDER: "smtp",
+      ...(process.env.EMAIL_FROM && { EMAIL_FROM: process.env.EMAIL_FROM }),
+      SECRETS: JSON.stringify({
+        WHOP_API_KEY: whopKey.secretName,
+        RESEND_API_KEY: mailKey.secretName,
+        SMTP_USER: smtpUser.secretName,
+        SMTP_PASS: smtpPass.secretName,
+      }),
     });
     whopKey.grantRead(lifecycle);
+    mailKey.grantRead(lifecycle);
+    smtpUser.grantRead(lifecycle);
+    smtpPass.grantRead(lifecycle);
     bucket.grantPut(lifecycle, "packing/*");
     const machine = this.lifecycleMachine(lifecycle);
 

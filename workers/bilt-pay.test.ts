@@ -143,8 +143,7 @@ describe("Pay with Bilt (against a stand-in for Bilt's staging API)", () => {
   });
 
   it("refunds when the cart doesn't reach its minimum", async () => {
-    const { choices } = (await s.matches(DEMO_USER_ID)).schedule;
-    const o = await s.schedule(DEMO_USER_ID, choices[0]!.id, { method: "bilt" });
+    const o = await s.schedule(DEMO_USER_ID, "2026-12-14T18:30", { method: "bilt" });
     const id = o.pod.pod_id;
     bilt.sessions.get("s1")!.status = "COMPLETED";
     expect((await s.order(DEMO_USER_ID, id)).share.state).toBe("HELD");

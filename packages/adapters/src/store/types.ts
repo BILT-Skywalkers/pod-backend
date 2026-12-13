@@ -49,6 +49,8 @@ export interface Store {
     to: PodStatus,
     run_id?: string,
   ): Promise<void>;
+  /** Brings an open cart's closing time forward. Never moves it later. False if it was already closing by then. */
+  closeSooner(p: Pick<Pod, "building_hash" | "pod_id">, closes_at: Date): Promise<boolean>;
 
   /** Remembers a building someone signed in to with Bilt, so the demo reset can find it. */
   addRealBuilding(b: BuildingRef): Promise<void>;

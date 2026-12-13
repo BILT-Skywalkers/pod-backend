@@ -6,15 +6,17 @@ import { SignIn } from "./screens/SignIn.tsx";
 import { Splash } from "./screens/Splash.tsx";
 import { BuildingConfirmed } from "./screens/BuildingConfirmed.tsx";
 import { Passcode } from "./screens/Passcode.tsx";
+import { Notices } from "./components/Notices.tsx";
 import { Shop } from "./screens/Shop.tsx";
 import { Cart } from "./screens/Cart.tsx";
 import { MakeAWhole } from "./screens/MakeAWhole.tsx";
+import { BrowseCarts } from "./screens/BrowseCarts.tsx";
 import { Order } from "./screens/Order.tsx";
 import { Orders } from "./screens/Orders.tsx";
 import { Savings } from "./screens/Savings.tsx";
 import { Brands } from "./screens/Brands.tsx";
 import { Brand } from "./screens/Brand.tsx";
-import { BrandLink } from "./screens/BrandLink.tsx";
+import { BrandBag } from "./screens/BrandBag.tsx";
 import { ShopStore, Shops } from "./screens/Shops.tsx";
 
 const TITLES: Record<string, string> = {
@@ -27,11 +29,11 @@ const TITLES: Record<string, string> = {
   "/shop": "Shop",
   "/cart": "Cart",
   "/cart/whole": "Make a whole",
+  "/cart/browse": "Browse carts",
   "/orders": "Orders",
   "/savings": "Savings",
   "/shops": "Shops",
   "/brands": "Brands",
-  "/brands/link": "Add a link",
 };
 
 function useDocumentTitle() {
@@ -79,6 +81,7 @@ export default function App() {
           <Route path="/shop" element={<Shop />} />
           <Route path="/cart" element={<Cart />} />
           <Route path="/cart/whole" element={<MakeAWhole />} />
+          <Route path="/cart/browse" element={<BrowseCarts />} />
           <Route path="/orders" element={<Orders />} />
           <Route path="/orders/:podId" element={<Order />} />
           <Route path="/savings" element={<Savings />} />
@@ -87,11 +90,12 @@ export default function App() {
           <Route path="/shops" element={<Shops />} />
           <Route path="/shops/:id" element={<ShopStore />} />
           <Route path="/brands" element={<Brands />} />
-          <Route path="/brands/link" element={<BrandLink />} />
+          <Route path="/brands/:id/bag" element={<BrandBag />} />
           <Route path="/brands/:id" element={<Brand />} />
 
           <Route path="*" element={<Navigate to="/shop" replace />} />
         </Routes>
+        <Notices />
       </div>
     </div>
   );

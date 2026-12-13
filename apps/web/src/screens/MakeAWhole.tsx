@@ -1,11 +1,12 @@
 /* 3 Carts that fit you */
 import { useState } from "react";
-import { Calendar, FillRing, Plus } from "../components/Icon.tsx";
+import { Link } from "react-router-dom";
+import { Plus, Search } from "../components/Icon.tsx";
 import { usePay } from "../components/Pay.tsx";
 import { Loading, Notice } from "../components/Status.tsx";
-import { Button, Chip, OptionRow, Screen, TopBar } from "../components/ui.tsx";
+import { Button, Chip, Screen, TopBar } from "../components/ui.tsx";
 import type { Matches } from "../lib/api.ts";
-import { time, usd } from "../lib/format.ts";
+import { closes, usd } from "../lib/format.ts";
 import { useLivePods } from "../lib/live.ts";
 import { useApi } from "../lib/useApi.ts";
 
@@ -13,7 +14,7 @@ export function MakeAWhole() {
   const { data: m, error, load } = useApi<Matches>("/cart/matches", 5_000);
   useLivePods(m ? [m.best_match, ...m.open_carts].flatMap((o) => o?.pod_id ?? []) : [], load);
   const [problem, setProblem] = useState<string | null>(null);
-  const [open, setOpen] = useState<"later" | "new" | null>(null);
+  const [open, setOpen] = useState(false);
   const { start, busy, sheet } = usePay((message) => {
     setProblem(message);
     void load();
@@ -27,18 +28,27 @@ export function MakeAWhole() {
       </Screen>
     );
 
-  const pay = (path: string, body: object, amount_cents: number) => {
+  const pay = (path: string, body: object, amount_cents: number, detail: string) => {
     if (busy) return;
     setProblem(null);
-    void start({ path, body, amount_cents });
+    void start({
+      path,
+      body,
+      amount_cents,
+      detail,
+      title: b ? `Your groceries, ${b.building}` : "Your groceries",
+      was_cents: m.alone.total_cents,
+    });
   };
-  const join = (o: { pod_id: string; you_pay_cents: number }) =>
-    pay("/cart/make-whole", { pod_id: o.pod_id }, o.you_pay_cents);
-  const times = (which: "later" | "new", choices: Matches["schedule"]["choices"]) =>
-    open === which && (
+  const times = (choices: Matches["new_cart"]["choices"]) =>
+    open && (
       <div className="times">
         {choices.map((c) => (
-          <Chip key={c.id} active={false} onClick={() => pay("/cart/schedule", { window: c.id }, c.you_pay_cents)}>
+          <Chip
+            key={c.id}
+            active={false}
+            onClick={() => pay("/cart/schedule", { window: c.id }, c.you_pay_cents, `New cart, ${c.label}`)}
+          >
             {c.label}
           </Chip>
         ))}
@@ -50,12 +60,11 @@ export function MakeAWhole() {
   return (
     <Screen label="Make a whole" className="scr--pad" overlay={sheet}>
       <TopBar back="/cart" backLabel="Back to cart" title="Make a whole" />
-      <div style={{ marginTop: 8, fontSize: 15, color: "#6B6B6B" }}>
-        Your order is {usd(m.cart_subtotal_cents)}.{" "}
-        {b
-          ? "These carts nearby can take it and drop your fees."
-          : "No open cart fits right now, so pick a time and start one."}
-      </div>
+      {!b && (
+        <div style={{ marginTop: 8, fontSize: 15, color: "#6B6B6B" }}>
+          No open cart fits right now, so pick a time and start one.
+        </div>
+      )}
       {problem && (
         <div style={{ marginTop: 12 }}>
           <Notice>{problem}</Notice>
@@ -66,7 +75,7 @@ export function MakeAWhole() {
         <section className="card best-match" aria-label="Best match">
           <div className="best-match__top">
             <span className="best-match__badge">BEST MATCH</span>
-            <span className="sub">Closes {time(b.closes_at)}</span>
+            <span className="sub">{closes(b.closes_at, b.closes_in_s)}</span>
           </div>
           <div className="best-match__main">
             <div>
@@ -105,48 +114,39 @@ export function MakeAWhole() {
               <strong>{usd(b.you_pay_cents)}</strong> <s className="muted">{usd(m.alone.total_cents)}</s>
             </span>
           </div>
-          <Button variant="yellow" style={{ marginTop: 14 }} disabled={busy} onClick={() => join(b)}>
+          <Button
+            variant="yellow"
+            style={{ marginTop: 14 }}
+            disabled={busy}
+            onClick={() => pay("/cart/make-whole", { pod_id: b.pod_id }, b.you_pay_cents, `Building cart, ${b.window}`)}
+          >
             {busy ? "One moment…" : "Add my order"}
           </Button>
         </section>
       )}
 
-      <h2 className="section-label" style={{ margin: "22px 0 0" }}>
-        Other options
-      </h2>
-      {m.open_carts.map((o) => (
-        <OptionRow
-          key={o.pod_id}
-          onClick={() => join(o)}
-          icon={<FillRing percent={Math.min(100, (100 * o.total_cents) / o.minimum_cents)} />}
-          title={o.label}
-          lines={[
-            `Your building, ${o.window}`,
-            `${usd(o.total_cents)} in cart${o.free_delivery ? ", free delivery with you" : ""}`,
-          ]}
-          amount={usd(o.saved_cents)}
-        />
-      ))}
-      {m.schedule.choices.length > 0 && (
-        <OptionRow
-          onClick={() => setOpen(open === "later" ? null : "later")}
-          icon={<Calendar />}
-          title="Schedule for later"
-          lines={["We match you to a cart for that time"]}
-          amount={`Up to ${usd(m.schedule.saved_up_to_cents)}`}
-        />
-      )}
-      {times("later", m.schedule.choices)}
-      {m.new_cart.choices.length > 0 && (
-        <OptionRow
-          onClick={() => setOpen(open === "new" ? null : "new")}
-          icon={<Plus />}
-          title="Start a new cart"
-          lines={["Neighbors see the total, not your items"]}
-          amount={`Up to ${usd(m.new_cart.saved_up_to_cents)}`}
-        />
-      )}
-      {times("new", m.new_cart.choices)}
+      <h2 className="options-title">Other options</h2>
+      <div className="option-tiles">
+        <Link to="/cart/browse" className="option-tile">
+          <span className="option-tile__icon">
+            <Search color="#111111" />
+          </span>
+          <strong>Browse other carts</strong>
+          <span>
+            {m.browse.carts.length ? "Join other carts from your building" : "Pick a date and time that suits you"}
+          </span>
+        </Link>
+        {m.new_cart.choices.length > 0 && (
+          <button type="button" className="option-tile" aria-expanded={open} onClick={() => setOpen(!open)}>
+            <span className="option-tile__icon">
+              <Plus />
+            </span>
+            <strong>Start a new cart</strong>
+            <span>Set your time, neighbors join in</span>
+          </button>
+        )}
+      </div>
+      {times(m.new_cart.choices)}
     </Screen>
   );
 }

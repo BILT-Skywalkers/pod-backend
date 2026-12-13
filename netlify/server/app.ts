@@ -10,10 +10,15 @@ import { authRoutes, whoIs } from "./auth.ts";
 
 const Qty = z.number().int().min(0).max(50);
 const Id = z.string().min(1).max(80);
-const How = { confirmation_token: z.string().min(1).max(500).optional(), method: z.enum(["card", "bilt"]).optional() };
-const how = (b: { confirmation_token?: string; method?: "card" | "bilt" }) => ({
+const How = {
+  confirmation_token: z.string().min(1).max(500).optional(),
+  method: z.enum(["card", "bilt"]).optional(),
+  receipt_email: z.email().max(254).optional(),
+};
+const how = (b: { confirmation_token?: string; method?: "card" | "bilt"; receipt_email?: string }) => ({
   token: b.confirmation_token,
   method: b.method,
+  receipt_email: b.receipt_email,
 });
 
 export function createApp(load: () => Promise<Adapters> = createAdapters) {
@@ -122,6 +127,11 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
       ])
       .parse(await c.req.json());
     return c.json(await c.var.s.visitBrand(c.var.user, ask));
+  });
+  app.post("/api/brands/:id/checkout", async (c) => {
+    const shop = BrandIdSchema.parse(c.req.param("id"));
+    const b = z.object({ ...How }).parse(await c.req.json());
+    return c.json(await c.var.s.checkoutAlone(c.var.user, how(b), shop));
   });
   app.get("/api/brands/visits/:id", async (c) => c.json(await c.var.s.brandVisit(c.var.user, c.req.param("id"))));
   app.post("/api/brands/visits/:id/add", async (c) => {

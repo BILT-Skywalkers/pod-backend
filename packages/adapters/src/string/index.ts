@@ -1,4 +1,4 @@
-import { BRANDS, brand, type BrandId, type PageData } from "../../../core/src/index.ts";
+import { brand, type BrandId, type PageData } from "../../../core/src/index.ts";
 
 export interface ProductPage {
   url: string;
@@ -24,6 +24,8 @@ export class MockString implements StringClient {
     const slugs = {
       "buck-mason": ["white-slub-tee", "black-slub-tee", "indigo-slim-jeans", "navy-wool-sweater"],
       bellroy: ["slim-sleeve-wallet", "laptop-sleeve", "everyday-sling"],
+      gymshark: ["black-leggings", "training-tee", "gym-shorts"],
+      nomad: ["leather-phone-case", "usb-c-charger", "sport-band"],
     };
     return slugs[store].map((s) => ({
       url: `https://${brand(store).host}/products/${s}`,
@@ -33,9 +35,10 @@ export class MockString implements StringClient {
   async readPages(...[store, urls, enough]: Parameters<StringClient["readPages"]>) {
     for (const url of urls) {
       const name = url.split("/").pop()!.replaceAll("-", " ");
-      const labels = store === BRANDS[0].id ? ["S", "M", "L"] : ["Black", "Navy"];
+      const labels = brand(store).choice === "Size" ? ["S", "M", "L"] : ["Black", "Navy"];
       const page: PageData = {
         url,
+        title: `Sample ${name}`,
         structured: [
           JSON.stringify({
             "@type": "Product",

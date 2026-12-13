@@ -30,7 +30,15 @@ import {
   serializeOwnShare,
   serializePod,
   subtotalCents,
-  upcomingWindows,
+  pickableTimes,
+  pickedWindow,
+  deliveryTime,
+  applyRate,
+  brandTaxClass,
+  startId,
+  nextWindow,
+  NEXT_WINDOW,
+  joinLeadMs,
   type BrandId,
   type BrandVisit,
   type CartLine,
@@ -93,6 +101,7 @@ const BUY_AGAIN = ["oat-milk", "bananas", "large-eggs", "coffee-beans", "sourdou
 export interface HowToPay {
   method?: "card" | "bilt";
   token?: string;
+  receipt_email?: string;
 }
 
 export function createService(
@@ -166,7 +175,8 @@ export function createService(
     const t = quoteTax(lines, base.fees_cents, rate);
     return {
       store: "Gopuff",
-      count: [...lines, ...brand_lines].reduce((n, l) => n + l.qty, 0),
+      /** Groceries only. Brand items have their own bag and are bought on the brand's site. */
+      count: lines.reduce((n, l) => n + l.qty, 0),
       /** Groceries only, like `lines` and `alone`: brand items never hold up or join a grocery order. */
       needs_review: lines.some((l) => l.state === "review"),
       lines,
@@ -176,6 +186,21 @@ export function createService(
       rate,
       brand_lines,
       brands_cents: subtotalCents(brand_lines),
+      bags: BRANDS.flatMap((b) => {
+        const mine = brand_lines.filter((l) => l.store === b.id);
+        if (!mine.length) return [];
+        const subtotal_cents = subtotalCents(mine);
+        const taxed = mine.filter((l) => brandTaxClass(b.category === "Fashion", l.unit_price_cents) === "taxable");
+        const tax_cents = applyRate(subtotalCents(taxed), rate.rate);
+        return {
+          store: b.id,
+          subtotal_cents,
+          tax_cents,
+          total_cents: subtotal_cents + tax_cents,
+          /** A size or color to choose, or something an agent added, comes first. */
+          ready: mine.every((l) => l.option && l.state === "active"),
+        };
+      }),
     };
   }
   async function cart(user_id: string) {
@@ -241,6 +266,11 @@ export function createService(
     return cart(user_id);
   }
 
+  const secondsLeft = (p: Pod, at: Date) => Math.max(0, Math.round((Date.parse(p.closes_at) - at.getTime()) / 1000));
+  /** Carts started for the next delivery are numbered, so two neighbors starting one at once share it. */
+  const nextPrefix = (hash: string) => `pod_${hash.slice(-12)}_next`;
+  const isNext = (p: Pod) => p.pod_id.startsWith(nextPrefix(p.building_hash));
+  const joinable = (p: Pod, at: Date) => Date.parse(p.closes_at) - at.getTime() >= joinLeadMs(p);
   const openPods = async (m: Member, at: Date) =>
     (await store.listPods(m.building_hash)).filter(
       (p) => p.kind === "shared" && p.status === "OPEN" && Date.parse(p.closes_at) > at.getTime(),
@@ -290,6 +320,7 @@ export function createService(
       const q = quoteShareTaxed(c, p);
       return {
         ...serializePod(p),
+        closes_in_s: secondsLeft(p, at),
         building: p.building_name,
         from_neighbors_cents: p.total_cents,
         you_add_cents: subtotal,
@@ -301,23 +332,43 @@ export function createService(
         free_delivery: q.free_delivery,
       };
     };
-    const windows = upcomingWindows(at);
-    const choice = (w: DeliveryWindow) => {
-      const into = pods.find((p) => sameWindow(p, w));
-      const you_pay_cents = into
-        ? quoteShareTaxed(c, into).pay_cents
-        : quoteShareTaxed(c, { total_cents: 0, free_delivery_at_cents: FREE_DELIVERY_CENTS }).pay_cents;
-      return { id: w.id, label: w.label, you_pay_cents };
-    };
-    const today = windows.filter((w) => w.slot === "evening" && !pods.some((p) => sameWindow(p, w)));
+    // One cart fills at a time: while a neighbor's is open to join, it's offered above instead of starting another.
+    const starting = pods.some((p) => isNext(p) && joinable(p, at)) ? [] : [nextWindow(at, a.cfg.CART_WINDOW_MINUTES)];
+    const fresh = quoteShareTaxed(c, { total_cents: 0, free_delivery_at_cents: FREE_DELIVERY_CENTS });
+    const choice = (w: DeliveryWindow) => ({ id: w.id, label: w.label, you_pay_cents: fresh.pay_cents });
+    const browse = pods
+      .filter((p) => !mine.has(p.pod_id) && p.store === STORE && joinable(p, at))
+      .sort((x, y) => Date.parse(x.closes_at) - Date.parse(y.closes_at))
+      .map((p) => ({ ...option(p), starts: startId(p), delivery: deliveryTime(p) }));
     return {
       cart_subtotal_cents: subtotal,
       alone: c.alone,
       best_match: best && option(best.pod),
       open_carts: alternatives.map((x) => option(x.pod)),
-      schedule: { choices: windows.filter((w) => w.slot !== "evening").map(choice), saved_up_to_cents: MAX_SAVING },
-      new_cart: { choices: today.map(choice), saved_up_to_cents: MAX_SAVING },
+      /** Every open cart in the building, soonest first, and the times to start one when none of them suit. */
+      browse: { carts: browse, days: pickableTimes(at), you_pay_cents: fresh.pay_cents, saved_up_to_cents: MAX_SAVING },
+      new_cart: {
+        choices: starting.map(choice),
+        open_minutes: a.cfg.CART_WINDOW_MINUTES,
+        closes_when_full: a.cfg.CART_CLOSE_AFTER_MINIMUM_SECONDS > 0,
+        saved_up_to_cents: MAX_SAVING,
+      },
     };
+  }
+
+  /** Demo setting: a cart started for the next delivery closes seconds after it reaches the minimum. */
+  async function closeOnceFull(pod: Pod) {
+    const ms = a.cfg.CART_CLOSE_AFTER_MINIMUM_SECONDS * 1000;
+    if (!ms || !closer || !isNext(pod) || pod.total_cents < pod.minimum_cents) return;
+    if (!(await store.closeSooner(pod, new Date((await now()).getTime() + ms)))) return;
+    // Too soon for an AWS schedule, so this server starts the close. The schedule set when it opened is the backup.
+    setTimeout(
+      () =>
+        void closer
+          .closeNow({ ...keyOf(pod), force: false })
+          .catch((e) => console.error("close failed", pod.pod_id, e)),
+      ms + 1_000,
+    );
   }
 
   /** Runs when Whop confirms a hold: directly on the mock, from the webhook when live. */
@@ -349,6 +400,8 @@ export function createService(
         demo: s.demo,
       });
     await Promise.all(s.lines.map((l) => store.deleteCartLine(s.user_id, l.product_id)));
+    // The hold already went through, so a problem here must not look like a failed payment. The window still ends.
+    if (pod) await closeOnceFull(pod).catch((e) => console.error("early close failed", s.pod_id, e));
     // The member hears straight away: a Bilt receipt, or a note that their card is held. Runs once per payment.
     await sendPaymentEmail(s, payment_id, pod);
     // An order on its own has nobody to wait for. If this fails, the pod's schedule still closes it.
@@ -360,9 +413,9 @@ export function createService(
   async function sendPaymentEmail(s: Share, payment_id: string, pod: Pod | null) {
     try {
       const m = await store.getMember(s.user_id);
-      const to = m?.email ?? (s.user_id === DEMO_USER_ID ? a.cfg.EMAIL_TO_OVERRIDE : undefined);
+      const to = s.receipt_email ?? m?.email ?? (s.user_id === DEMO_USER_ID ? a.cfg.EMAIL_TO_OVERRIDE : undefined);
       if (!m || !to) return console.log(`Payment email not sent: no email for ${s.share_id}`);
-      await a.mailer.send(
+      const sent = a.mailer.send(
         paymentReceivedEmail({
           to,
           name: m.name,
@@ -374,9 +427,13 @@ export function createService(
           paid_cents: s.pay_cents,
           payment_ref: payment_id.replace(/^(mock_)?bilt_/, ""),
           shared: pod?.kind !== "alone",
+          brand: BRANDS.find((b) => b.id === pod?.store)?.name ?? null,
           method: isBiltPayment(payment_id) ? "bilt" : "card",
         }),
       );
+      // A slow mail server must not keep the member waiting on the payment screen.
+      const slow = new Promise<never>((_, no) => setTimeout(() => no(new Error("timed out")), 6_000).unref());
+      await Promise.race([sent, slow]);
     } catch (e) {
       console.error("payment email failed", s.share_id, e instanceof Error ? e.message : e);
     }
@@ -446,13 +503,28 @@ export function createService(
       if (s && isBiltPayment(s.payment_id)) await leaveBilt(s);
   }
 
+  const brandOf = (p: Pod) => {
+    const b = BRANDS.find((x) => x.id === p.store);
+    return b ? { id: b.id, name: b.name } : null;
+  };
+
   async function pay(m: Member, pod: Pod, how: HowToPay = {}) {
     const bilt = how.method === "bilt";
     if (bilt && !biltOffered) throw new ApiError(400, "not_available", "Pay with Bilt isn't available yet.");
     await leaveOtherBilt(m, pod.pod_id);
     const c = await pricedCart(m.user_id);
-    if (!c.lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
-    if (c.needs_review) throw new ApiError(409, "review_needed", "Review the items that were added for you first.");
+    const shop = brandOf(pod);
+    const bag = shop && c.bags.find((b) => b.store === shop.id);
+    if (shop ? !bag : !c.lines.length)
+      throw new ApiError(400, "empty_cart", `Add something to your ${shop ? `${shop.name} bag` : "cart"} first.`);
+    if (bag ? !bag.ready : c.needs_review)
+      throw new ApiError(
+        409,
+        "review_needed",
+        bag
+          ? "Check each item, and choose its size or color, first."
+          : "Review the items that were added for you first.",
+      );
     const at = await now();
     let grace: string | null = null;
     if (pod.status !== "OPEN" || Date.parse(pod.closes_at) <= at.getTime()) {
@@ -462,9 +534,10 @@ export function createService(
         throw new ApiError(409, "cart_closed", "That cart just closed. Pick another one.", true);
       grace = inWindow;
     }
-    const subtotal = c.alone.subtotal_cents;
-    const q =
-      pod.kind === "alone"
+    const subtotal = bag ? bag.subtotal_cents : c.alone.subtotal_cents;
+    const q = bag
+      ? { fee_cents: 0, tax_cents: bag.tax_cents, pay_cents: bag.total_cents, saved_cents: 0 }
+      : pod.kind === "alone"
         ? {
             fee_cents: c.alone.fees_cents,
             tax_cents: c.alone.tax_cents,
@@ -480,13 +553,19 @@ export function createService(
       pod_id: pod.pod_id,
       building_hash: pod.building_hash,
       user_id: m.user_id,
-      lines: c.lines.map(({ product_id, name, qty, unit_price_cents, taxable }) => ({
-        product_id,
-        name,
-        qty,
-        unit_price_cents,
-        taxable,
-      })),
+      lines: shop
+        ? (await store.listCart(m.user_id)).flatMap(({ product_id, qty, unit_price_cents, brand }) =>
+            brand?.store === shop.id
+              ? { product_id, name: `${brand.name}, ${brand.option?.label}`, qty, unit_price_cents, brand }
+              : [],
+          )
+        : c.lines.map(({ product_id, name, qty, unit_price_cents, taxable }) => ({
+            product_id,
+            name,
+            qty,
+            unit_price_cents,
+            taxable,
+          })),
       subtotal_cents: subtotal,
       fee_cents: q.fee_cents,
       tax_cents: q.tax_cents,
@@ -496,6 +575,7 @@ export function createService(
       state: "OPEN",
       payment_id: null,
       ...(strays.length && { stray_payments: strays }),
+      ...(how.receipt_email && { receipt_email: how.receipt_email }),
       retry_until: grace,
       refunded_cents: 0,
       joined_at: at.toISOString(),
@@ -565,7 +645,10 @@ export function createService(
     if (!pod || !share) throw new ApiError(404, "not_found", "We couldn't find that order.");
     return {
       pod: serializePod(pod),
+      closes_in_s: secondsLeft(pod, await now()),
       kind: pod.kind,
+      /** Set when this is a bag from a brand, not groceries. */
+      brand: brandOf(pod),
       share: serializeOwnShare(share, user_id),
       dropoff: m.dropoff,
       // The seeded card is sample data, so never show it next to a real hold.
@@ -579,11 +662,17 @@ export function createService(
     closer?.schedule(keyOf(p), new Date(Date.parse(p.closes_at) - (await store.getClockOffset())));
 
   async function openPod(m: Member, w: DeliveryWindow, at: Date): Promise<Pod> {
-    const taken = (await openPods(m, at)).find((p) => sameWindow(p, w) && p.store === STORE);
+    const next = w.id === NEXT_WINDOW;
+    const all = await store.listPods(m.building_hash);
+    const taken = (await openPods(m, at)).find((p) =>
+      p.store !== STORE ? false : next ? isNext(p) && joinable(p, at) : !isNext(p) && sameWindow(p, w),
+    );
     if (taken) return taken;
     // The ID comes from the window, so two neighbors opening it at once land in the same cart.
     const pod: Pod = {
-      pod_id: `pod_${m.building_hash.slice(-12)}_${w.id.replace(/\D/g, "")}`,
+      pod_id: next
+        ? `${nextPrefix(m.building_hash)}${all.filter(isNext).length + 1}`
+        : `pod_${m.building_hash.slice(-12)}_${w.id.replace(/\D/g, "")}`,
       building_hash: m.building_hash,
       building_name: m.building_name,
       store: STORE,
@@ -687,7 +776,7 @@ export function createService(
         buy_again: BUY_AGAIN.flatMap((id) => cat.get(id) ?? []).map(publicProduct),
         cart: {
           count: c.count,
-          subtotal_cents: c.alone.subtotal_cents + c.brands_cents,
+          subtotal_cents: c.alone.subtotal_cents,
           qty: Object.fromEntries(c.lines.map((l) => [l.product_id, l.qty])),
         },
       };
@@ -716,9 +805,9 @@ export function createService(
       if (line.product_id !== product_id) await store.deleteCartLine(user_id, product_id);
       return cart(user_id);
     },
-    /** Accepts everything an agent added. */
+    /** Accepts every grocery an agent added. Brand items are accepted in their own bag. */
     async keepAll(user_id: string) {
-      const lines = (await store.listCart(user_id)).filter((l) => l.state === "review" && (!l.brand || l.brand.option));
+      const lines = (await store.listCart(user_id)).filter((l) => l.state === "review" && !l.brand);
       await Promise.all(lines.map((l) => store.putCartLine(user_id, { ...l, state: "active" })));
       return cart(user_id);
     },
@@ -743,22 +832,24 @@ export function createService(
     },
     async schedule(user_id: string, window_id: string, how?: HowToPay) {
       const [m, at, c] = await Promise.all([member(user_id), now(), cart(user_id)]);
-      const w = upcomingWindows(at).find((x) => x.id === window_id);
+      const w = window_id === NEXT_WINDOW ? nextWindow(at, a.cfg.CART_WINDOW_MINUTES) : pickedWindow(at, window_id);
       if (!w) throw new ApiError(400, "bad_window", "That time is no longer available. Pick another.");
       if (!c.lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
       return pay(m, await openPod(m, w, at), how);
     },
-    async checkoutAlone(user_id: string, how?: HowToPay) {
+    /** An order of one: the member's groceries at the store's own fees, or their bag from one brand. */
+    async checkoutAlone(user_id: string, how?: HowToPay, shop?: BrandId) {
       const [m, at, c] = await Promise.all([member(user_id), now(), cart(user_id)]);
-      if (!c.lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
+      if (shop ? !c.bags.some((b) => b.store === shop) : !c.lines.length)
+        throw new ApiError(400, "empty_cart", "Add something to your cart first.");
       const soon = new Date(at.getTime() + 10 * 60_000).toISOString();
       const pod: Pod = {
-        pod_id: newId("solo"),
+        pod_id: newId(shop ? "bag" : "solo"),
         building_hash: m.building_hash,
         building_name: m.building_name,
-        store: STORE,
-        label: "Just your order",
-        window_label: "As soon as possible",
+        store: shop ?? STORE,
+        label: shop ? `${BRANDS.find((b) => b.id === shop)!.name} order` : "Just your order",
+        window_label: shop ? "Ships separately" : "As soon as possible",
         slot: "evening",
         window_start: soon,
         window_end: soon,
@@ -828,7 +919,7 @@ export function createService(
         throw new ApiError(
           400,
           "bad_link",
-          `Paste a product link from ${BRANDS.map((b) => b.host.replace("www.", "")).join(" or ")}.`,
+          `Paste a product link from ${new Intl.ListFormat("en-US", { type: "disjunction" }).format(BRANDS.map((b) => b.host.replace("www.", "")))}.`,
         );
       const browsing = "store" in ask && !ask.query;
       const ready = browsing ? await store.getVisit(shelf(ask.store).user_id, ask.store) : null;

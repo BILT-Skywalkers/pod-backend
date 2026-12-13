@@ -95,7 +95,7 @@ export function SignIn({ handoff = false }: { handoff?: boolean }) {
     >
       <div className="signin__hero" aria-hidden={handoff || undefined}>
         <PodLogo width={150} height={158} strokeWidth={16} />
-        <h1 className="signin__headline">Order with your whole building.</h1>
+        <h1 className="signin__headline">Add your part, we'll make it whole.</h1>
       </div>
       <div className="signin__lede">
         Join carts your neighbors already started and skip small order fees, delivery fees and brand minimums.
