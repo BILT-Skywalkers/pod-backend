@@ -74,6 +74,8 @@ const VISITS_PER_DAY = 120;
 const SHELF_MS = 6 * 60 * 60_000;
 /** A worker that died can't say so. After this long, stop telling the member to wait. */
 const GIVE_UP_MS = 3 * 60_000;
+/** The AI shopper never spends more than this on one request without asking. */
+export const AUTO_LIMIT_CENTS = 150_00;
 const gaveUp = <J extends { stage: string; started_at: string; note: string | null }>(j: J): J =>
   j.stage !== "done" && j.stage !== "failed" && Date.now() - Date.parse(j.started_at) > GIVE_UP_MS
     ? { ...j, stage: "failed", note: "That took too long. Try again." }
@@ -84,6 +86,8 @@ const RETRY_MS = 15 * 60_000;
 const MAX_SAVING =
   DEFAULT_FEES.small_order_fee_cents + DEFAULT_FEES.delivery_fee_cents - DEFAULT_FEES.free_delivery_share_fee_cents;
 const keyOf = (p: Pod) => ({ building_hash: p.building_hash, pod_id: p.pod_id });
+const dollars = (cents: number) =>
+  `$${Math.trunc(cents / 100)}${cents % 100 ? `.${String(cents % 100).padStart(2, "0")}` : ""}`;
 const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
 const CATEGORIES = [
   { slug: "produce", label: "Produce" },
@@ -99,9 +103,23 @@ const BUY_AGAIN = ["oat-milk", "bananas", "large-eggs", "coffee-beans", "sourdou
 
 /** A card token from Whop's form, or "bilt" to pay on Bilt's page. */
 export interface HowToPay {
-  method?: "card" | "bilt";
+  /** "balance" is set only by this server, once Bilt says its test checkout was paid. */
+  method?: "card" | "bilt" | "saved" | "balance";
   token?: string;
+  /** The member agreed to keep this card for next time, and for the AI shopper. */
+  save_card?: boolean;
   receipt_email?: string;
+}
+
+/** What an "Add to Bilt balance" payment is for. A brand's bag has none: that one stays a preview without an order. */
+export type BalanceFor = { pod_id: string } | { window: string } | { alone: true };
+interface Balance {
+  user_id: string;
+  payment_id: string;
+  amount_cents: number;
+  items: string[];
+  target?: BalanceFor;
+  joining?: Promise<string>;
 }
 
 export function createService(
@@ -116,8 +134,8 @@ export function createService(
    * doesn't have Bilt's keys yet, so Bilt is only offered when carts close inside this server.
    */
   const biltOffered = a.biltPay.mode === "live" ? !a.closer : a.cfg.DATA_MODE === "mock";
-  /** "Add to Bilt balance" previews that went to Bilt's test checkout. Not orders, so they're only kept in memory. */
-  const previews = new Map<string, { user_id: string; payment_id: string; amount_cents: number; items: string[] }>();
+  /** Members who are at Bilt's test checkout for "Add to Bilt balance". Only kept in memory. */
+  const previews = new Map<string, Balance>();
   let products: Promise<Map<string, Product>> | undefined;
   const catalog = () =>
     (products ??= store.listProducts().then(
@@ -278,6 +296,7 @@ export function createService(
       (p) => p.kind === "shared" && p.status === "OPEN" && Date.parse(p.closes_at) > at.getTime(),
     );
 
+  type Placed = Awaited<ReturnType<typeof pay>>;
   type CartView = Awaited<ReturnType<typeof pricedCart>>;
   /**
    * A share's price with the member's own sales tax added: tax on their taxable items, and on their fee in the
@@ -294,17 +313,40 @@ export function createService(
       saved_cents: q.saved_cents + aloneFeeTax - t.fees_tax_cents,
     };
   }
+  /**
+   * What "Add to this cart" would cost: the member's cart now plus the items already in their share, priced as one
+   * share of the cart without their old part. Matches what pay() charges once those items are back in the cart.
+   */
+  async function addQuote(c: CartView, s: Share, pod: Pod) {
+    const cat = await catalog();
+    const qty = new Map<string, number>();
+    for (const l of [...c.lines, ...s.lines]) qty.set(l.product_id, Math.min(50, (qty.get(l.product_id) ?? 0) + l.qty));
+    const lines = [...qty].flatMap(([product_id, n]) => {
+      const p = cat.get(product_id);
+      return p ? [{ product_id, category: p.category, qty: n, unit_price_cents: p.price_cents }] : [];
+    });
+    const base = quoteAlone(subtotalCents(lines));
+    const view = { ...c, lines, alone: { ...c.alone, ...base } } as unknown as CartView;
+    return quoteShareTaxed(view, {
+      total_cents: Math.max(0, pod.total_cents - s.subtotal_cents),
+      free_delivery_at_cents: pod.free_delivery_at_cents,
+    });
+  }
   async function matches(user_id: string) {
     const [m, c, at] = await Promise.all([member(user_id), pricedCart(user_id), now()]);
     const subtotal = c.alone.subtotal_cents;
     if (!subtotal) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
     const pods = await openPods(m, at);
     const mine = new Set<string>();
+    /** The member's own share in each cart they're already in, so those carts can show as "Your cart". */
+    const paid = new Map<string, Share>();
     await Promise.all(
       pods.map(async (p) => {
         const s = await store.getShare(p.pod_id, user_id);
-        if (s && s.state !== "OPEN" && s.state !== "RETRY" && s.state !== "DROPPED" && s.state !== "RELEASED")
+        if (s && s.state !== "OPEN" && s.state !== "RETRY" && s.state !== "DROPPED" && s.state !== "RELEASED") {
           mine.add(p.pod_id);
+          paid.set(p.pod_id, s);
+        }
       }),
     );
     const { best, alternatives } = matchPods(
@@ -342,9 +384,38 @@ export function createService(
       .filter((p) => !mine.has(p.pod_id) && p.store === STORE && joinable(p, at))
       .sort((x, y) => Date.parse(x.closes_at) - Date.parse(y.closes_at))
       .map((p) => ({ ...option(p), starts: startId(p), delivery: deliveryTime(p) }));
+    // Carts this member is already in: shown again, and one held on a card can take new items (see addToMine).
+    const yours = await Promise.all(
+      pods
+        .filter((p) => mine.has(p.pod_id) && p.kind === "shared")
+        .sort((x, y) => Date.parse(x.closes_at) - Date.parse(y.closes_at))
+        .map(async (p) => {
+          const s = paid.get(p.pod_id)!;
+          // A card hold can be swapped for a bigger one; a Bilt payment is already charged and can't grow.
+          const addable = s.state === "HELD" && !!s.payment_id && !isBiltPayment(s.payment_id) && joinable(p, at);
+          const q = addable ? await addQuote(c, s, p) : null;
+          return {
+            ...serializePod(p),
+            closes_in_s: secondsLeft(p, at),
+            delivery: deliveryTime(p),
+            your_share_cents: s.pay_cents,
+            paid_with: isBiltPayment(s.payment_id) ? ("bilt" as const) : ("card" as const),
+            /** Null when new items can't join this cart. Otherwise the new total for the old and new items together. */
+            add: q && {
+              pay_cents: q.pay_cents,
+              more_cents: q.pay_cents - s.pay_cents,
+              tax_cents: q.tax_cents,
+              saved_cents: q.saved_cents,
+            },
+          };
+        }),
+    );
     return {
       cart_subtotal_cents: subtotal,
+      cart_count: c.count,
       alone: c.alone,
+      /** Building carts the member already joined or started. Totals and their own share only. */
+      yours,
       best_match: best && option(best.pod),
       open_carts: alternatives.map((x) => option(x.pod)),
       /** Every open cart in the building, soonest first, and the times to start one when none of them suit. */
@@ -527,6 +598,8 @@ export function createService(
           ? "Check each item, and choose its size or color, first."
           : "Review the items that were added for you first.",
       );
+    if (how.method === "saved" && !m.saved_card)
+      throw new ApiError(409, "no_card", "You don't have a saved card yet. Add a card to pay.");
     const at = await now();
     let grace: string | null = null;
     if (pod.status !== "OPEN" || Date.parse(pod.closes_at) <= at.getTime()) {
@@ -594,13 +667,26 @@ export function createService(
     try {
       hold = bilt
         ? await a.biltPay.createPayment(share, pod.kind)
-        : await whop.createHold({
-            share_id: share.share_id,
-            pod_id: pod.pod_id,
-            amount_cents: share.pay_cents,
-            idempotency_key: `hold_${share.share_id}`,
-            ...(how.token && { confirmation_token: how.token }),
-          });
+        : how.method === "balance"
+          ? // Bilt's staging page already took the test payment. From here it's simulated, so the AWS workflow, which
+            // has no Bilt keys, can close, charge and return it like any other share. No real money either way.
+            {
+              payment_id: `mock_bilt_${share.share_id}`,
+              status: "paid" as const,
+              client_secret: null,
+              amount_cents: share.pay_cents,
+            }
+          : await whop.createHold({
+              share_id: share.share_id,
+              pod_id: pod.pod_id,
+              amount_cents: share.pay_cents,
+              idempotency_key: `hold_${share.share_id}`,
+              ...(how.token && { confirmation_token: how.token }),
+              ...(how.method === "saved" &&
+                m.saved_card && {
+                  saved: { member_id: m.saved_card.member_id, payment_method_id: m.saved_card.payment_method_id },
+                }),
+            });
     } catch (e) {
       console.error("hold failed", share.share_id, e instanceof Error ? e.message : e);
       await failShare(share);
@@ -632,11 +718,23 @@ export function createService(
       status = await paymentsFor(a, hold.payment_id).getStatus(hold.payment_id);
     }
     await settle(share, hold.payment_id, status);
+    if (how.save_card && status === "authorized") await keepCard(m.user_id, hold.payment_id);
     return {
       ...(await order(m.user_id, pod.pod_id)),
       // Set only when the member's bank wants one more step from them.
       action_secret: status === "requires_action" ? hold.client_secret : null,
     };
+  }
+
+  /** The payment already went through, so not being able to keep the card is only logged. */
+  async function keepCard(user_id: string, payment_id: string) {
+    try {
+      const saved_card = await whop.savedCard(payment_id);
+      const m = saved_card && (await store.getMember(user_id));
+      if (m) await store.putMember({ ...m, saved_card });
+    } catch (e) {
+      console.error("card not saved", payment_id, e instanceof Error ? e.message : e);
+    }
   }
 
   async function order(user_id: string, pod_id: string) {
@@ -645,6 +743,9 @@ export function createService(
     if (before) await refresh(before);
     const [pod, share] = await Promise.all([store.getPod(m.building_hash, pod_id), store.getShare(pod_id, user_id)]);
     if (!pod || !share) throw new ApiError(404, "not_found", "We couldn't find that order.");
+    // Whop's webhook can confirm a hold on another server first, so the demo's early close is checked here too.
+    if (share.state === "HELD" && pod.status === "OPEN")
+      await closeOnceFull(pod).catch((e) => console.error("early close failed", pod_id, e));
     return {
       pod: serializePod(pod),
       closes_in_s: secondsLeft(pod, await now()),
@@ -703,6 +804,236 @@ export function createService(
     }
   }
 
+  async function makeWhole(user_id: string, pod_id: string, how?: HowToPay) {
+    const m = await member(user_id);
+    const pod = await store.getPod(m.building_hash, pod_id);
+    if (!pod || pod.kind !== "shared") throw new ApiError(404, "not_found", "We couldn't find that cart.");
+    return pay(m, pod, how);
+  }
+  async function schedule(user_id: string, window_id: string, how?: HowToPay) {
+    const [m, at, c] = await Promise.all([member(user_id), now(), cart(user_id)]);
+    const w = window_id === NEXT_WINDOW ? nextWindow(at, a.cfg.CART_WINDOW_MINUTES) : pickedWindow(at, window_id);
+    if (!w) throw new ApiError(400, "bad_window", "That time is no longer available. Pick another.");
+    if (!c.lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
+    return pay(m, await openPod(m, w, at), how);
+  }
+  /** An order of one: the member's groceries at the store's own fees, or their bag from one brand. */
+  async function checkoutAlone(user_id: string, how?: HowToPay, shop?: BrandId) {
+    const [m, at, c] = await Promise.all([member(user_id), now(), cart(user_id)]);
+    if (shop ? !c.bags.some((b) => b.store === shop) : !c.lines.length)
+      throw new ApiError(400, "empty_cart", "Add something to your cart first.");
+    const soon = new Date(at.getTime() + 10 * 60_000).toISOString();
+    const pod: Pod = {
+      pod_id: newId(shop ? "bag" : "solo"),
+      building_hash: m.building_hash,
+      building_name: m.building_name,
+      store: shop ?? STORE,
+      label: shop ? `${BRANDS.find((b) => b.id === shop)!.name} order` : "Just your order",
+      window_label: shop ? "Ships separately" : "As soon as possible",
+      slot: "evening",
+      window_start: soon,
+      window_end: soon,
+      closes_at: soon,
+      created_at: at.toISOString(),
+      total_cents: 0,
+      minimum_cents: 0,
+      free_delivery_at_cents: null,
+      status: "OPEN",
+      kind: "alone",
+      demo: m.demo,
+    };
+    await store.createPod(pod);
+    await scheduleClose(pod);
+    return pay(m, pod, how);
+  }
+  /** Puts an order paid at Bilt's test checkout where the member chose. Returns its order number. */
+  async function joinWith(user_id: string, t: BalanceFor) {
+    const how: HowToPay = { method: "balance" };
+    const o = await ("pod_id" in t
+      ? makeWhole(user_id, t.pod_id, how)
+      : "window" in t
+        ? schedule(user_id, t.window, how)
+        : checkoutAlone(user_id, how));
+    return o.pod.pod_id;
+  }
+
+  /** Picks the size or color for a brand item that was added without one. */
+  async function chooseOption(user_id: string, product_id: string, option_id: string) {
+    const old = (await store.listCart(user_id)).find((l) => l.product_id === product_id);
+    const option = old?.brand?.options.find((o) => o.id === option_id && o.in_stock);
+    if (!old?.brand || !option) throw new ApiError(404, "unknown_option", "That choice isn't available.");
+    const { store: id, name, options, image_url, source_url, fetched_at } = old.brand;
+    const line = brandLine({ store: id, name, options, image_url, source_url, fetched_at }, option, {
+      state: "active",
+      added_by: old.added_by,
+      added_at: old.added_at,
+    });
+    await store.putCartLine(user_id, { ...line, qty: old.qty });
+    if (line.product_id !== product_id) await store.deleteCartLine(user_id, product_id);
+    return cart(user_id);
+  }
+
+  /**
+   * Adds what's in the cart now to a building cart the member is already in. The old card hold is released, the
+   * old items go back in the cart with the new ones, and one new hold covers them all, in the same cart.
+   */
+  async function addToMine(user_id: string, pod_id: string, how?: HowToPay) {
+    const m = await member(user_id);
+    const [pod, s, at, c] = await Promise.all([
+      store.getPod(m.building_hash, pod_id),
+      store.getShare(pod_id, user_id),
+      now(),
+      pricedCart(user_id),
+    ]);
+    if (!pod || pod.kind !== "shared" || !s) throw new ApiError(404, "not_found", "We couldn't find that cart.");
+    if (pod.status !== "OPEN" || !joinable(pod, at))
+      throw new ApiError(409, "cart_closed", "That cart is closing, so these items need another cart.", true);
+    if (isBiltPayment(s.payment_id))
+      throw new ApiError(
+        409,
+        "paid_with_bilt",
+        "You paid for that cart with Bilt, and a Bilt payment can't change. Put these items in another cart.",
+      );
+    if (s.state !== "HELD" || !s.payment_id)
+      throw new ApiError(409, "payment_pending", "We're still checking your payment. Give it a few seconds.", true);
+    if (!c.lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
+    if (c.needs_review) throw new ApiError(409, "review_needed", "Review the items that were added for you first.");
+    const { status } = await paymentsFor(a, s.payment_id).void(s.payment_id, `void_${s.share_id}`);
+    if (status !== "voided")
+      throw new ApiError(409, "payment_failed", "We couldn't change your hold, so nothing changed. Try again.", true);
+    await store.releaseShare(s, "RELEASED");
+    // The old items go back in the cart, so a new hold that fails leaves everything there to pay for again.
+    for (const l of s.lines)
+      await changeLine(user_id, l.product_id, (old) => ({ qty: (old?.qty ?? 0) + l.qty, state: "active" }));
+    // Read the cart again: its total no longer counts the old part, and the new price depends on it.
+    const fresh = await store.getPod(m.building_hash, pod_id);
+    if (!fresh) throw new ApiError(404, "not_found", "We couldn't find that cart.");
+    return pay(m, fresh, how);
+  }
+
+  /** The checker's worker says "for you to review", which isn't true when Pod orders. */
+  const checked = (steps: PromptJob["agents"]) =>
+    steps.map((x) => (x.id === "checker" && x.state === "done" ? { ...x, note: "Stock and prices checked" } : x));
+  /** The list is ready but the order isn't, so the member keeps seeing progress. */
+  const stillOrdering = (j: PromptJob): PromptJob =>
+    j.auto && j.stage === "done" && !j.orders && j.added.length
+      ? {
+          ...j,
+          stage: "ordering",
+          agents: [...checked(j.agents), { id: "buyer", state: "working", note: "Joining the best cart and paying" }],
+        }
+      : j;
+
+  /** Waits for the agents, then orders. It runs here because the agents' own worker can't pay for anything. */
+  async function orderWhenReady(user_id: string, prompt_id: string) {
+    try {
+      const until = Date.now() + GIVE_UP_MS;
+      for (;;) {
+        const j = await store.getPrompt(user_id, prompt_id);
+        if (!j || j.stage === "failed" || j.orders || Date.now() > until) return;
+        if (j.stage === "done") return void (j.added.length && (await autoOrder(j)));
+        await new Promise((r) => setTimeout(r, 700));
+      }
+    } catch (e) {
+      console.error("auto order failed", prompt_id, e instanceof Error ? e.message : e);
+    }
+  }
+
+  /**
+   * Does what the member would: keeps what the agents found, joins the best cart and holds their saved card. They
+   * asked for this when they sent the request. It only ever creates holds, like any tap on Pay; charging stays with
+   * the lifecycle workflow.
+   */
+  async function autoOrder(j: PromptJob) {
+    const { user_id } = j;
+    if (!(await store.takeQuota(`auto#${j.prompt_id}`, 1))) return; // never twice for one request
+    const orders: NonNullable<PromptJob["orders"]> = [];
+    const left: string[] = [];
+    let spent = 0;
+    const how: HowToPay = { method: "saved" };
+    const buy = async (what: string, cents: number, go: () => Promise<Placed>, title: (o: Placed) => string) => {
+      if (spent + cents > AUTO_LIMIT_CENTS)
+        return void left.push(`${what} would pass your ${dollars(AUTO_LIMIT_CENTS)} limit, so check it yourself.`);
+      try {
+        const o = await go();
+        if (!["HELD", "CHARGED"].includes(o.share.state))
+          return void left.push(`Your card didn't go through for ${what.toLowerCase()}.`);
+        spent += o.share.pay_cents;
+        orders.push({ pod_id: o.pod.pod_id, title: title(o), pay_cents: o.share.pay_cents });
+      } catch (e) {
+        console.error("auto order", j.prompt_id, e instanceof Error ? e.message : e);
+        left.push(e instanceof ApiError ? `${what}: ${e.message}` : `${what} couldn't be ordered just now.`);
+      }
+    };
+
+    const found = (await store.listCart(user_id)).filter((l) => l.added_by === "agent" && l.state === "review");
+    for (const l of found) {
+      if (!l.brand) await store.putCartLine(user_id, { ...l, state: "active" });
+      else {
+        // A color is safe to pick for someone. A size isn't.
+        const any = BRANDS.find((b) => b.id === l.brand!.store)?.choice === "Color";
+        const option = l.brand.option ?? (any ? l.brand.options.find((o) => o.in_stock) : undefined);
+        if (option) await chooseOption(user_id, l.product_id, option.id);
+      }
+    }
+    const c = await pricedCart(user_id);
+    if (found.some((l) => !l.brand) && c.lines.length) {
+      const { best_match, alone, cart_subtotal_cents, yours } = await matches(user_id);
+      const mine = yours.find((y) => y.add);
+      const aloneNow = () => checkoutAlone(user_id, how);
+      const fills = cart_subtotal_cents >= DEFAULT_FEES.small_order_minimum_cents;
+      // A new cart only makes sense if it fills by itself: nobody is watching to see whether neighbors turn up.
+      const go = mine
+        ? () => addToMine(user_id, mine.pod_id, how)
+        : best_match
+          ? () => makeWhole(user_id, best_match.pod_id, how)
+          : fills
+            ? () =>
+                schedule(user_id, NEXT_WINDOW, how).catch((e) => {
+                  if (e instanceof ApiError && e.code === "already_joined") return aloneNow();
+                  throw e;
+                })
+            : aloneNow;
+      const cents = mine?.add?.pay_cents ?? best_match?.you_pay_cents ?? alone.total_cents;
+      await buy("Your groceries", cents, go, (o) =>
+        o.kind === "shared" ? `Groceries, building cart ${o.pod.window}` : "Groceries, on their own",
+      );
+    }
+    for (const id of new Set(found.flatMap((l) => (l.brand ? [l.brand.store] : [])))) {
+      const name = BRANDS.find((b) => b.id === id)!.name;
+      const bag = c.bags.find((b) => b.store === id);
+      if (!bag?.ready) left.push(`Pick a size in your ${name} bag.`);
+      else
+        await buy(
+          `Your ${name} bag`,
+          bag.total_cents,
+          () => checkoutAlone(user_id, how, id),
+          () => `${name} order`,
+        );
+    }
+    const now = (await store.getPrompt(user_id, j.prompt_id)) ?? j;
+    const said = [
+      ...orders.map((o) => `${o.title}: ${dollars(o.pay_cents)}.`),
+      ...left,
+      ...(now.missing.length ? [`Couldn't find ${new Intl.ListFormat("en-US").format(now.missing)}.`] : []),
+    ];
+    await store.putPrompt({
+      ...now,
+      orders,
+      agents: [
+        ...checked(now.agents),
+        {
+          id: "buyer",
+          state: orders.length ? "done" : "failed",
+          note: orders.length
+            ? `Placed ${orders.length === 1 ? "your order" : `${orders.length} orders`}`
+            : "Not ordered",
+        },
+      ],
+      note: said.join(" "),
+    });
+  }
+
   return {
     /** Public settings for the card form. The secret key never leaves the server. */
     async paymentConfig(user_id: string) {
@@ -713,6 +1044,8 @@ export function createService(
         bilt: biltOffered ? a.biltPay.mode : null,
         /** The "Add to Bilt balance" preview can open Bilt's own test checkout. */
         balance_page: a.biltPay.mode === "live",
+        /** This member's own saved card, as they'd recognize it. */
+        saved_card: m.saved_card?.label ?? null,
         account_id: whop.accountId,
         environment: "sandbox" as const,
         // Whop needs a full billing address for cards. This one is a placeholder for the demo building;
@@ -764,6 +1097,8 @@ export function createService(
         unit: m.unit,
         /** The member's own receipt address (only ever shown to them). */
         email: m.email ?? null,
+        /** Set once they've saved a card. The AI shopper can then order by itself, up to the limit. */
+        auto: m.saved_card ? { card: m.saved_card.label, limit_cents: AUTO_LIMIT_CENTS } : null,
         /** The sample resident says so; a member who signed in with Bilt sees their own lease. */
         demo_account: m.demo,
         open_carts: pods.length,
@@ -794,21 +1129,7 @@ export function createService(
       changeLine(u, id, (old) => ({ qty: (old?.qty ?? 0) + qty, state: "active" })),
     setItem: (u: string, id: string, qty: number) =>
       isBrand(id) ? changeBrandLine(u, id, qty) : changeLine(u, id, () => ({ qty, state: "active" })),
-    /** Picks the size or color for a brand item that was added without one. */
-    async chooseOption(user_id: string, product_id: string, option_id: string) {
-      const old = (await store.listCart(user_id)).find((l) => l.product_id === product_id);
-      const option = old?.brand?.options.find((o) => o.id === option_id && o.in_stock);
-      if (!old?.brand || !option) throw new ApiError(404, "unknown_option", "That choice isn't available.");
-      const { store: id, name, options, image_url, source_url, fetched_at } = old.brand;
-      const line = brandLine({ store: id, name, options, image_url, source_url, fetched_at }, option, {
-        state: "active",
-        added_by: old.added_by,
-        added_at: old.added_at,
-      });
-      await store.putCartLine(user_id, { ...line, qty: old.qty });
-      if (line.product_id !== product_id) await store.deleteCartLine(user_id, product_id);
-      return cart(user_id);
-    },
+    chooseOption,
     /** Accepts every grocery an agent added. Brand items are accepted in their own bag. */
     async keepAll(user_id: string) {
       const lines = (await store.listCart(user_id)).filter((l) => l.state === "review" && !l.brand);
@@ -816,8 +1137,24 @@ export function createService(
       return cart(user_id);
     },
     matches,
-    /** Opens Bilt's test checkout for what's in the cart, or one brand's bag. No share or order is made. */
-    async openBalance(user_id: string, amount_cents: number, brand?: string) {
+    /** Every open grocery cart in the building, for members with or without something in their own cart. */
+    async carts(user_id: string) {
+      const [m, at] = await Promise.all([member(user_id), now()]);
+      const pods = (await openPods(m, at)).filter((p) => p.store === STORE);
+      const carts = await Promise.all(
+        pods.map(async (p) => ({
+          ...serializePod(p),
+          closes_in_s: secondsLeft(p, at),
+          delivery: deliveryTime(p),
+          can_join: joinable(p, at),
+          /** Whether this member is in it. Never says who else is. */
+          joined: (await store.getShare(p.pod_id, user_id))?.state === "HELD",
+        })),
+      );
+      return { carts: carts.sort((x, y) => x.closes_in_s - y.closes_in_s) };
+    },
+    /** Opens Bilt's test checkout for what's in the cart, or one brand's bag. Nothing is joined or ordered yet. */
+    async openBalance(user_id: string, amount_cents: number, brand?: string, target?: BalanceFor) {
       const m = await member(user_id);
       const cart = await pricedCart(user_id);
       const bought = (brand ? cart.brand_lines.filter((l) => l.store === brand) : cart.lines).map((l) => ({
@@ -843,19 +1180,30 @@ export function createService(
         payment_id: page.payment_id,
         amount_cents,
         items: bought.map((l) => l.product_id),
+        ...(!brand && target && { target }),
       });
       return page.url;
     },
-    /** Back from Bilt. Once Bilt says the test payment went through, what was "bought" leaves the cart. */
+    /**
+     * Back from Bilt. Once Bilt says the test payment went through, groceries join their building cart (or are ordered
+     * alone), and a brand's bag is just emptied. Safe to ask again: it only joins once.
+     */
     async finishBalance(user_id: string, id: string) {
       const p = previews.get(id);
       if (!p || p.user_id !== user_id) throw new ApiError(404, "not_found", "We couldn't find that payment.");
       const status = await a.biltPay.getStatus(p.payment_id);
-      if (status === "paid") {
+      let pod_id: string | undefined;
+      if (status === "paid" && p.target) {
+        p.joining ??= joinWith(user_id, p.target).catch((e) => {
+          p.joining = undefined;
+          throw e;
+        });
+        pod_id = await p.joining;
+      } else if (status === "paid") {
         await Promise.all(p.items.map((i) => store.deleteCartLine(user_id, i)));
         p.items = [];
       }
-      return { paid: status === "paid", left: status === "failed", amount_cents: p.amount_cents };
+      return { paid: status === "paid", left: status === "failed", amount_cents: p.amount_cents, pod_id };
     },
     /** Where to send this member to finish their own Bilt payment, or null if there's nothing left to pay. */
     async biltPayUrl(user_id: string, pod_id: string) {
@@ -869,50 +1217,12 @@ export function createService(
       if (!url) await failShare(s);
       return url;
     },
-    async makeWhole(user_id: string, pod_id: string, how?: HowToPay) {
+    makeWhole,
+    addToMine,
+    schedule,
+    checkoutAlone,
+    async prompt(user_id: string, text: string, auto = false) {
       const m = await member(user_id);
-      const pod = await store.getPod(m.building_hash, pod_id);
-      if (!pod || pod.kind !== "shared") throw new ApiError(404, "not_found", "We couldn't find that cart.");
-      return pay(m, pod, how);
-    },
-    async schedule(user_id: string, window_id: string, how?: HowToPay) {
-      const [m, at, c] = await Promise.all([member(user_id), now(), cart(user_id)]);
-      const w = window_id === NEXT_WINDOW ? nextWindow(at, a.cfg.CART_WINDOW_MINUTES) : pickedWindow(at, window_id);
-      if (!w) throw new ApiError(400, "bad_window", "That time is no longer available. Pick another.");
-      if (!c.lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
-      return pay(m, await openPod(m, w, at), how);
-    },
-    /** An order of one: the member's groceries at the store's own fees, or their bag from one brand. */
-    async checkoutAlone(user_id: string, how?: HowToPay, shop?: BrandId) {
-      const [m, at, c] = await Promise.all([member(user_id), now(), cart(user_id)]);
-      if (shop ? !c.bags.some((b) => b.store === shop) : !c.lines.length)
-        throw new ApiError(400, "empty_cart", "Add something to your cart first.");
-      const soon = new Date(at.getTime() + 10 * 60_000).toISOString();
-      const pod: Pod = {
-        pod_id: newId(shop ? "bag" : "solo"),
-        building_hash: m.building_hash,
-        building_name: m.building_name,
-        store: shop ?? STORE,
-        label: shop ? `${BRANDS.find((b) => b.id === shop)!.name} order` : "Just your order",
-        window_label: shop ? "Ships separately" : "As soon as possible",
-        slot: "evening",
-        window_start: soon,
-        window_end: soon,
-        closes_at: soon,
-        created_at: at.toISOString(),
-        total_cents: 0,
-        minimum_cents: 0,
-        free_delivery_at_cents: null,
-        status: "OPEN",
-        kind: "alone",
-        demo: m.demo,
-      };
-      await store.createPod(pod);
-      await scheduleClose(pod);
-      return pay(m, pod, how);
-    },
-    async prompt(user_id: string, text: string) {
-      await member(user_id);
       const hour = new Date().toISOString().slice(0, 13);
       if (
         !(await store.takeQuota(`prompt#${user_id}#${hour}`, PROMPTS_PER_HOUR)) ||
@@ -935,16 +1245,18 @@ export function createService(
         already: [],
         missing: [],
         note: null,
+        ...(auto && m.saved_card && { auto: true }),
       };
       await store.putPrompt(job);
       if (a.prompts) await a.prompts.send({ user_id, prompt_id: job.prompt_id });
       else await startPrompt?.(job);
+      if (job.auto) void orderWhenReady(user_id, job.prompt_id);
       return serializeOwnPrompt(job, user_id);
     },
     async promptStatus(user_id: string, prompt_id: string) {
       const j = await store.getPrompt(user_id, prompt_id);
       if (!j) throw new ApiError(404, "not_found", "We couldn't find that request.");
-      return serializeOwnPrompt(gaveUp(j), user_id);
+      return serializeOwnPrompt(gaveUp(stillOrdering(j)), user_id);
     },
     brands: () =>
       BRANDS.map(({ id, name, host, category, blurb, choice, tries }) => ({
@@ -1025,15 +1337,19 @@ export function createService(
     async myPods(user_id: string) {
       const m = await member(user_id);
       const pods = await store.listPods(m.building_hash);
-      const mine = await Promise.all(
-        pods.map(async (p) =>
-          ((s) =>
-            s && ACTIVE.includes(s.state) ? { pod: serializePod(p), share: serializeOwnShare(s, user_id) } : null)(
-            await store.getShare(p.pod_id, user_id),
-          ),
-        ),
+      const all = (await Promise.all(pods.map(async (p) => ({ p, s: await store.getShare(p.pod_id, user_id) })))).sort(
+        (x, y) => x.p.closes_at.localeCompare(y.p.closes_at),
       );
-      return { pods: mine.filter((x) => x !== null).sort((a, b) => a.pod.closes_at.localeCompare(b.pod.closes_at)) };
+      const those = (states: ShareState[]) =>
+        all.flatMap(({ p, s }) =>
+          s && states.includes(s.state) ? [{ pod: serializePod(p), share: serializeOwnShare(s, user_id) }] : [],
+        );
+      return {
+        pods: those(ACTIVE),
+        /** Carts that closed without an order. The member paid nothing, or got it back. */
+        // A hold released while the cart is open is being swapped for a bigger one, so it hasn't ended.
+        ended: those(["RELEASED", "REFUNDED"]).filter((o) => o.pod.status !== "OPEN"),
+      };
     },
     async savings(user_id: string) {
       const [m, ledger, at] = await Promise.all([member(user_id), store.listLedger(user_id), now()]);

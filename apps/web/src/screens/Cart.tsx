@@ -1,6 +1,7 @@
 /* 2 Cart, make a whole */
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { ActiveOrders } from "../components/ActiveOrder.tsx";
 import { usePay } from "../components/Pay.tsx";
 import { BagRows } from "../components/Bag.tsx";
 import { PodLogo } from "../components/PodLogo.tsx";
@@ -45,6 +46,7 @@ export function Cart() {
           <ButtonLink to="/shop" variant="dark" style={{ marginTop: 8 }}>
             Shop groceries
           </ButtonLink>
+          <ActiveOrders onChange={load} />
           <BagRows cart={cart} />
         </div>
       ) : (

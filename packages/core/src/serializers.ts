@@ -30,8 +30,8 @@ export const serializePod = (p: Pod): PublicPod =>
 
 export function serializeOwnPrompt(j: PromptJob, viewer_id: string) {
   if (j.user_id !== viewer_id) throw new Error("refusing to serialize another member's prompt");
-  const { prompt_id, stage, agents, added, already, missing, note } = j;
-  return { prompt_id, stage, agents, added, already, missing, note };
+  const { prompt_id, stage, agents, added, already, missing, note, orders = [] } = j;
+  return { prompt_id, stage, agents, added, already, missing, note, orders };
 }
 export type PublicPrompt = ReturnType<typeof serializeOwnPrompt>;
 

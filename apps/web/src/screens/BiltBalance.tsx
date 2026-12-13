@@ -12,7 +12,7 @@ const TRIES = 8;
 export function BiltBalance() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
-  const [amount, setAmount] = useState<number | null>(null);
+  const [paid, setPaid] = useState<{ amount_cents: number; pod_id?: string } | null>(null);
   const [problem, setProblem] = useState<string | null>(
     id === "unreachable" ? "We couldn't open Bilt's checkout. Try again, or pay by card." : null,
   );
@@ -23,12 +23,12 @@ export function BiltBalance() {
     // Bilt can take a few seconds to mark a payment as finished.
     const check = async (left: number) => {
       try {
-        const r = await api<{ paid: boolean; left: boolean; amount_cents: number }>(
+        const r = await api<{ paid: boolean; left: boolean; amount_cents: number; pod_id?: string }>(
           `/bilt-balance/${encodeURIComponent(id)}/finish`,
           "POST",
         );
         if (stop) return;
-        if (r.paid) setAmount(r.amount_cents);
+        if (r.paid) setPaid(r);
         else if (!r.left && left > 1) timer = setTimeout(() => void check(left - 1), 1_500);
         else setProblem("You didn't finish on Bilt's page, so nothing was added. Your items are still in your cart.");
       } catch (e) {
@@ -42,8 +42,19 @@ export function BiltBalance() {
     };
   }, [id]);
 
-  if (amount !== null)
-    return <AddedToBalance tested amount={usd(amount)} onDone={() => void navigate("/shop", { replace: true })} />;
+  if (paid)
+    return (
+      <AddedToBalance
+        tested
+        ordered={!!paid.pod_id}
+        amount={usd(paid.amount_cents)}
+        onDone={() =>
+          paid.pod_id
+            ? void navigate(`/orders/${paid.pod_id}`, { replace: true, state: { step: "in" } })
+            : void navigate("/shop", { replace: true })
+        }
+      />
+    );
   return (
     <Screen label="Bilt balance" className="scr--pad">
       {problem ? (

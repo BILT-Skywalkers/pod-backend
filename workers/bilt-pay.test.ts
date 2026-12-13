@@ -159,6 +159,40 @@ describe("Pay with Bilt (against a stand-in for Bilt's staging API)", () => {
     await expect(s.openBalance(DEMO_USER_ID, 1)).rejects.toMatchObject({ code: "cart_changed" });
   });
 
+  it("puts groceries paid through Add to Bilt balance into the building cart, then orders them", async () => {
+    const before = await total();
+    const mine = (await a.store.listCart(DEMO_USER_ID)).filter((l) => !l.brand).length;
+    await s.openBalance(DEMO_USER_ID, 2446, undefined, { pod_id: TONIGHT });
+    const id = new URL(bilt.sessions.get("s1")!.body.redirectOverrides.paymentSuccess).pathname.split("/").at(-1)!;
+    expect((await s.finishBalance(DEMO_USER_ID, id)).pod_id).toBeUndefined();
+    expect(await total()).toBe(before);
+
+    bilt.sessions.get("s1")!.status = "COMPLETED";
+    const twice = await Promise.all([s.finishBalance(DEMO_USER_ID, id), s.finishBalance(DEMO_USER_ID, id)]);
+    expect(twice.map((r) => r.pod_id)).toEqual([TONIGHT, TONIGHT]);
+    expect(await share()).toMatchObject({ state: "HELD", pay_cents: 2446 });
+    expect(await total()).toBe(before + 2246);
+    expect((await a.store.listCart(DEMO_USER_ID)).filter((l) => !l.brand)).toEqual([]);
+    expect((await s.carts(DEMO_USER_ID)).carts.find((c) => c.pod_id === TONIGHT)!.joined).toBe(true);
+
+    await close();
+    expect((await s.order(DEMO_USER_ID, TONIGHT)).pod.status).toBe("CONFIRMED");
+    expect((await s.savings(DEMO_USER_ID)).pending_cents).toBe(0);
+    expect(mine).toBeGreaterThan(0);
+  });
+
+  it("gives the groceries back when a cart paid that way doesn't fill, and lists it as ended", async () => {
+    await s.openBalance(DEMO_USER_ID, 2446, undefined, { window: "2026-12-14T18:30" });
+    const id = new URL(bilt.sessions.get("s1")!.body.redirectOverrides.paymentSuccess).pathname.split("/").at(-1)!;
+    bilt.sessions.get("s1")!.status = "COMPLETED";
+    const { pod_id } = await s.finishBalance(DEMO_USER_ID, id);
+    await runLifecycle(a, { building_hash: DEMO_BUILDING.hash, pod_id: pod_id!, force: true }, async () => {});
+    const { pods, ended } = await s.myPods(DEMO_USER_ID);
+    expect(pods.map((o) => o.pod.pod_id)).not.toContain(pod_id);
+    expect(ended).toMatchObject([{ pod: { pod_id, status: "CANCELED" }, share: { state: "REFUNDED" } }]);
+    expect((await s.cart(DEMO_USER_ID)).count).toBe(4);
+  });
+
   it("refunds through Bilt when the store order fails", async () => {
     await whole("bilt");
     bilt.sessions.get("s1")!.status = "COMPLETED";

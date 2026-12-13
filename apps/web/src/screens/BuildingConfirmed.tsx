@@ -85,13 +85,10 @@ export function BuildingConfirmed() {
             </li>
           ))}
         </ul>
-        <p className="sub">
-          You'll see carts from this building only.
-          {home.sample_neighbors && " The neighbors' carts are demo data."}
-        </p>
+        {home.sample_neighbors && <p className="sub">The neighbors' carts are demo data.</p>}
       </div>
       <label className="field welcome__email">
-        <span className="field__label">Email for your receipts</span>
+        <span className="field__label">Email for your receipts (optional)</span>
         <input
           type="email"
           autoComplete="email"
@@ -103,7 +100,6 @@ export function BuildingConfirmed() {
             setProblem(null);
           }}
         />
-        <span className="sub">Optional. Only for payment and order emails.</span>
         {problem && <Notice>{problem}</Notice>}
       </label>
       <div className="welcome__go">

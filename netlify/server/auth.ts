@@ -371,6 +371,7 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters; cl
       accepted_slots: old?.accepted_slots ?? ALL_SLOTS,
       preferred_slot: old?.preferred_slot ?? "evening",
       card: old?.card ?? null,
+      ...(old?.saved_card && { saved_card: old.saved_card }),
       ...((who.email ?? old?.email) && { email: who.email ?? old?.email }),
       ...(/^\d{5}$/.test(lease.place ?? "") ? { zip: lease.place } : old?.zip ? { zip: old.zip } : {}),
       session_id: session,

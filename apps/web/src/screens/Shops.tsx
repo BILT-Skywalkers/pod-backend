@@ -110,9 +110,7 @@ export function Shops() {
       </div>
       <p className="shops__notice">
         <Tag />
-        <span>
-          Residents get special prices at partner shops. <span className="sub">Ordering isn't live yet.</span>
-        </span>
+        <span>Residents get special prices at partner shops.</span>
       </p>
       <div className="shop-list">
         {shops.map((s) => (

@@ -23,11 +23,12 @@ export function Order() {
   const [params] = useSearchParams();
   const biltDown = params.get("bilt") === "unreachable";
   const navigate = useNavigate();
-  // Right after paying: the celebration, then the details, then Home. The tracker is under Orders.
+  // Right after paying: the celebration, the details, then live progress. A brand's order goes Home instead.
   const step = (useLocation().state as { step?: "paid" | "in" } | null)?.step;
   const details = () => void navigate(`/orders/${podId}`, { replace: true, state: { step: "in" } });
+  const follow = () => void navigate(`/orders/${podId}`, { replace: true });
   const goHome = () => void navigate("/shop", { replace: true });
-  const [info, setInfo] = useState<"help" | "add" | "leave" | null>(null);
+  const [info, setInfo] = useState<"help" | "add" | null>(null);
   const { start, busy, sheet } = usePay(setProblem, () => void load());
   const shell = (children: ReactNode) => (
     <Screen label="Your order" className="scr--pad" overlay={sheet}>
@@ -103,7 +104,9 @@ export function Order() {
     : released
       ? bilt
         ? "This cart closed without you"
-        : "Your hold was released"
+        : alone
+          ? "Your hold was released"
+          : "This cart didn't fill in time"
       : refunded
         ? "You've been refunded"
         : canceled
@@ -114,7 +117,7 @@ export function Order() {
               : "Your groceries are ordered"
             : pod.status === "OPEN"
               ? "Your order is in"
-              : "Placing the order";
+              : "Cart locked, placing the order";
   const lead = waiting
     ? bilt
       ? "You're not in the cart until Bilt confirms your payment."
@@ -122,7 +125,7 @@ export function Order() {
     : released
       ? bilt
         ? "Your payment didn't come through in time. If Bilt did charge you, we refund it."
-        : `You weren't charged. ${back}`
+        : `${alone ? "" : `It needed ${usd(pod.minimum_cents)} from your building. `}You weren't charged. ${back}`
       : refunded
         ? `The order couldn't be placed, so we returned ${usd(share.refunded_cents)} ${bilt ? "through Bilt" : "to your card"}. ${back}`
         : canceled
@@ -162,7 +165,7 @@ export function Order() {
       </Success>
     );
   if (step === "in" && going)
-    return brand ? <BrandOrderIn o={o} onDone={goHome} /> : <OrderIn o={o} card={card} onDone={goHome} />;
+    return brand ? <BrandOrderIn o={o} onDone={goHome} /> : <OrderIn o={o} card={card} onDone={follow} />;
   const changeable = share.state === "HELD" && !alone && pod.status === "OPEN";
   return (
     <Screen
@@ -193,16 +196,9 @@ export function Order() {
               }
             >
               <p>
-                Your card is held for exactly {usd(share.pay_cents)}, so this order can't change. Anything you add goes
-                in a new order.
-              </p>
-            </InfoSheet>
-          )}
-          {info === "leave" && (
-            <InfoSheet title="Leaving isn't available yet" onClose={() => setInfo(null)}>
-              <p>
-                You're in this cart until it closes at {closing}. If it doesn't fill by then,{" "}
-                {bilt ? "you're refunded" : "your hold is released"} and you pay nothing.
+                {bilt
+                  ? "You paid with Bilt, and that payment can't change. Anything you add goes in a new order."
+                  : "Shop for more, tap Make a whole, then Add to this cart. One new hold replaces the old one, still one fee."}
               </p>
             </InfoSheet>
           )}
@@ -218,7 +214,9 @@ export function Order() {
         </div>
         {going && !brand ? (
           <>
-            <span className="track__label">{confirmed ? title : "Arriving"}</span>
+            <span className="track__label" aria-live="polite">
+              {confirmed || pod.status !== "OPEN" ? title : "Arriving"}
+            </span>
             <h1>{pod.window}</h1>
             {confirmed && <p>{lead}</p>}
           </>
@@ -298,8 +296,8 @@ export function Order() {
             <Button variant="yellow" onClick={() => setInfo("add")}>
               Add items
             </Button>
-            <Button variant="outline" onClick={() => setInfo("leave")}>
-              Leave cart
+            <Button variant="outline" onClick={goHome}>
+              Done
             </Button>
           </div>
         ) : (

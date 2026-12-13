@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { Plus, Search } from "../components/Icon.tsx";
 import { usePay } from "../components/Pay.tsx";
 import { Loading, Notice } from "../components/Status.tsx";
+import { YourCarts } from "../components/YourCarts.tsx";
 import { Button, Chip, Screen, TopBar } from "../components/ui.tsx";
 import type { Matches } from "../lib/api.ts";
 import { closes, usd } from "../lib/format.ts";
@@ -12,7 +13,7 @@ import { useApi } from "../lib/useApi.ts";
 
 export function MakeAWhole() {
   const { data: m, error, load } = useApi<Matches>("/cart/matches", 5_000);
-  useLivePods(m ? [m.best_match, ...m.open_carts].flatMap((o) => o?.pod_id ?? []) : [], load);
+  useLivePods(m ? [m.best_match, ...m.open_carts, ...m.yours].flatMap((o) => o?.pod_id ?? []) : [], load);
   const [problem, setProblem] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const { start, busy, sheet } = usePay((message) => {
@@ -36,7 +37,7 @@ export function MakeAWhole() {
       body,
       amount_cents,
       detail,
-      title: b ? `Your groceries, ${b.building}` : "Your groceries",
+      title: `${m.cart_count} ${m.cart_count === 1 ? "item" : "items"}${b ? `, ${b.building}` : ""}`,
       was_cents: m.alone.total_cents,
     });
   };
@@ -54,7 +55,20 @@ export function MakeAWhole() {
         ))}
       </div>
     );
-  const b = m.best_match;
+  const addable = m.yours.some((y) => y.add);
+  // While one of your own carts can take these items, it's the match: no second cart is offered above it.
+  const b = addable ? null : m.best_match;
+  const addTo = (y: Matches["yours"][number]) => {
+    if (busy || !y.add) return;
+    setProblem(null);
+    void start({
+      path: "/cart/add-to-mine",
+      body: { pod_id: y.pod_id },
+      amount_cents: y.add.pay_cents,
+      detail: `Your cart, ${y.window}`,
+      title: "Your groceries, old and new",
+    });
+  };
   const full = b ? Math.max(b.minimum_cents, b.cart_total_after_cents) : 1;
 
   return (
@@ -62,7 +76,11 @@ export function MakeAWhole() {
       <TopBar back="/cart" backLabel="Back to cart" title="Make a whole" />
       {!b && (
         <div style={{ marginTop: 8, fontSize: 15, color: "#6B6B6B" }}>
-          No open cart fits right now, so pick a time and start one.
+          {addable
+            ? "You're already in a cart that's still open, so your new items can go right into it."
+            : m.yours.length
+              ? "No other open cart fits right now. Your new items can start another cart."
+              : "No open cart fits right now, so pick a time and start one."}
         </div>
       )}
       {problem && (
@@ -124,6 +142,8 @@ export function MakeAWhole() {
           </Button>
         </section>
       )}
+
+      <YourCarts carts={m.yours} busy={busy} onAdd={addTo} />
 
       <h2 className="options-title">Other options</h2>
       <div className="option-tiles">

@@ -110,10 +110,7 @@ export function SignIn({ handoff = false }: { handoff?: boolean }) {
             {problem}
           </div>
         )}
-        <div className="signin__fineprint">
-          Pod uses your Bilt account to confirm the building you live in. No new account, no new password.
-          {mode === "mock" && " Demo: Bilt sign-in is off on this server, so you enter as a sample resident."}
-        </div>
+        {mode === "mock" && <div className="signin__fineprint">Demo: you enter as a sample resident.</div>}
       </div>
     </Screen>
   );

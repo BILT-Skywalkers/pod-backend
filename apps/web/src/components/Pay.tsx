@@ -10,6 +10,7 @@ import { useApi } from "../lib/useApi.ts";
 import { Card, ChevronLeft, Phone, Plus, Wallet } from "./Icon.tsx";
 import { Notice } from "./Status.tsx";
 import { Success } from "./Success.tsx";
+import { LiquidLoading } from "./LiquidLoading.tsx";
 import { Button } from "./ui.tsx";
 
 interface Request {
@@ -57,7 +58,10 @@ export function usePay(onError: (message: string) => void, onPlaced?: () => void
   };
   const start = (request: Request) =>
     run(async () => setStep({ request, config: await api<PaymentConfig>("/payments/config") }));
-  const sheet: ReactNode = step && (
+  const sheet: ReactNode = !step ? (
+    // Getting the payment settings before the sheet opens.
+    busy && <LiquidLoading portal caption="One moment" />
+  ) : (
     <PaySheet
       request={step.request}
       config={step.config}
@@ -94,12 +98,16 @@ function PaySheet({
     if (config.balance_page) {
       const store = storeOf(request.path);
       return window.location.assign(
-        `/api/bilt-balance/start?amount=${request.amount_cents}${store ? `&store=${encodeURIComponent(store)}` : ""}`,
+        `/api/bilt-balance/start?${new URLSearchParams({ amount: String(request.amount_cents), ...(store ? { store } : joins(request)) })}`,
       );
     }
     await emptyAfter(request.path).catch(() => {});
     setPreviewed(true);
   };
+  /** Groceries paid at Bilt's test checkout go into the building cart. A brand's bag stays a preview. */
+  /** Adding to a cart you already hold a card for swaps that hold, which only a card can do. */
+  const cardOnly = request.path === "/cart/add-to-mine";
+  const orders = config.balance_page && !storeOf(request.path);
   // The pay button sits at the bottom of the page, but the card form has to own it.
   const [footer, setFooter] = useState<HTMLElement | null>(null);
   const amount = usd(request.amount_cents);
@@ -112,6 +120,14 @@ function PaySheet({
     );
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="pay-title" className="scrim scrim--sheet">
+      {(busy || emptying) && (
+        <LiquidLoading
+          portal
+          caption={
+            way === "bilt" ? (config.bilt || config.balance_page ? "Opening Bilt" : "One moment") : "Placing your hold"
+          }
+        />
+      )}
       <div className="sheet sheet--pay">
         <div className="pay__bar">
           <button type="button" className="icon-btn" aria-label="Back" disabled={busy} onClick={onClose}>
@@ -143,7 +159,7 @@ function PaySheet({
               <Ways way="card" pick={() => {}} />
             ))}
         </section>
-        {config.bilt ? (
+        {cardOnly ? null : config.bilt ? (
           <section className={`pay-option ${way === "bilt" ? "is-selected" : ""}`}>
             <PayHead name="Pay with Bilt" note="On your Bilt account" on={way === "bilt"} pick={() => setWay("bilt")} />
             {way === "bilt" && (
@@ -164,18 +180,14 @@ function PaySheet({
             {way === "bilt" && (
               <p className="pay-option__note">
                 {amount} would be added to your next rent payment on <strong>{nextRent()}</strong>. This is a preview:
-                Bilt doesn't offer it yet, so no order is placed.
+                Bilt doesn't offer it yet{orders ? "" : ", so no order is placed"}.
                 {config.balance_page && " Next you'll see Bilt's own checkout, in test mode."}
               </p>
             )}
           </section>
         )}
         <div className="pay__footer">
-          {way === "card" && (
-            <p className="sub">
-              Held now. {request.charged ?? "You're only charged when the cart closes, and never if it doesn't fill."}
-            </p>
-          )}
+          {way === "card" && <p className="sub">Held now. {request.charged ?? "Charged only if the cart fills."}</p>}
           <div ref={setFooter} />
           {way === "card" && !live && (
             <Button variant="yellow" disabled={busy} onClick={onCard}>
@@ -199,20 +211,40 @@ function PaySheet({
   );
 }
 /** The end of the "Add to Bilt balance" preview, whether or not it went through Bilt's test checkout. */
-export function AddedToBalance({ amount, tested, onDone }: { amount: string; tested?: boolean; onDone: () => void }) {
+export function AddedToBalance({
+  amount,
+  tested,
+  ordered,
+  onDone,
+}: {
+  amount: string;
+  tested?: boolean;
+  /** Groceries: the order went ahead, paid with Bilt's test payment. */
+  ordered?: boolean;
+  onDone: () => void;
+}) {
   return (
     <Success
       title="Added to your Bilt balance"
       name="Pod order"
       amount={amount}
-      badge={`Preview. ${tested ? "That was Bilt's test checkout. " : ""}Nothing was added to your rent, and no order was placed.`}
+      badge={`Preview. ${tested ? "That was Bilt's test checkout. " : ""}Nothing was added to your rent${ordered ? "" : ", and no order was placed"}.`}
       onDone={onDone}
     >
-      <div className="sub">Settles with your {nextRent()} rent payment. Nothing to pay today.</div>
+      <div className="sub">
+        {ordered && "Your groceries are in. "}Settles with your {nextRent()} rent payment. Nothing to pay today.
+      </div>
     </Success>
   );
 }
 const storeOf = (path: string) => path.match(/^\/brands\/([^/]+)\//)?.[1];
+/** Which cart the groceries go into once Bilt's page is paid. */
+function joins({ path, body }: Request): Record<string, string> {
+  const b = body as { pod_id?: string; window?: string };
+  if (b.pod_id) return { pod: b.pod_id };
+  if (b.window) return { window: b.window };
+  return path === "/cart/checkout-alone" ? { alone: "1" } : {};
+}
 /** The preview ends like a real checkout: what was "bought" leaves the cart, or that brand's bag. */
 async function emptyAfter(path: string) {
   const store = storeOf(path);
@@ -227,14 +259,30 @@ function nextRent(now = new Date()) {
     day: "numeric",
   });
 }
-type Way = "apple_pay" | "google_pay" | "card";
+type Way = "apple_pay" | "google_pay" | "saved" | "card";
 /** The ways to pay now. A wallet can be picked once Whop says this device, page and account can use it. */
-function Ways({ way, pick, wallets }: { way: Way; pick: (w: Way) => void; wallets?: WalletAvailability | null }) {
+function Ways({
+  way,
+  pick,
+  wallets,
+  saved,
+}: {
+  way: Way;
+  pick: (w: Way) => void;
+  wallets?: WalletAvailability | null;
+  saved?: string | null;
+}) {
   const off = "Not in Whop's test mode";
-  const ways: { id: Way | "saved"; icon: ReactNode; name: string; note?: string; on: boolean }[] = [
+  const ways: { id: Way; icon: ReactNode; name: string; note?: string; on: boolean }[] = [
     { id: "apple_pay", icon: <Phone />, name: "Apple Pay", on: Boolean(wallets?.applePay), note: off },
     { id: "google_pay", icon: <Wallet />, name: "Google Pay", on: Boolean(wallets?.googlePay), note: off },
-    { id: "saved", icon: <Card />, name: "Saved cards", on: false, note: "Coming soon" },
+    {
+      id: "saved",
+      icon: <Card />,
+      name: saved ?? "Saved card",
+      on: Boolean(saved),
+      note: saved ? "Saved card" : "None yet",
+    },
     { id: "card", icon: <Plus size={18} />, name: "Add a new card", on: true, note: "Debit or credit" },
   ];
   return (
@@ -247,12 +295,12 @@ function Ways({ way, pick, wallets }: { way: Way; pick: (w: Way) => void; wallet
           aria-checked={way === w.id}
           disabled={!w.on}
           className="pay-way"
-          onClick={() => w.id !== "saved" && pick(w.id)}
+          onClick={() => pick(w.id)}
         >
           <span className="pay-way__icon">{w.icon}</span>
           <span>
             {w.name}
-            {(w.id === "card" || !w.on) && <span className="sub">{w.note}</span>}
+            {(w.id === "card" || w.id === "saved" || !w.on) && <span className="sub">{w.note}</span>}
           </span>
           <span className="radio" aria-hidden="true" />
         </button>
@@ -265,8 +313,10 @@ type LiveProps = SheetProps & { config: LiveConfig; footer: HTMLElement };
 function LiveWays(props: LiveProps) {
   const { request, config, footer, onPlaced } = props;
   const sdk = useWhop();
-  const [way, setWay] = useState<Way>("card");
+  const [way, setWay] = useState<Way>(config.saved_card ? "saved" : "card");
   const [busy, setBusy] = useState(false);
+  /** The bank's own check is on screen, so the loading screen must not cover it. */
+  const [atBank, setAtBank] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const sheet = useRef<PaymentRequestResource | null>(null);
   const [wallets, setWallets] = useState<WalletAvailability | null>(null);
@@ -280,6 +330,15 @@ function LiveWays(props: LiveProps) {
     });
     sheet.current.canMakePayment().then(setWallets, () => setWallets(null));
   }, [sdk, config.environment, config.account_id, request.amount_cents]);
+  const payBySaved = () => {
+    if (busy) return;
+    setBusy(true);
+    setProblem(null);
+    api<Placed>(request.path, "POST", { ...request.body, method: "saved" }).then(onPlaced, (e: Error) => {
+      setBusy(false);
+      setProblem(e.message);
+    });
+  };
   /** The wallet's sheet has to open right in the tap, before anything else is awaited. */
   const payByWallet = (w: "apple_pay" | "google_pay") => {
     if (!sheet.current || !sdk || busy) return;
@@ -293,8 +352,10 @@ function LiveWays(props: LiveProps) {
           confirmation_token: r.ctok,
           receipt_email: r.payer.email,
         });
-        if (order.action_secret)
+        if (order.action_secret) {
+          setAtBank(true);
           await sdk.payments.handleNextAction({ clientSecret: order.action_secret }).catch(() => null);
+        }
         onPlaced(order);
       })
       .catch((e: Error & { code?: string }) => {
@@ -304,16 +365,26 @@ function LiveWays(props: LiveProps) {
   };
   return (
     <>
-      <Ways way={way} pick={setWay} wallets={wallets} />
+      {busy && !atBank && <LiquidLoading portal caption="Placing your hold" />}
+      <Ways way={way} pick={setWay} wallets={wallets} saved={config.saved_card} />
       {way === "card" ? (
-        <Payments accountId={config.account_id} currency="usd" amount={request.amount_cents}>
+        <Payments
+          accountId={config.account_id}
+          currency="usd"
+          amount={request.amount_cents}
+          setupFutureUsage="off_session"
+        >
           <CardForm {...props} />
         </Payments>
       ) : (
         <>
           {problem && <Notice>{problem}</Notice>}
           {createPortal(
-            <Button variant="yellow" disabled={busy} onClick={() => payByWallet(way)}>
+            <Button
+              variant="yellow"
+              disabled={busy}
+              onClick={() => (way === "saved" ? payBySaved() : payByWallet(way))}
+            >
               {busy ? "Placing your hold…" : `Pay ${usd(request.amount_cents)}`}
             </Button>,
             footer,
@@ -348,7 +419,10 @@ function CardForm({ request, config, onPlaced, footer }: LiveProps) {
   const [typed, setEmail] = useState<string | null>(null);
   const email = typed ?? home?.email ?? "";
   const [complete, setComplete] = useState(false);
+  const [keep, setKeep] = useState(true);
   const [busy, setBusy] = useState(false);
+  /** The bank's own check is on screen, so the loading screen must not cover it. */
+  const [atBank, setAtBank] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   const submit = async () => {
@@ -363,9 +437,12 @@ function CardForm({ request, config, onPlaced, footer }: LiveProps) {
         ...request.body,
         confirmation_token: confirmationToken,
         receipt_email: email.trim(),
+        save_card: keep,
       });
-      if (order.action_secret)
+      if (order.action_secret) {
+        setAtBank(true);
         await sdk.payments.handleNextAction({ clientSecret: order.action_secret }).catch(() => null);
+      }
       onPlaced(order); // the order screen shows whatever the server then confirms
     } catch (e) {
       setProblem(e instanceof Error && e.message ? e.message : "We couldn't read that card. Check it and try again.");
@@ -374,6 +451,7 @@ function CardForm({ request, config, onPlaced, footer }: LiveProps) {
   };
   return (
     <div className="sheet__form">
+      {busy && !atBank && <LiquidLoading portal caption="Placing your hold" />}
       {/* Not Whop's email field: that one asks returning buyers for a sign-in code in the middle of paying. */}
       <label className="field" style={{ marginTop: 0 }}>
         <span className="field__label">Email for your receipt</span>
@@ -387,16 +465,23 @@ function CardForm({ request, config, onPlaced, footer }: LiveProps) {
         />
       </label>
       <CardElement onChange={(e) => setComplete(e.complete)} />
+      {/* Whop refuses to pay while its notice is off screen, so nothing may push it down. */}
       <BrandingElement />
-      {problem && <Notice>{problem}</Notice>}
       {createPortal(
-        <Button
-          variant="yellow"
-          disabled={!complete || !/^\S+@\S+\.\S+$/.test(email.trim()) || busy || !payments}
-          onClick={() => void submit()}
-        >
-          {busy ? "Placing your hold…" : `Pay ${usd(request.amount_cents)}`}
-        </Button>,
+        <>
+          <label className="keep-card">
+            <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+            Save card, so the AI shopper can order for me
+          </label>
+          {problem && <Notice>{problem}</Notice>}
+          <Button
+            variant="yellow"
+            disabled={!complete || !/^\S+@\S+\.\S+$/.test(email.trim()) || busy || !payments}
+            onClick={() => void submit()}
+          >
+            {busy ? "Placing your hold…" : `Pay ${usd(request.amount_cents)}`}
+          </Button>
+        </>,
         footer,
       )}
     </div>

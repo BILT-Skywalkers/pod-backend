@@ -17,11 +17,19 @@ export interface HoldResult {
   /** What Whop will hold, when it reports it. */
   amount_cents: number | null;
 }
+export interface SavedCard {
+  /** For showing to the member, like "Visa •••• 4242". */
+  label: string;
+  member_id: string;
+  payment_method_id: string;
+}
 export interface WhopPayments {
   readonly mode: "mock" | "live";
   /** The Whop account the card form collects for. Null on the mock. */
   readonly accountId: string | null;
   createHold(r: HoldRequest): Promise<HoldResult>;
+  /** The card the buyer agreed to save with this payment, or null if there isn't one. */
+  savedCard(payment_id: string): Promise<SavedCard | null>;
   getStatus(payment_id: string): Promise<PaymentStatus>;
   capture(payment_id: string, idempotency_key: string): Promise<{ status: PaymentStatus }>;
   void(payment_id: string, idempotency_key: string): Promise<{ status: PaymentStatus }>;
@@ -53,6 +61,11 @@ export class MockWhop implements WhopPayments {
     this.seen.set(r.idempotency_key, out);
     return out;
   }
+  savedCard = async (): Promise<SavedCard | null> => ({
+    label: "Visa •••• 4242",
+    member_id: "mock_member",
+    payment_method_id: "mock_card",
+  });
   getStatus = async (id: string) => this.payments.get(id)?.status ?? "authorized";
   private move(id: string, from: PaymentStatus, to: PaymentStatus) {
     const p = this.payments.get(id) ?? { amount: 0, refunded: 0, status: from }; // seeded demo payments

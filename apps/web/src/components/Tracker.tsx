@@ -13,11 +13,24 @@ type Step = {
 };
 type Progress = Pick<Order, "pod" | "share" | "kind" | "closes_in_s"> & { brand: unknown };
 
-/**
- * Every finished step comes from the server. The last two are only the plan: the store doesn't report deliveries back,
- * so they're never shown as done.
- */
-export function steps({ pod, share, kind, brand, closes_in_s }: Progress, dropoff = "your building"): Step[] {
+/** The store order is simulated, so its delivery is too. Seconds after the cart closed, and labeled as a demo. */
+const OUT_S = 30;
+const DROPPED_S = 50;
+/** An order alone closes as soon as it's paid, though its deadline is ten minutes later. */
+const ALONE_S = 600;
+export function delivery({ pod, kind }: Pick<Progress, "pod" | "kind">, now = Date.now()): "out" | "dropped" | null {
+  if (pod.status !== "CONFIRMED") return null;
+  const since = (now - Date.parse(pod.closes_at)) / 1000 + (kind === "alone" ? ALONE_S : 0);
+  return since >= DROPPED_S ? "dropped" : since >= OUT_S ? "out" : null;
+}
+
+/** Every finished step comes from the server, except the simulated delivery at the end. */
+export function steps(
+  { pod, share, kind, brand, closes_in_s }: Progress,
+  dropoff = "your building",
+  now = Date.now(),
+): Step[] {
+  const sent = delivery({ pod, kind }, now);
   const bilt = share.paid_with === "bilt";
   const charged = bilt || share.state === "CHARGED" || share.state === "PARTLY_REFUNDED";
   const ordered = pod.status === "ORDERED" || pod.status === "CONFIRMED";
@@ -25,11 +38,16 @@ export function steps({ pod, share, kind, brand, closes_in_s }: Progress, dropof
   const open = pod.status === "OPEN";
   const pay = usd(share.pay_cents);
   const closing = timeOf(pod.closes_at, closes_in_s);
-  const delivery: Step[] = brand
+  const last: Step[] = brand
     ? [{ name: "Shipping", note: "Nothing ships in this demo", done: false }]
     : [
-        { name: "Out for delivery", note: `Planned with Gopuff, ${pod.window}`, done: false },
-        { name: "Dropped at your building", short: "Dropped", note: dropoff, done: false },
+        { name: "Out for delivery", note: sent ? "Demo delivery" : `Planned with Gopuff, ${pod.window}`, done: !!sent },
+        {
+          name: "Dropped at your building",
+          short: "Dropped",
+          note: sent === "dropped" ? `${dropoff}. Demo delivery` : dropoff,
+          done: sent === "dropped",
+        },
       ];
   if (kind === "shared")
     return [
@@ -55,7 +73,7 @@ export function steps({ pod, share, kind, brand, closes_in_s }: Progress, dropof
         done: ordered,
         countdown: open,
       },
-      ...delivery,
+      ...last,
     ];
   return [
     { name: bilt ? "Paid with Bilt" : "Card held", short: bilt ? "Paid" : "Held", note: pay, done: true },
@@ -67,7 +85,7 @@ export function steps({ pod, share, kind, brand, closes_in_s }: Progress, dropof
         : `In a moment${bilt ? "" : ", when your card is charged"}`,
       done: ordered,
     },
-    ...delivery,
+    ...last,
   ];
 }
 

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, type Cart, type Prompt } from "../lib/api.ts";
+import { api, type Cart, type Home, type Prompt } from "../lib/api.ts";
 import { usePrompt } from "../lib/live.ts";
+import { usd } from "../lib/format.ts";
+import { followOrder } from "./Notices.tsx";
 import { Link } from "react-router-dom";
 import { dictate } from "../lib/dictate.ts";
 import { ChevronRight, Close, Mic } from "./Icon.tsx";
@@ -11,12 +13,24 @@ const AGENT: Record<Prompt["agents"][number]["id"], string> = {
   grocer: "Grocer",
   scout: "Brand scout",
   checker: "Checker",
+  buyer: "Buyer",
 };
 const IDEAS = ["Taco night for 4", "Breakfast for the week", "Oat milk and a phone case"];
 const list = (xs: string[]) => new Intl.ListFormat("en-US").format(xs);
 
-/** Say what you need in plain words. Items land in the cart for review; nothing is bought from here. */
-function PromptBar({ onDone, onBusy }: { onDone: () => void; onBusy: (busy: boolean) => void }) {
+/**
+ * Say what you need in plain words. With a saved card, Pod does the rest: cart, match and payment. Without one, items
+ * wait in the cart for review.
+ */
+function PromptBar({
+  auto,
+  onDone,
+  onBusy,
+}: {
+  auto: boolean;
+  onDone: (ordered: boolean) => void;
+  onBusy: (busy: boolean) => void;
+}) {
   const [text, setText] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [cart, setCart] = useState<Cart | null>(null);
@@ -26,11 +40,11 @@ function PromptBar({ onDone, onBusy }: { onDone: () => void; onBusy: (busy: bool
     current: p,
     setCurrent,
     busy,
-  } = usePrompt(() => {
+  } = usePrompt((done) => {
     setText("");
     // Groceries wait in the cart, brand items in that brand's bag.
     void api<Cart>("/cart").then(setCart, () => {});
-    onDone();
+    onDone(done.orders.length > 0);
   });
   useEffect(() => onBusy(busy), [busy, onBusy]);
   const send = (e: FormEvent) => {
@@ -39,7 +53,13 @@ function PromptBar({ onDone, onBusy }: { onDone: () => void; onBusy: (busy: bool
     setProblem(null);
     setCurrent(null);
     setCart(null);
-    api<Prompt>("/prompt", "POST", { text }).then(setCurrent, (x: Error) => setProblem(x.message));
+    api<Prompt>("/prompt", "POST", { text, auto }).then(
+      (x) => {
+        setCurrent(x);
+        if (auto) followOrder(x.prompt_id);
+      },
+      (x: Error) => setProblem(x.message),
+    );
   };
   const said =
     p?.note ??
@@ -111,6 +131,11 @@ function PromptBar({ onDone, onBusy }: { onDone: () => void; onBusy: (busy: bool
             {problem ?? said ?? "Reading your message…"}
           </p>
         )}
+        {p?.orders.map((o) => (
+          <Link key={o.pod_id} to={`/orders/${o.pod_id}`} className="prompt__link">
+            Follow {o.title.split(",")[0]!.toLowerCase()}
+          </Link>
+        ))}
         {p?.stage === "done" && p.added.length > 0 && cart && (
           <>
             {cart.needs_review && (
@@ -134,10 +159,10 @@ function PromptBar({ onDone, onBusy }: { onDone: () => void; onBusy: (busy: bool
  * The floating AI shopper button and its sheet. The sheet stays mounted while closed, so the agents' progress is
  * still there when it opens again.
  */
-export function AiShopper({ raised, onDone }: { raised: boolean; onDone: () => void }) {
+export function AiShopper({ raised, auto, onDone }: { raised: boolean; auto: Home["auto"]; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState<string | null>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const close = () => {
@@ -146,7 +171,7 @@ export function AiShopper({ raised, onDone }: { raised: boolean; onDone: () => v
   };
   useEffect(() => {
     if (!open) return;
-    setReady(false);
+    setReady(null);
     sheet.current?.querySelector("input")?.focus();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("keydown", onKey);
@@ -154,7 +179,7 @@ export function AiShopper({ raised, onDone }: { raised: boolean; onDone: () => v
   }, [open]);
   // Coming to Home it opens once to say what it is, then shrinks to the logo.
   const [hello, setHello] = useState(true);
-  const status = busy ? "Shopping…" : ready ? "Ready to review" : null;
+  const status = busy ? "Shopping…" : ready;
   return (
     <>
       <button
@@ -192,7 +217,9 @@ export function AiShopper({ raised, onDone }: { raised: boolean; onDone: () => v
                 AI shopper
               </h2>
               <p className="sub" style={{ margin: "2px 0 0" }}>
-                Finds groceries and brand items. You review them before paying.
+                {auto
+                  ? `Finds it, joins the best cart and pays with your ${auto.card}, up to ${usd(auto.limit_cents)}.`
+                  : "Finds groceries and brand items. Save a card when you pay, and it can order for you too."}
               </p>
             </div>
             <button type="button" className="icon-btn" aria-label="Close" onClick={close}>
@@ -200,9 +227,10 @@ export function AiShopper({ raised, onDone }: { raised: boolean; onDone: () => v
             </button>
           </div>
           <PromptBar
+            auto={!!auto}
             onBusy={setBusy}
-            onDone={() => {
-              setReady(true);
+            onDone={(ordered) => {
+              setReady(ordered ? "Ordered" : "Ready to review");
               onDone();
             }}
           />

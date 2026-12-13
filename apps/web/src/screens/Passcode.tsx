@@ -68,13 +68,13 @@ export function Passcode({ unlock = false }: { unlock?: boolean }) {
         {!unlock && <BackLink to="/sign-in/building" />}
       </div>
       <h1 className="passcode__title">{unlock ? "Welcome back" : "Set a passcode"}</h1>
-      <div className="passcode__sub">
-        {unlock
-          ? "Enter your Pod passcode to open Pod."
-          : mode === "mock"
-            ? "You'll use it to open Pod. In this demo, any six digits work and nothing is saved."
-            : "You'll use it to open Pod. Your Bilt password stays with Bilt."}
-      </div>
+      {unlock ? (
+        <div className="passcode__sub">Enter your passcode</div>
+      ) : (
+        <div className="passcode__sub">
+          You'll use it to open Pod.{mode === "mock" && " In this demo, any six digits work."}
+        </div>
+      )}
       {problem && (
         <div style={{ marginTop: 12 }}>
           <Notice>{problem}</Notice>

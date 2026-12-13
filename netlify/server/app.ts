@@ -12,11 +12,18 @@ const Qty = z.number().int().min(0).max(50);
 const Id = z.string().min(1).max(80);
 const How = {
   confirmation_token: z.string().min(1).max(500).optional(),
-  method: z.enum(["card", "bilt"]).optional(),
+  method: z.enum(["card", "bilt", "saved"]).optional(),
+  save_card: z.boolean().optional(),
   receipt_email: z.email().max(254).optional(),
 };
-const how = (b: { confirmation_token?: string; method?: "card" | "bilt"; receipt_email?: string }) => ({
+const how = (b: {
+  confirmation_token?: string;
+  method?: "card" | "bilt" | "saved";
+  save_card?: boolean;
+  receipt_email?: string;
+}) => ({
   token: b.confirmation_token,
+  save_card: b.save_card,
   method: b.method,
   receipt_email: b.receipt_email,
 });
@@ -100,6 +107,10 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
     const b = z.object({ pod_id: Id, ...How }).parse(await c.req.json());
     return c.json(await c.var.s.makeWhole(c.var.user, b.pod_id, how(b)));
   });
+  app.post("/api/cart/add-to-mine", async (c) => {
+    const b = z.object({ pod_id: Id, ...How }).parse(await c.req.json());
+    return c.json(await c.var.s.addToMine(c.var.user, b.pod_id, how(b)));
+  });
   app.post("/api/cart/schedule", async (c) => {
     const b = z.object({ window: Id, ...How }).parse(await c.req.json());
     return c.json(await c.var.s.schedule(c.var.user, b.window, how(b)));
@@ -110,8 +121,10 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
   });
   app.get("/api/payments/config", async (c) => c.json(await c.var.s.paymentConfig(c.var.user)));
   app.post("/api/prompt", async (c) => {
-    const { text } = z.object({ text: z.string().trim().min(1).max(500) }).parse(await c.req.json());
-    return c.json(await c.var.s.prompt(c.var.user, text));
+    const { text, auto } = z
+      .object({ text: z.string().trim().min(1).max(500), auto: z.boolean().default(false) })
+      .parse(await c.req.json());
+    return c.json(await c.var.s.prompt(c.var.user, text, auto));
   });
   app.get("/api/prompts/:id", async (c) => c.json(await c.var.s.promptStatus(c.var.user, c.req.param("id"))));
   app.post("/api/cart/items/:id/option", async (c) => {
@@ -138,6 +151,7 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
     const b = z.object({ source_url: z.string().max(500), option_id: Id }).parse(await c.req.json());
     return c.json(await c.var.s.addFromBrand(c.var.user, c.req.param("id"), b.source_url, b.option_id));
   });
+  app.get("/api/carts", async (c) => c.json(await c.var.s.carts(c.var.user)));
   app.get("/api/pods/mine", async (c) => c.json(await c.var.s.myPods(c.var.user)));
   app.get("/api/orders/:pod_id", async (c) => c.json(await c.var.s.order(c.var.user, c.req.param("pod_id"))));
   /**
@@ -171,10 +185,23 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
   /** The "Add to Bilt balance" preview: off to Bilt's staging checkout. A full page load, like pay-bilt. */
   app.get("/api/bilt-balance/start", async (c) => {
     const q = z
-      .object({ amount: z.coerce.number().int().min(1).max(1_000_00), store: Id.optional() })
+      .object({
+        amount: z.coerce.number().int().min(1).max(1_000_00),
+        store: Id.optional(),
+        pod: Id.optional(),
+        window: Id.optional(),
+        alone: z.literal("1").optional(),
+      })
       .parse(c.req.query());
+    const target = q.pod
+      ? { pod_id: q.pod }
+      : q.window
+        ? { window: q.window }
+        : q.alone
+          ? { alone: true as const }
+          : undefined;
     try {
-      return c.redirect(await c.var.s.openBalance(c.var.user, q.amount, q.store));
+      return c.redirect(await c.var.s.openBalance(c.var.user, q.amount, q.store, target));
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) throw e;
       console.error("Bilt balance preview failed:", (e as Error).message);
