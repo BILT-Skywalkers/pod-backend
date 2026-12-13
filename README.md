@@ -6,6 +6,12 @@ Groceries for Bilt buildings. Neighbors shop privately, then **Make a whole** dr
 
 Built for eeg/hack.
 
+## How it fits together
+
+![Pod's architecture: Netlify, AWS, Bilt, Whop, Claude, String and Resend](docs/architecture.png)
+
+To edit it, open `docs/architecture.drawio` in draw.io.
+
 ## What it does
 
 - **Sign in with Bilt.** Pod reads the member's building and unit from their lease. On the live site, where Bilt sign-in isn't available yet, every sign-in creates a new sample resident with an empty cart.

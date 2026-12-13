@@ -142,7 +142,7 @@ describe("shopping a brand", () => {
     const size = (x: string) => ({ "@type": "Product", sku: "B7", mpn: `B7-${x}`, size: x, image, offers: offer });
     const group = {
       "@type": "ProductGroup",
-      name: "Apex Leggings",
+      name: "Apex 4&quot; Leggings",
       color: "teal",
       image: [image],
       hasVariant: [size("xs"), size("s")],
@@ -152,7 +152,7 @@ describe("shopping a brand", () => {
       { url: "https://www.gymshark.com/products/x", structured: [JSON.stringify(group)], sizes: [] },
       "now",
     );
-    expect(gym!.name).toBe("Apex Leggings, Teal");
+    expect(gym!.name).toBe('Apex 4" Leggings, Teal');
     expect(gym!.options).toMatchObject([
       { id: "B7-xs", label: "XS", price_cents: 7000, in_stock: true },
       { id: "B7-s", label: "S" },
