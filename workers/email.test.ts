@@ -11,7 +11,8 @@ async function closeTonight(env: Record<string, string> = {}) {
   const s = createService(a, null);
   await s.makeWhole(DEMO_USER_ID, "pod_42");
   await runLifecycle(a, { building_hash: DEMO_BUILDING.hash, pod_id: "pod_42", force: true }, async () => {});
-  return { a, sent: (a.mailer as MockMailer).sent };
+  // Only the order emails; joining also sends a payment email, tested in bilt-receipt.test.ts.
+  return { a, sent: (a.mailer as MockMailer).sent.filter((e) => e.subject.includes("order is confirmed")) };
 }
 
 describe("order confirmation email", () => {
@@ -41,7 +42,7 @@ describe("order confirmation email", () => {
     const s = createService(a, null);
     await s.makeWhole(DEMO_USER_ID, "pod_42");
     await runLifecycle(a, { building_hash: DEMO_BUILDING.hash, pod_id: "pod_42", force: true }, async () => {});
-    expect((a.mailer as MockMailer).sent.map((e) => e.to)).toEqual(["me@nyu.edu"]);
+    expect((a.mailer as MockMailer).sent.map((e) => e.to)).toEqual(["me@nyu.edu", "me@nyu.edu"]); // hold, then order
   });
 
   it("a failing email never stops the order", async () => {
@@ -71,5 +72,12 @@ describe("order confirmation email", () => {
       text: "t",
     });
     expect(() => new ResendMailer({ from: "x" })).toThrow(/RESEND_API_KEY/);
+    // A real Pod email carries the logo as an inline image the HTML points to.
+    await m.send({ to: "a@b.co", subject: "S", html: '<img src="cid:pod-logo">', text: "t" });
+    const sent = JSON.parse(String((fetch.mock.calls[1] as unknown as [string, RequestInit])[1].body));
+    expect(sent.attachments).toEqual([
+      expect.objectContaining({ filename: "pod-logo.png", content_id: "pod-logo", content_type: "image/png" }),
+    ]);
+    expect(sent.attachments[0].content.length).toBeGreaterThan(1000);
   });
 });

@@ -12,6 +12,8 @@ export interface Lease {
 export interface BiltMember {
   readonly mode: "mock" | "live";
   readLease(access_token: string): Promise<Lease>;
+  /** The member's email from their Bilt profile, when a Bilt tool shares it. Read-only, best effort. */
+  readEmail?(access_token: string): Promise<string | null>;
 }
 export type OrderStatus = "pending" | "confirmed" | "failed";
 /** The building's one store order. Simulated: Bilt Checkout takes payments (see pay.ts), it doesn't send groceries. */

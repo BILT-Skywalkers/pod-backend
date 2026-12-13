@@ -88,7 +88,7 @@ function ChooseSheet(props: {
         <button type="button" className="pay-option" disabled={props.busy} onClick={props.onBilt}>
           <strong>Pay with Bilt</strong>
           <span>
-            Charged now on Bilt's page. Refunded if the order doesn't go ahead.
+            Charged now on Bilt's page.
             {props.practice && " Practice mode: Bilt's page is skipped and nothing is charged."}
           </span>
         </button>

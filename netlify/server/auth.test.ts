@@ -256,6 +256,24 @@ describe("ways around the passcode", () => {
   });
 });
 
+describe("stand-in emails until Bilt shares them", () => {
+  it("matches the Bilt name to BILT_MOCK_EMAILS, and leaves others without one", async () => {
+    adapters.cfg.BILT_MOCK_EMAILS = "Rhea Shastri=rhea@example.com; Teammate Name=riddhi@example.com";
+    await signIn("u1", "Rhea Shastri");
+    await signIn("u2", "teammate name");
+    await signIn("u3", "Someone Else");
+    const [a, b, c] = await Promise.all(["u1", "u2", "u3"].map((u) => adapters.store.getMember(`bilt-${u}`)));
+    expect(a!.email).toBe("rhea@example.com");
+    expect(b!.email).toBe("riddhi@example.com");
+    expect(c!.email).toBeUndefined();
+  });
+  it("matches the Bilt user ID when Bilt sends no name", async () => {
+    adapters.cfg.BILT_MOCK_EMAILS = "u9=riddhi@example.com";
+    await signIn("u9", "");
+    expect((await adapters.store.getMember("bilt-u9"))!.email).toBe("riddhi@example.com");
+  });
+});
+
 describe("mock mode is unchanged", () => {
   it("ignores a leftover Bilt cookie after switching back to mock", async () => {
     const { cookie } = await signIn("u1");
