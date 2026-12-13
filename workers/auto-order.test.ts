@@ -55,6 +55,16 @@ it("joins the best cart and holds the saved card without another tap", async () 
   expect(JSON.stringify(p)).not.toContain("payment_method");
 });
 
+it("adds to the cart the member is already in, instead of ordering again", async () => {
+  await ask();
+  finds = [["oat-milk", 1]];
+  const p = await ask();
+  expect(p.orders).toMatchObject([{ pod_id: "pod_42" }]);
+  const { share } = await s.order(ME, "pod_42");
+  expect(share.state).toBe("HELD");
+  expect(share.lines.map((l) => l.product_id).sort()).toEqual(["coffee-beans", "oat-milk"]);
+});
+
 it("orders alone when there's no neighbor's cart and it can't fill one by itself", async () => {
   a.store.listPods = async () => [];
   expect((await ask()).orders).toMatchObject([{ title: "Groceries, on their own" }]);

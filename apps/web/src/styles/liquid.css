@@ -1,0 +1,103 @@
+/* Loading: liquid. Levels come from CSS variables set in components/LiquidLoading.tsx. */
+
+.liquid {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.liquid__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.liquid__caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% + 110px);
+  margin: 0;
+  text-align: center;
+  font-family: var(--pod-font-splash);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--pod-ink);
+}
+
+/* Wave surface drifts sideways forever; the d's wave drifts the other way. */
+.liquid__wave {
+  animation: liquid-wave 2.2s linear infinite;
+}
+.liquid__wave--d {
+  animation-duration: 1.6s;
+  animation-direction: reverse;
+}
+@keyframes liquid-wave {
+  from {
+    transform: translateX(var(--wave-shift));
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* 4.4s cycle: hold, rise, hold, fall. */
+.liquid__screen-level {
+  animation: liquid-screen 4.4s infinite;
+}
+@keyframes liquid-screen {
+  0%,
+  8% {
+    transform: translateY(var(--screen-empty));
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  46%,
+  54% {
+    transform: translateY(var(--screen-full));
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  92%,
+  100% {
+    transform: translateY(var(--screen-empty));
+  }
+}
+
+.liquid__d-level {
+  animation: liquid-d 4.4s infinite;
+}
+@keyframes liquid-d {
+  0%,
+  8% {
+    transform: translateY(var(--d-full));
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  46%,
+  54% {
+    transform: translateY(var(--d-empty));
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  92%,
+  100% {
+    transform: translateY(var(--d-full));
+  }
+}
+
+/* Reduced motion: a still white screen with a yellow d. */
+@media (prefers-reduced-motion: reduce) {
+  .liquid__wave,
+  .liquid__screen-level,
+  .liquid__d-level {
+    animation: none;
+  }
+  .liquid__screen-level {
+    transform: translateY(var(--screen-empty));
+  }
+  .liquid__d-level {
+    transform: translateY(var(--d-full));
+  }
+}

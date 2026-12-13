@@ -35,7 +35,8 @@ export function outcome({
       "You've been refunded",
       `The order couldn't be placed. ${usd(share.refunded_cents)} is on its way back.`,
     );
-  if (share.state === "RELEASED")
+  // While the cart is still open, a released hold is only being swapped for a bigger one ("Add to this cart").
+  if (share.state === "RELEASED" && pod.status !== "OPEN")
     return say(
       brand ? `Your ${brand.name} order didn't go ahead` : "Your cart didn't go ahead",
       `You weren't charged. Your ${brand ? `items are back in your ${brand.name} bag` : "groceries are back in your cart"}.`,

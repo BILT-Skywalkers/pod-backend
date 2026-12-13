@@ -40,7 +40,7 @@ npm workspaces; Node 20; Vitest for tests; zod for every external payload and ev
 ## Invariants (each has a test)
 1. **Money is integer cents.** All fee and share math lives in `packages/core/money` and `fees`. Never floats.
 2. **Privacy.** No API response or WebSocket message ever includes another member's items, name, unit, phone or share/member IDs. Pod payloads carry only: `pod_id, label/window, closes_at, total_cents, minimum_cents, needed_cents, status`. Write a test that walks every endpoint's serializer.
-3. **Only the lifecycle workflow moves money** (capture, void, refund). Agents and UI routes never call payment code beyond creating a hold/checkout for the member's own share.
+3. **Only the lifecycle workflow moves money** (capture, void, refund). Agents and UI routes never call payment code beyond creating a hold/checkout for the member's own share. One exception: "Add to this cart" voids the member's own hold to replace it with one bigger hold (`addToMine`).
 4. **Webhooks are idempotent**: conditional put on `EVT#<whop_event_id>` before any state change. Verify the Whop signature on the **raw** body.
 5. **Pod totals change only with conditional writes/transactions** so "$X to go" is right under concurrency.
 6. **Agent output is validated** (zod) and lands in the cart with `state: "review"`; nothing is bought until the member taps. One exception, asked for by the user: a member with a saved card can send the AI shopper a request that Pod orders by itself (`auto`), up to `AUTO_LIMIT_CENTS`. The server does that, never an agent, and it only creates holds.
