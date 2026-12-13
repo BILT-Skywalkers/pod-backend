@@ -245,7 +245,7 @@ export function Order() {
         ))}
         {share.fee_cents > 0 && (
           <div className="receipt__row muted">
-            <span>{alone ? "Store fees" : "Share fee"}</span>
+            <span>{alone ? "Store fees" : "Your part of the fees"}</span>
             <span>{usd(share.fee_cents)}</span>
           </div>
         )}

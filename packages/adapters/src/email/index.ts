@@ -130,7 +130,7 @@ export function orderConfirmedEmail(o: {
   const rows = o.items.map((i) => [`${i.qty} × ${i.name}`, usd(i.qty * i.unit_price_cents)] as const);
   const totals: (readonly [string, string])[] = [
     [o.brand ? "Items" : "Groceries", usd(o.subtotal_cents)],
-    ...(o.brand ? [] : [[o.shared ? "Pod share fee" : "Fees", usd(o.fee_cents)] as const]),
+    ...(o.brand ? [] : [[o.shared ? "Your part of the fees" : "Fees", usd(o.fee_cents)] as const]),
     ...((o.tax_cents ?? 0) > 0 ? [["Sales tax", usd(o.tax_cents!)] as const] : []),
     [`Paid with ${o.paid_with}`, usd(o.paid_cents)],
   ];
@@ -195,7 +195,7 @@ export function paymentReceivedEmail(o: {
   const rows = o.items.map((i) => [`${i.qty} × ${i.name}`, usd(i.qty * i.unit_price_cents)] as const);
   const totals: (readonly [string, string])[] = [
     [o.brand ? `${o.brand} items` : "Groceries", usd(o.subtotal_cents)],
-    ...(o.fee_cents > 0 ? [[o.shared ? "Pod share fee" : "Fees", usd(o.fee_cents)] as const] : []),
+    ...(o.fee_cents > 0 ? [[o.shared ? "Your part of the fees" : "Fees", usd(o.fee_cents)] as const] : []),
     ...((o.tax_cents ?? 0) > 0 ? [["Sales tax", usd(o.tax_cents!)] as const] : []),
     [bilt ? "Paid with Bilt" : "Held on your card", usd(o.paid_cents)],
   ];
