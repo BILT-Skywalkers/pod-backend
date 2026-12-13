@@ -100,6 +100,10 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
     const b = z.object({ pod_id: Id, ...How }).parse(await c.req.json());
     return c.json(await c.var.s.makeWhole(c.var.user, b.pod_id, how(b)));
   });
+  app.post("/api/cart/add-to-mine", async (c) => {
+    const b = z.object({ pod_id: Id, ...How }).parse(await c.req.json());
+    return c.json(await c.var.s.addToMine(c.var.user, b.pod_id, how(b)));
+  });
   app.post("/api/cart/schedule", async (c) => {
     const b = z.object({ window: Id, ...How }).parse(await c.req.json());
     return c.json(await c.var.s.schedule(c.var.user, b.window, how(b)));

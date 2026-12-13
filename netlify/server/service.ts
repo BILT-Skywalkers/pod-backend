@@ -294,17 +294,40 @@ export function createService(
       saved_cents: q.saved_cents + aloneFeeTax - t.fees_tax_cents,
     };
   }
+  /**
+   * What "Add to this cart" would cost: the member's cart now plus the items already in their share, priced as one
+   * share of the cart without their old part. Matches what pay() charges once those items are back in the cart.
+   */
+  async function addQuote(c: CartView, s: Share, pod: Pod) {
+    const cat = await catalog();
+    const qty = new Map<string, number>();
+    for (const l of [...c.lines, ...s.lines]) qty.set(l.product_id, Math.min(50, (qty.get(l.product_id) ?? 0) + l.qty));
+    const lines = [...qty].flatMap(([product_id, n]) => {
+      const p = cat.get(product_id);
+      return p ? [{ product_id, category: p.category, qty: n, unit_price_cents: p.price_cents }] : [];
+    });
+    const base = quoteAlone(subtotalCents(lines));
+    const view = { ...c, lines, alone: { ...c.alone, ...base } } as unknown as CartView;
+    return quoteShareTaxed(view, {
+      total_cents: Math.max(0, pod.total_cents - s.subtotal_cents),
+      free_delivery_at_cents: pod.free_delivery_at_cents,
+    });
+  }
   async function matches(user_id: string) {
     const [m, c, at] = await Promise.all([member(user_id), pricedCart(user_id), now()]);
     const subtotal = c.alone.subtotal_cents;
     if (!subtotal) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
     const pods = await openPods(m, at);
     const mine = new Set<string>();
+    /** The member's own share in each cart they're already in, so those carts can show as "Your cart". */
+    const paid = new Map<string, Share>();
     await Promise.all(
       pods.map(async (p) => {
         const s = await store.getShare(p.pod_id, user_id);
-        if (s && s.state !== "OPEN" && s.state !== "RETRY" && s.state !== "DROPPED" && s.state !== "RELEASED")
+        if (s && s.state !== "OPEN" && s.state !== "RETRY" && s.state !== "DROPPED" && s.state !== "RELEASED") {
           mine.add(p.pod_id);
+          paid.set(p.pod_id, s);
+        }
       }),
     );
     const { best, alternatives } = matchPods(
@@ -342,9 +365,37 @@ export function createService(
       .filter((p) => !mine.has(p.pod_id) && p.store === STORE && joinable(p, at))
       .sort((x, y) => Date.parse(x.closes_at) - Date.parse(y.closes_at))
       .map((p) => ({ ...option(p), starts: startId(p), delivery: deliveryTime(p) }));
+    // Carts this member is already in: shown again, but a held share can't grow, so new items need another cart.
+    const yours = await Promise.all(
+      pods
+        .filter((p) => mine.has(p.pod_id) && p.kind === "shared")
+        .sort((x, y) => Date.parse(x.closes_at) - Date.parse(y.closes_at))
+        .map(async (p) => {
+          const s = paid.get(p.pod_id)!;
+          // A card hold can be swapped for a bigger one; a Bilt payment is already charged and can't grow.
+          const addable = s.state === "HELD" && !!s.payment_id && !isBiltPayment(s.payment_id) && joinable(p, at);
+          const q = addable ? await addQuote(c, s, p) : null;
+          return {
+            ...serializePod(p),
+            closes_in_s: secondsLeft(p, at),
+            delivery: deliveryTime(p),
+            your_share_cents: s.pay_cents,
+            paid_with: isBiltPayment(s.payment_id) ? ("bilt" as const) : ("card" as const),
+            /** Null when new items can't join this cart. Otherwise the new total for the old and new items together. */
+            add: q && {
+              pay_cents: q.pay_cents,
+              more_cents: q.pay_cents - s.pay_cents,
+              tax_cents: q.tax_cents,
+              saved_cents: q.saved_cents,
+            },
+          };
+        }),
+    );
     return {
       cart_subtotal_cents: subtotal,
       alone: c.alone,
+      /** Building carts the member already joined or started. Totals and their own share only. */
+      yours,
       best_match: best && option(best.pod),
       open_carts: alternatives.map((x) => option(x.pod)),
       /** Every open cart in the building, soonest first, and the times to start one when none of them suit. */
@@ -874,6 +925,43 @@ export function createService(
       const pod = await store.getPod(m.building_hash, pod_id);
       if (!pod || pod.kind !== "shared") throw new ApiError(404, "not_found", "We couldn't find that cart.");
       return pay(m, pod, how);
+    },
+    /**
+     * Adds what's in the cart now to a building cart the member is already in. The old card hold is released, the
+     * old items go back in the cart with the new ones, and one new hold covers them all, in the same cart.
+     */
+    async addToMine(user_id: string, pod_id: string, how?: HowToPay) {
+      const m = await member(user_id);
+      const [pod, s, at, c] = await Promise.all([
+        store.getPod(m.building_hash, pod_id),
+        store.getShare(pod_id, user_id),
+        now(),
+        pricedCart(user_id),
+      ]);
+      if (!pod || pod.kind !== "shared" || !s) throw new ApiError(404, "not_found", "We couldn't find that cart.");
+      if (pod.status !== "OPEN" || !joinable(pod, at))
+        throw new ApiError(409, "cart_closed", "That cart is closing, so these items need another cart.", true);
+      if (isBiltPayment(s.payment_id))
+        throw new ApiError(
+          409,
+          "paid_with_bilt",
+          "You paid for that cart with Bilt, and a Bilt payment can't change. Put these items in another cart.",
+        );
+      if (s.state !== "HELD" || !s.payment_id)
+        throw new ApiError(409, "payment_pending", "We're still checking your payment. Give it a few seconds.", true);
+      if (!c.lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
+      if (c.needs_review) throw new ApiError(409, "review_needed", "Review the items that were added for you first.");
+      const { status } = await paymentsFor(a, s.payment_id).void(s.payment_id, `void_${s.share_id}`);
+      if (status !== "voided")
+        throw new ApiError(409, "payment_failed", "We couldn't change your hold, so nothing changed. Try again.", true);
+      await store.releaseShare(s, "RELEASED");
+      // The old items go back in the cart, so a new hold that fails leaves everything there to pay for again.
+      for (const l of s.lines)
+        await changeLine(user_id, l.product_id, (old) => ({ qty: (old?.qty ?? 0) + l.qty, state: "active" }));
+      // Read the cart again: its total no longer counts the old part, and the new price depends on it.
+      const fresh = await store.getPod(m.building_hash, pod_id);
+      if (!fresh) throw new ApiError(404, "not_found", "We couldn't find that cart.");
+      return pay(m, fresh, how);
     },
     async schedule(user_id: string, window_id: string, how?: HowToPay) {
       const [m, at, c] = await Promise.all([member(user_id), now(), cart(user_id)]);

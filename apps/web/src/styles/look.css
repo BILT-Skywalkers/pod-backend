@@ -1964,3 +1964,54 @@ img.shop-row__photo {
     stroke-dasharray: none;
   }
 }
+
+/* Your cart: a building cart this member is already in, on Make a whole and Browse carts. */
+.your-cart {
+  border: 2px solid var(--pod-yellow);
+}
+.your-cart__badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--pod-ink);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+/* More than one of your carts: swipe between them. */
+.your-carts--slide {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  margin: 0 -16px;
+  padding: 0 16px 4px;
+  scrollbar-width: none;
+}
+.your-carts--slide::-webkit-scrollbar {
+  display: none;
+}
+.your-carts--slide > .your-cart {
+  flex: 0 0 86%;
+  scroll-snap-align: center;
+  margin-top: 0;
+}
+.your-carts__dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.your-carts__dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d9d9d9;
+}
+.your-carts__dots span.is-on {
+  background: var(--pod-ink);
+  width: 18px;
+  border-radius: 4px;
+}

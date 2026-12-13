@@ -4,6 +4,7 @@ import { api } from "./lib/api.ts";
 import type { Me } from "./screens/SignIn.tsx";
 import { SignIn } from "./screens/SignIn.tsx";
 import { Splash } from "./screens/Splash.tsx";
+import { LiquidLoading } from "./components/LiquidLoading.tsx";
 import { BuildingConfirmed } from "./screens/BuildingConfirmed.tsx";
 import { Passcode } from "./screens/Passcode.tsx";
 import { Notices } from "./components/Notices.tsx";
@@ -58,7 +59,7 @@ function Start() {
       () => navigate("/sign-in", { replace: true }),
     );
   }, [navigate]);
-  return null;
+  return <LiquidLoading />;
 }
 
 export default function App() {

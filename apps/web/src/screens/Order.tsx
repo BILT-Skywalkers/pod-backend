@@ -27,7 +27,7 @@ export function Order() {
   const step = (useLocation().state as { step?: "paid" | "in" } | null)?.step;
   const details = () => void navigate(`/orders/${podId}`, { replace: true, state: { step: "in" } });
   const goHome = () => void navigate("/shop", { replace: true });
-  const [info, setInfo] = useState<"help" | "add" | "leave" | null>(null);
+  const [info, setInfo] = useState<"help" | "add" | null>(null);
   const { start, busy, sheet } = usePay(setProblem, () => void load());
   const shell = (children: ReactNode) => (
     <Screen label="Your order" className="scr--pad" overlay={sheet}>
@@ -198,14 +198,6 @@ export function Order() {
               </p>
             </InfoSheet>
           )}
-          {info === "leave" && (
-            <InfoSheet title="Leaving isn't available yet" onClose={() => setInfo(null)}>
-              <p>
-                You're in this cart until it closes at {closing}. If it doesn't fill by then,{" "}
-                {bilt ? "you're refunded" : "your hold is released"} and you pay nothing.
-              </p>
-            </InfoSheet>
-          )}
         </>
       }
     >
@@ -298,8 +290,8 @@ export function Order() {
             <Button variant="yellow" onClick={() => setInfo("add")}>
               Add items
             </Button>
-            <Button variant="outline" onClick={() => setInfo("leave")}>
-              Leave cart
+            <Button variant="outline" onClick={goHome}>
+              Done
             </Button>
           </div>
         ) : (

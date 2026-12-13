@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { usePay } from "../components/Pay.tsx";
 import { Loading, Notice } from "../components/Status.tsx";
+import { YourCarts } from "../components/YourCarts.tsx";
 import { Button, ProgressBar, Screen, TopBar } from "../components/ui.tsx";
 import type { Matches } from "../lib/api.ts";
 import { closes, usd } from "../lib/format.ts";
@@ -51,7 +52,7 @@ function Calendar({ days, date, pick }: { days: string[]; date: string; pick: (d
 
 export function BrowseCarts() {
   const { data: m, error, load } = useApi<Matches>("/cart/matches", 5_000);
-  useLivePods(m ? m.browse.carts.map((c) => c.pod_id) : [], load);
+  useLivePods(m ? [...m.browse.carts, ...m.yours].map((c) => c.pod_id) : [], load);
   const [problem, setProblem] = useState<string | null>(null);
   const [planning, setPlanning] = useState(false);
   const [picked, setPicked] = useState<{ date?: string; time?: string }>({});
@@ -79,6 +80,17 @@ export function BrowseCarts() {
       was_cents: m.alone.total_cents,
     });
   };
+  const addTo = (y: Matches["yours"][number]) => {
+    if (busy || !y.add) return;
+    setProblem(null);
+    void start({
+      path: "/cart/add-to-mine",
+      body: { pod_id: y.pod_id },
+      amount_cents: y.add.pay_cents,
+      detail: `Your cart, ${y.window}`,
+      title: "Your groceries, old and new",
+    });
+  };
   const { carts, days, you_pay_cents } = m.browse;
   const day = days.find((d) => d.date === picked.date) ?? days[0];
   const time = day?.times.find((t) => t === picked.time) ?? day?.times[0];
@@ -99,6 +111,7 @@ export function BrowseCarts() {
           <Notice>{problem}</Notice>
         </div>
       )}
+      <YourCarts carts={m.yours} busy={busy} onAdd={addTo} />
       {carts.map((c) => (
         <section key={c.pod_id} className="card open-cart" aria-label={`${c.delivery.day}, ${c.delivery.hours}`}>
           <div className="open-cart__top">

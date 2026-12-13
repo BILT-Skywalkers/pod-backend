@@ -10,6 +10,7 @@ import { useApi } from "../lib/useApi.ts";
 import { Card, ChevronLeft, Phone, Plus, Wallet } from "./Icon.tsx";
 import { Notice } from "./Status.tsx";
 import { Success } from "./Success.tsx";
+import { LiquidLoading } from "./LiquidLoading.tsx";
 import { Button } from "./ui.tsx";
 
 interface Request {
@@ -57,7 +58,10 @@ export function usePay(onError: (message: string) => void, onPlaced?: () => void
   };
   const start = (request: Request) =>
     run(async () => setStep({ request, config: await api<PaymentConfig>("/payments/config") }));
-  const sheet: ReactNode = step && (
+  const sheet: ReactNode = !step ? (
+    // Getting the payment settings before the sheet opens.
+    busy && <LiquidLoading portal caption="One moment" />
+  ) : (
     <PaySheet
       request={step.request}
       config={step.config}
@@ -112,6 +116,12 @@ function PaySheet({
     );
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="pay-title" className="scrim scrim--sheet">
+      {(busy || emptying) && (
+        <LiquidLoading
+          portal
+          caption={way === "bilt" ? (config.bilt || config.balance_page ? "Opening Bilt" : "One moment") : "Placing your hold"}
+        />
+      )}
       <div className="sheet sheet--pay">
         <div className="pay__bar">
           <button type="button" className="icon-btn" aria-label="Back" disabled={busy} onClick={onClose}>
@@ -304,6 +314,7 @@ function LiveWays(props: LiveProps) {
   };
   return (
     <>
+      {busy && <LiquidLoading portal caption="Placing your hold" />}
       <Ways way={way} pick={setWay} wallets={wallets} />
       {way === "card" ? (
         <Payments accountId={config.account_id} currency="usd" amount={request.amount_cents}>
@@ -374,6 +385,7 @@ function CardForm({ request, config, onPlaced, footer }: LiveProps) {
   };
   return (
     <div className="sheet__form">
+      {busy && <LiquidLoading portal caption="Placing your hold" />}
       {/* Not Whop's email field: that one asks returning buyers for a sign-in code in the middle of paying. */}
       <label className="field" style={{ marginTop: 0 }}>
         <span className="field__label">Email for your receipt</span>
