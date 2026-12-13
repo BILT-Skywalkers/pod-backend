@@ -17,6 +17,7 @@ import { Savings } from "./screens/Savings.tsx";
 import { Brands } from "./screens/Brands.tsx";
 import { Brand } from "./screens/Brand.tsx";
 import { BrandBag } from "./screens/BrandBag.tsx";
+import { BiltBalance } from "./screens/BiltBalance.tsx";
 import { ShopStore, Shops } from "./screens/Shops.tsx";
 
 const TITLES: Record<string, string> = {
@@ -85,6 +86,8 @@ export default function App() {
           <Route path="/orders" element={<Orders />} />
           <Route path="/orders/:podId" element={<Order />} />
           <Route path="/savings" element={<Savings />} />
+
+          <Route path="/bilt-balance/:id" element={<BiltBalance />} />
 
           {/* Brand deals */}
           <Route path="/shops" element={<Shops />} />

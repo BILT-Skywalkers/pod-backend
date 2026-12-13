@@ -16,6 +16,8 @@ Record on the laptop, where Pod signs in with a real Bilt account and shows the 
 5. Set a Pod passcode in Rhea's window and stop at Home. Leave yours on **Welcome home**.
 6. Copy the test card number so you can paste it. Follow the table in order: your four items go in the cart **before** Rhea pays. Once Rhea taps **Pay**, you have about **1 minute 45 seconds** to tap yours.
 
+7. Only if you'll show **Add to Bilt balance**: in your window, open https://staging.biltrewards.com/checkout/ and enter the staging password, off camera. Do it before you start a payment. On Bilt's page: **Continue as guest**, **Debit or credit card**, `4111 1111 1111 1111`, 03/30, 737, **Add card**, **Pay now**.
+
 **Another take:** run step 1 again, reload both windows, and empty any items left in either cart. You stay signed in. To start from sign-in again, tap your address at the top of Home, then **Sign out**, in both windows.
 
 ## The script

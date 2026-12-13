@@ -116,6 +116,8 @@ export function createService(
    * doesn't have Bilt's keys yet, so Bilt is only offered when carts close inside this server.
    */
   const biltOffered = a.biltPay.mode === "live" ? !a.closer : a.cfg.DATA_MODE === "mock";
+  /** "Add to Bilt balance" previews that went to Bilt's test checkout. Not orders, so they're only kept in memory. */
+  const previews = new Map<string, { user_id: string; payment_id: string; amount_cents: number; items: string[] }>();
   let products: Promise<Map<string, Product>> | undefined;
   const catalog = () =>
     (products ??= store.listProducts().then(
@@ -709,6 +711,8 @@ export function createService(
         mode: whop.mode,
         /** Null when members can only pay by card. */
         bilt: biltOffered ? a.biltPay.mode : null,
+        /** The "Add to Bilt balance" preview can open Bilt's own test checkout. */
+        balance_page: a.biltPay.mode === "live",
         account_id: whop.accountId,
         environment: "sandbox" as const,
         // Whop needs a full billing address for cards. This one is a placeholder for the demo building;
@@ -812,6 +816,47 @@ export function createService(
       return cart(user_id);
     },
     matches,
+    /** Opens Bilt's test checkout for what's in the cart, or one brand's bag. No share or order is made. */
+    async openBalance(user_id: string, amount_cents: number, brand?: string) {
+      const m = await member(user_id);
+      const cart = await pricedCart(user_id);
+      const bought = (brand ? cart.brand_lines.filter((l) => l.store === brand) : cart.lines).map((l) => ({
+        product_id: l.product_id,
+        name: l.name,
+        qty: l.qty,
+        unit_price_cents: l.unit_price_cents,
+      }));
+      const subtotal_cents = subtotalCents(bought);
+      const rest = amount_cents - subtotal_cents;
+      if (!bought.length || rest < 0) throw new ApiError(409, "cart_changed", "Your cart changed. Please try again.");
+      const id = newId("balance");
+      const page = await a.biltPay.openPreview({
+        pod_id: id,
+        share_id: id,
+        user_id: m.user_id,
+        lines: bought,
+        fee_cents: rest,
+      });
+      if (!page) throw new ApiError(400, "not_available", "Bilt's checkout isn't available here.");
+      previews.set(id, {
+        user_id,
+        payment_id: page.payment_id,
+        amount_cents,
+        items: bought.map((l) => l.product_id),
+      });
+      return page.url;
+    },
+    /** Back from Bilt. Once Bilt says the test payment went through, what was "bought" leaves the cart. */
+    async finishBalance(user_id: string, id: string) {
+      const p = previews.get(id);
+      if (!p || p.user_id !== user_id) throw new ApiError(404, "not_found", "We couldn't find that payment.");
+      const status = await a.biltPay.getStatus(p.payment_id);
+      if (status === "paid") {
+        await Promise.all(p.items.map((i) => store.deleteCartLine(user_id, i)));
+        p.items = [];
+      }
+      return { paid: status === "paid", left: status === "failed", amount_cents: p.amount_cents };
+    },
     /** Where to send this member to finish their own Bilt payment, or null if there's nothing left to pay. */
     async biltPayUrl(user_id: string, pod_id: string) {
       const m = await member(user_id);

@@ -168,6 +168,22 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
       return c.redirect(`${back}?bilt=unreachable`);
     }
   });
+  /** The "Add to Bilt balance" preview: off to Bilt's staging checkout. A full page load, like pay-bilt. */
+  app.get("/api/bilt-balance/start", async (c) => {
+    const q = z
+      .object({ amount: z.coerce.number().int().min(1).max(1_000_00), store: Id.optional() })
+      .parse(c.req.query());
+    try {
+      return c.redirect(await c.var.s.openBalance(c.var.user, q.amount, q.store));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) throw e;
+      console.error("Bilt balance preview failed:", (e as Error).message);
+      return c.redirect("/bilt-balance/unreachable");
+    }
+  });
+  app.post("/api/bilt-balance/:id/finish", async (c) =>
+    c.json(await c.var.s.finishBalance(c.var.user, c.req.param("id"))),
+  );
   app.get("/api/savings", async (c) => c.json(await c.var.s.savings(c.var.user)));
   app.all("*", (c) => c.json({ error: { code: "not_found", message: "Not found", retryable: false } }, 404));
   return Object.assign(app, {

@@ -132,6 +132,33 @@ describe("Pay with Bilt (against a stand-in for Bilt's staging API)", () => {
     expect(capture.mock.calls.every(([id]) => !id.includes("bilt_"))).toBe(true); // neighbors pay by card
   });
 
+  it("previews Add to Bilt balance on Bilt's test checkout without making an order", async () => {
+    const before = await total();
+    const items = (await a.store.listCart(DEMO_USER_ID)).length;
+    expect(items).toBeGreaterThan(0);
+    const url = await s.openBalance(DEMO_USER_ID, 2446);
+    expect(url).toMatch(/^https:\/\/staging\.biltrewards\.com\/checkout\/s1#launchCode=lc_1$/);
+    const { body } = bilt.sessions.get("s1")!;
+    expect(body.lineItems.reduce((n: number, l: any) => n + l.amountCents, 0)).toBe(2446);
+    expect(JSON.stringify(body)).not.toContain(DEMO_USER_ID);
+    const back = new URL(body.redirectOverrides.paymentSuccess);
+    expect(back.href).toMatch(/^http:\/\/localhost:45454\/bilt-balance\/balance_/);
+    const id = back.pathname.split("/").at(-1)!;
+
+    // Coming back proves nothing, and nobody else can finish it.
+    expect(await s.finishBalance(DEMO_USER_ID, id)).toEqual({ paid: false, left: false, amount_cents: 2446 });
+    expect(await a.store.listCart(DEMO_USER_ID)).toHaveLength(items);
+    await expect(s.finishBalance("someone-else", id)).rejects.toMatchObject({ status: 404 });
+
+    bilt.sessions.get("s1")!.status = "COMPLETED";
+    expect(await s.finishBalance(DEMO_USER_ID, id)).toEqual({ paid: true, left: false, amount_cents: 2446 });
+    expect((await a.store.listCart(DEMO_USER_ID)).filter((l) => !l.brand)).toEqual([]);
+    expect(await a.store.getShare(TONIGHT, DEMO_USER_ID)).toBeNull();
+    expect(await total()).toBe(before);
+    // Less than the items cost can't be right.
+    await expect(s.openBalance(DEMO_USER_ID, 1)).rejects.toMatchObject({ code: "cart_changed" });
+  });
+
   it("refunds through Bilt when the store order fails", async () => {
     await whole("bilt");
     bilt.sessions.get("s1")!.status = "COMPLETED";
