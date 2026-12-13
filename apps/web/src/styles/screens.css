@@ -870,8 +870,12 @@
   align-items: baseline;
 }
 
+.brand-grid:last-child {
+  padding-bottom: 100px;
+}
+
 .brand-grid {
-  padding: 0 12px 100px;
+  padding: 0 12px 12px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
@@ -1241,14 +1245,6 @@
   font-size: 18px;
   cursor: pointer;
   flex: none;
-}
-
-.store-item__add.is-in {
-  border: 0;
-  background: var(--pod-ink);
-  color: var(--pod-paper);
-  font-size: 14px;
-  font-weight: 600;
 }
 
 .store-item__add:focus-visible {

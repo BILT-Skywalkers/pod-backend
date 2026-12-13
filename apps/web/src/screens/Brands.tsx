@@ -98,25 +98,38 @@ export function Brands() {
           </Chip>
         ))}
       </div>
-      <div className="brands__section">
-        <span style={{ fontSize: 15, fontWeight: 600 }}>Least you need to spend</span>
-        <span className="sub">Your building helps</span>
-      </div>
       {!data && (
-        <div style={{ padding: "0 12px 10px" }}>
+        <div style={{ padding: "14px 12px 0" }}>
           <Loading error={error} retry={load} />
         </div>
       )}
-      {live.length + deals.length > 0 ? (
-        <div className="brand-grid">
-          {live.map((b) => (
-            <LiveCard key={b.id} brand={b} />
-          ))}
-          {deals.map((d) => (
-            <DealCard key={d.id} deal={d} />
-          ))}
-        </div>
-      ) : (
+      {live.length > 0 && (
+        <>
+          <div className="brands__section">
+            <span style={{ fontSize: 15, fontWeight: 600 }}>Shop live</span>
+            <span className="sub">Straight from their sites</span>
+          </div>
+          <div className="brand-grid">
+            {live.map((b) => (
+              <LiveCard key={b.id} brand={b} />
+            ))}
+          </div>
+        </>
+      )}
+      {deals.length > 0 && (
+        <>
+          <div className="brands__section">
+            <span style={{ fontSize: 15, fontWeight: 600 }}>Least you need to spend</span>
+            <span className="sub">Sample deals, coming later</span>
+          </div>
+          <div className="brand-grid">
+            {deals.map((d) => (
+              <DealCard key={d.id} deal={d} />
+            ))}
+          </div>
+        </>
+      )}
+      {data && live.length + deals.length === 0 && (
         <div className="brands__empty">
           <div style={{ fontSize: 15, fontWeight: 600 }}>No {cat.toLowerCase()} brands yet</div>
           <Link to="/brands/link" className="sub" style={{ fontSize: 14, textDecoration: "underline" }}>

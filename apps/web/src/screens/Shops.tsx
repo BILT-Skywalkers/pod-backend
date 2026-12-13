@@ -33,9 +33,12 @@ function useShopBag(shopId: string) {
     }
   }, [bag]);
   const qty = bag[shopId] ?? {};
-  const add = (itemId: string) =>
-    setBag((b) => ({ ...b, [shopId]: { ...b[shopId], [itemId]: Math.min(50, (b[shopId]?.[itemId] ?? 0) + 1) } }));
-  return { qty, add };
+  const change = (itemId: string, by: number) =>
+    setBag((b) => {
+      const n = Math.max(0, Math.min(50, (b[shopId]?.[itemId] ?? 0) + by));
+      return { ...b, [shopId]: { ...b[shopId], [itemId]: n } };
+    });
+  return { qty, change };
 }
 
 const matches = (shop: PartnerShop, q: string) =>
@@ -95,7 +98,7 @@ export function Shops() {
 export function ShopStore() {
   const { id } = useParams();
   const shop = PARTNER_SHOPS.find((s) => s.id === id);
-  const { qty, add } = useShopBag(shop?.id ?? "");
+  const { qty, change } = useShopBag(shop?.id ?? "");
   const [told, setTold] = useState(false);
 
   useEffect(() => {
@@ -129,7 +132,7 @@ export function ShopStore() {
             )}
             <button type="button" className="view-cart store-cart on-dark" onClick={() => setTold(true)}>
               <span className="view-cart__count">{count}</span>
-              <span className="view-cart__label">View cart</span>
+              <span className="view-cart__label">Your picks</span>
               <span className="view-cart__price">{usd(total)}</span>
             </button>
           </>
@@ -170,14 +173,26 @@ export function ShopStore() {
                   <strong>{usd(residentCents(shop, i))}</strong> <s>{usd(i.price_cents)}</s>
                 </div>
               </div>
-              <button
-                type="button"
-                className={`store-item__add ${n > 0 ? "is-in" : ""}`}
-                aria-label={n > 0 ? `${i.name}, ${n} in cart. Add one more` : `Add ${i.name}`}
-                onClick={() => add(i.id)}
-              >
-                {n > 0 ? n : "+"}
-              </button>
+              {n > 0 ? (
+                <div className="stepper">
+                  <button type="button" aria-label={`Remove one ${i.name}`} onClick={() => change(i.id, -1)}>
+                    −
+                  </button>
+                  <span aria-live="polite">{n}</span>
+                  <button type="button" aria-label={`Add one ${i.name}`} onClick={() => change(i.id, 1)}>
+                    +
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="store-item__add"
+                  aria-label={`Add ${i.name}`}
+                  onClick={() => change(i.id, 1)}
+                >
+                  +
+                </button>
+              )}
             </div>
           );
         })}
