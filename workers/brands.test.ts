@@ -75,21 +75,21 @@ describe("reading a product page", () => {
 });
 
 describe("shopping a brand", () => {
-  it("adds what the page showed to the member's one cart, without touching the grocery order", async () => {
+  it("adds what the page showed to the brand's own bag, without touching the grocery order", async () => {
     const before = await s.cart(ME);
     const v = await look({ store: "buck-mason", query: "white slub tee" });
     expect(v).toMatchObject({ stage: "done", demo: true });
     expect(v).not.toHaveProperty("user_id");
     const p = v.products[0]!;
     const c = await s.addFromBrand(ME, v.visit_id, p.source_url, p.options[0]!.id);
-    expect(c).toMatchObject({ count: before.count + 1, brands_cents: 4800, alone: before.alone });
-    expect((await s.home(ME)).cart.subtotal_cents).toBe(before.alone.subtotal_cents + 4800);
+    expect(c).toMatchObject({ count: before.count, brands_cents: 4800, alone: before.alone });
+    expect((await s.home(ME)).cart.subtotal_cents).toBe(before.alone.subtotal_cents);
 
     // The hold is for groceries only, and the brand item is still there afterwards.
     const order = await s.makeWhole(ME, "pod_42");
     expect(order.share).toMatchObject({ pay_cents: 2446, subtotal_cents: 2246 });
     expect(order.share.lines).toHaveLength(4);
-    expect(await s.cart(ME)).toMatchObject({ count: 1, lines: [], brands_cents: 4800 });
+    expect(await s.cart(ME)).toMatchObject({ count: 0, lines: [], brands_cents: 4800 });
     await expect(s.matches(ME)).rejects.toMatchObject({ code: "empty_cart" });
   });
   it("won't add something sold out, made up, or found by someone else", async () => {

@@ -35,7 +35,7 @@ The Grocer and the Brand scout work at the same time. None of the agents can pay
 
 - The order to the grocery store, and grocery prices.
 - The neighbors' carts, the building deals on the Brands tab, and the partners on the Shops tab. Each brand deal links to that company's own site.
-- Pod can't order brand items. They stay in your cart with a link to buy them on the brand's site.
+- Pod can't order brand items. Each brand has its own bag, apart from the groceries, with a button that opens the item on the brand's site to buy it there.
 
 ### Limitations
 

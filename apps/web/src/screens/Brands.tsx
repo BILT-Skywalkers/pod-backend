@@ -2,11 +2,12 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Art } from "../components/Art.tsx";
+import { BagRows } from "../components/Bag.tsx";
 import { Heart, LinkIcon } from "../components/Icon.tsx";
 import { Loading } from "../components/Status.tsx";
 import { Chip, ProgressBar, Screen, TabBar } from "../components/ui.tsx";
 import { BRAND_CATEGORIES, BRAND_DEALS, type BrandDeal } from "../lib/data.ts";
-import type { Brand } from "../lib/api.ts";
+import type { Brand, Cart } from "../lib/api.ts";
 import { useApi } from "../lib/useApi.ts";
 
 type Category = (typeof BRAND_CATEGORIES)[number];
@@ -31,7 +32,7 @@ function ShopCard({ brand }: { brand: Brand }) {
         <span className="brand-card__name">{brand.name}</span>
         <span className="brand-card__offer">{brand.blurb}</span>
         <span className="brand-card__need">Shop now</span>
-        <span className="brand-card__progress">Add to your cart</span>
+        <span className="brand-card__progress">From their own site</span>
       </div>
     </Link>
   );
@@ -110,6 +111,7 @@ function DealCard({ deal, saved, onSave }: { deal: BrandDeal; saved: boolean; on
 
 export function Brands() {
   const { data, error, load } = useApi<{ brands: Brand[] }>("/brands");
+  const { data: cart } = useApi<Cart>("/cart");
   const [cat, setCat] = useState<Category>("All");
   const { saved, toggle } = useSaved();
   const inCat = (c: string) => cat === "All" || c === cat;
@@ -131,6 +133,11 @@ export function Brands() {
           </Chip>
         ))}
       </div>
+      {cart && cart.brand_lines.length > 0 && (
+        <div style={{ padding: "0 12px" }}>
+          <BagRows cart={cart} />
+        </div>
+      )}
       {deals.length > 0 && (
         <>
           <div className="brands__section">

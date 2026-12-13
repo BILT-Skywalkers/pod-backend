@@ -5,7 +5,7 @@ import { Loading, Notice } from "../components/Status.tsx";
 import { Button, Screen, TopBar } from "../components/ui.tsx";
 import { api, type Brand, type Visit } from "../lib/api.ts";
 import { useApi } from "../lib/useApi.ts";
-import { AddedBanner, BrandHero, Finds, type Added } from "./Brand.tsx";
+import { BagBanner, BrandHero, Finds, type Added } from "./Brand.tsx";
 
 const names = (brands: Brand[]) =>
   brands.length > 1
@@ -27,7 +27,7 @@ export function BrandLink() {
     const brand = data.brands.find((b) => b.id === visit.store);
     if (brand)
       return (
-        <Screen label={brand.name} className="scr--pad brand-store" overlay={<AddedBanner added={added} />}>
+        <Screen label={brand.name} className="scr--pad brand-store" overlay={<BagBanner brand={brand} added={added} />}>
           <TopBar back="/brands" backLabel="Back to brands" title={brand.name} />
           <BrandHero brand={brand} />
           <Finds brand={brand} first={visit} onAdded={setAdded} />
@@ -60,7 +60,7 @@ export function BrandLink() {
         >
           <div className="sub" style={{ marginTop: 8, fontSize: 14, lineHeight: 1.45 }}>
             Found something at {names(data.brands)}? Paste the product link to see its price and sizes here and add it
-            to your cart.
+            to your bag.
           </div>
           <label className="field">
             <span className="field__label">Product link</span>
@@ -88,7 +88,7 @@ export function BrandLink() {
             </div>
           )}
           <div style={{ marginTop: 16, fontSize: 13, color: "#6B6B6B", lineHeight: 1.45 }}>
-            Pod checks the price and size on the brand's own page before anything goes in your cart. Brand items are
+            Pod checks the price and size on the brand's own page before anything goes in your bag. Brand items are
             bought on the brand's site, not in the building cart.
           </div>
           <Button type="submit" variant="dark" style={{ marginTop: "auto" }} disabled={!url.trim() || opening}>

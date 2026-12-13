@@ -16,6 +16,7 @@ import { Orders } from "./screens/Orders.tsx";
 import { Savings } from "./screens/Savings.tsx";
 import { Brands } from "./screens/Brands.tsx";
 import { Brand } from "./screens/Brand.tsx";
+import { BrandBag } from "./screens/BrandBag.tsx";
 import { BrandLink } from "./screens/BrandLink.tsx";
 import { ShopStore, Shops } from "./screens/Shops.tsx";
 
@@ -92,6 +93,7 @@ export default function App() {
           <Route path="/shops/:id" element={<ShopStore />} />
           <Route path="/brands" element={<Brands />} />
           <Route path="/brands/link" element={<BrandLink />} />
+          <Route path="/brands/:id/bag" element={<BrandBag />} />
           <Route path="/brands/:id" element={<Brand />} />
 
           <Route path="*" element={<Navigate to="/shop" replace />} />

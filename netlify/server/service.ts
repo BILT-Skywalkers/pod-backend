@@ -170,7 +170,8 @@ export function createService(
     const t = quoteTax(lines, base.fees_cents, rate);
     return {
       store: "Gopuff",
-      count: [...lines, ...brand_lines].reduce((n, l) => n + l.qty, 0),
+      /** Groceries only. Brand items have their own bag and are bought on the brand's site. */
+      count: lines.reduce((n, l) => n + l.qty, 0),
       /** Groceries only, like `lines` and `alone`: brand items never hold up or join a grocery order. */
       needs_review: lines.some((l) => l.state === "review"),
       lines,
@@ -690,7 +691,7 @@ export function createService(
         buy_again: BUY_AGAIN.flatMap((id) => cat.get(id) ?? []).map(publicProduct),
         cart: {
           count: c.count,
-          subtotal_cents: c.alone.subtotal_cents + c.brands_cents,
+          subtotal_cents: c.alone.subtotal_cents,
           qty: Object.fromEntries(c.lines.map((l) => [l.product_id, l.qty])),
         },
       };
@@ -719,9 +720,9 @@ export function createService(
       if (line.product_id !== product_id) await store.deleteCartLine(user_id, product_id);
       return cart(user_id);
     },
-    /** Accepts everything an agent added. */
+    /** Accepts every grocery an agent added. Brand items are accepted in their own bag. */
     async keepAll(user_id: string) {
-      const lines = (await store.listCart(user_id)).filter((l) => l.state === "review" && (!l.brand || l.brand.option));
+      const lines = (await store.listCart(user_id)).filter((l) => l.state === "review" && !l.brand);
       await Promise.all(lines.map((l) => store.putCartLine(user_id, { ...l, state: "active" })));
       return cart(user_id);
     },

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { api, type Prompt } from "../lib/api.ts";
+import { api, type Cart, type Prompt } from "../lib/api.ts";
 import { usePrompt } from "../lib/live.ts";
 import { Link } from "react-router-dom";
 import { ChevronRight } from "./Icon.tsx";
@@ -17,12 +17,16 @@ const list = (xs: string[]) => new Intl.ListFormat("en-US").format(xs);
 export function PromptBar({ onDone }: { onDone: () => void }) {
   const [text, setText] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  const [cart, setCart] = useState<Cart | null>(null);
+  const bags = new Map(cart?.brand_lines.filter((l) => l.state === "review").map((l) => [l.store, l.store_name]));
   const {
     current: p,
     setCurrent,
     busy,
   } = usePrompt(() => {
     setText("");
+    // Groceries wait in the cart, brand items in that brand's bag.
+    void api<Cart>("/cart").then(setCart, () => {});
     onDone();
   });
   const send = (e: FormEvent) => {
@@ -30,6 +34,7 @@ export function PromptBar({ onDone }: { onDone: () => void }) {
     if (!text.trim() || busy) return;
     setProblem(null);
     setCurrent(null);
+    setCart(null);
     api<Prompt>("/prompt", "POST", { text }).then(setCurrent, (x: Error) => setProblem(x.message));
   };
   const said =
@@ -76,10 +81,19 @@ export function PromptBar({ onDone }: { onDone: () => void }) {
             {problem ?? said ?? "Reading your message…"}
           </p>
         )}
-        {p?.stage === "done" && p.added.length > 0 && (
-          <Link to="/cart" className="prompt__link">
-            Review in cart
-          </Link>
+        {p?.stage === "done" && p.added.length > 0 && cart && (
+          <>
+            {cart.needs_review && (
+              <Link to="/cart" className="prompt__link">
+                Review groceries
+              </Link>
+            )}
+            {[...bags].map(([id, name]) => (
+              <Link key={id} to={`/brands/${id}/bag`} className="prompt__link">
+                Review {name} bag
+              </Link>
+            ))}
+          </>
         )}
       </div>
     </section>

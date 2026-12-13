@@ -1,7 +1,8 @@
-/* 7 Shop a brand: items read from the brand's own site, ready to add to your cart */
+/* 7 Shop a brand: items read from the brand's own site, ready to add to that brand's bag */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
+import { bagOf, items } from "../components/Bag.tsx";
 import { ChevronRight, Close } from "../components/Icon.tsx";
 import { PodLogoOnDark } from "../components/PodLogo.tsx";
 import { Loading, Notice } from "../components/Status.tsx";
@@ -62,7 +63,7 @@ function Store({ brand, brands }: { brand: BrandInfo; brands: BrandInfo[] }) {
   });
 
   return (
-    <Screen label={brand.name} className="scr--pad brand-store" overlay={<AddedBanner added={added} />}>
+    <Screen label={brand.name} className="scr--pad brand-store" overlay={<BagBanner brand={brand} added={added} />}>
       <TopBar back="/brands" backLabel="Back to brands" title={brand.name} />
       <BrandHero brand={brand} />
       <form
@@ -121,21 +122,25 @@ export function BrandHero({ brand }: { brand: BrandInfo }) {
   );
 }
 
-export function AddedBanner({ added }: { added: Added | null }) {
-  if (!added) return null;
+/** This brand's own bag, once something is in it. */
+export function BagBanner({ brand, added }: { brand: BrandInfo; added: Added | null }) {
+  const { data } = useApi<Cart>("/cart");
+  const cart = added?.cart ?? data;
+  const bag = cart && bagOf(cart, brand.id);
+  if (!bag?.count) return null;
   return (
-    <div className="pod-banner on-dark" role="status">
+    <div className="pod-banner on-dark">
       <div className="pod-banner__row">
         <PodLogoOnDark width={30} height={32} />
-        <div style={{ flex: 1 }}>
-          <div className="pod-banner__title">Added {added.name}</div>
+        <div style={{ flex: 1 }} role="status">
+          <div className="pod-banner__title">{added ? `Added ${added.name}` : `Your ${brand.name} bag`}</div>
           <div className="pod-banner__sub">
-            {added.cart.count} {added.cart.count === 1 ? "item" : "items"} in your cart
+            {items(bag.count)} in your {brand.name} bag
           </div>
         </div>
       </div>
-      <ButtonLink to="/cart" variant="yellow" size="md" style={{ marginTop: 12 }}>
-        View cart, {usd(added.cart.alone.subtotal_cents + added.cart.brands_cents)}
+      <ButtonLink to={`/brands/${brand.id}/bag`} variant="yellow" size="md" style={{ marginTop: 12 }}>
+        View bag, {usd(bag.total_cents)}
       </ButtonLink>
     </div>
   );
@@ -311,7 +316,7 @@ function Pick({
         )}
         {problem && <Notice>{problem}</Notice>}
         <Button variant="yellow" disabled={!pick?.in_stock || busy} onClick={add}>
-          {pick && !pick.in_stock ? "Sold out" : pick ? "Add to cart" : `Choose a ${brand.choice.toLowerCase()}`}
+          {pick && !pick.in_stock ? "Sold out" : pick ? "Add to bag" : `Choose a ${brand.choice.toLowerCase()}`}
         </Button>
         <a className="brand-out" href={p.source_url} target="_blank" rel="noreferrer">
           See it on {brand.host.replace("www.", "")}
