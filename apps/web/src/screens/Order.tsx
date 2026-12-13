@@ -143,7 +143,7 @@ export function Order() {
       </div>
       {live && !waiting && !canceled && <Tracker order={o} />}
       <div style={{ marginTop: 14 }}>
-        {live && <DetailRow label="Drop-off">{o.dropoff}</DetailRow>}
+        {live && !brand && <DetailRow label="Drop-off">{o.dropoff}</DetailRow>}
         {live && !waiting && (
           <DetailRow label={bilt ? "Paid with Bilt" : charged ? "Paid" : "Card hold"}>
             {usd(share.pay_cents)}

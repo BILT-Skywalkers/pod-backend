@@ -136,6 +136,42 @@ describe("shopping a brand", () => {
     });
     expect((await s.cart(ME)).brand_lines).toEqual(before.brand_lines);
   });
+  it("reads Gymshark's sizes, and tells Nomad's phone cases apart", () => {
+    const image = "https://cdn.example.com/a.jpg";
+    const offer = { "@type": "Offer", priceCurrency: "USD", price: 70, availability: "https://schema.org/InStock" };
+    const size = (x: string) => ({ "@type": "Product", sku: "B7", mpn: `B7-${x}`, size: x, image, offers: offer });
+    const group = {
+      "@type": "ProductGroup",
+      name: "Apex Leggings",
+      color: "teal",
+      image: [image],
+      hasVariant: [size("xs"), size("s")],
+    };
+    const gym = readProduct(
+      "gymshark",
+      { url: "https://www.gymshark.com/products/x", structured: [JSON.stringify(group)], sizes: [] },
+      "now",
+    );
+    expect(gym!.name).toBe("Apex Leggings, Teal");
+    expect(gym!.options).toMatchObject([
+      { id: "B7-xs", label: "XS", price_cents: 7000, in_stock: true },
+      { id: "B7-s", label: "S" },
+    ]);
+    const phone = {
+      "@type": "Product",
+      name: "Leather Case",
+      color: "Black",
+      image,
+      offers: [{ ...offer, sku: "N1" }],
+    };
+    const page = { url: "https://nomadgoods.com/products/x", structured: [JSON.stringify(phone)], sizes: [] };
+    const title = "Leather Case - iPhone 18 Pro - Black | NOMAD";
+    expect(readProduct("nomad", { ...page, title }, "now")).toMatchObject({
+      name: "Leather Case, iPhone 18 Pro, Black",
+      options: [{ label: "Black" }],
+    });
+    expect(readProduct("nomad", page, "now")).toBeNull(); // never sold without saying which phone it fits
+  });
   it("won't add something sold out, made up, or found by someone else", async () => {
     const v = await look({ store: "buck-mason", query: "white slub tee" });
     const url = v.products[0]!.source_url;

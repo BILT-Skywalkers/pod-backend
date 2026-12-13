@@ -48,7 +48,7 @@ export async function runPrompt(a: Adapters, job: PromptJob): Promise<PromptJob>
     const count = plan.items.length + plan.brand_items.length;
     if (!count) {
       const note = plan.not_sold.length
-        ? "Nobody here sells that yet. Try groceries, clothes from Buck Mason, or a bag or wallet from Bellroy."
+        ? "Nobody here sells that yet. Try groceries, clothes, gym wear, a bag or wallet, or a phone case."
         : "Tell me what you need, like “taco night for 4 and a slim black wallet”.";
       await agent("planner", "done", "Nothing to shop for", { stage: "done", note });
       return job;

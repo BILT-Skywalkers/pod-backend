@@ -39,6 +39,7 @@ export class LiveString implements StringClient {
       if (r.status === 401 || r.status === 403) throw new SiteRefused(`${list.url} answered ${r.status}`);
       if (!r.ok) throw new Error(`${list.url} answered ${r.status}`);
       for (const [, path] of (await r.text()).matchAll(/(\/products\/[a-z0-9-]+)["<]/g)) {
+        if (/gift-?card/.test(path!)) continue;
         const url = `https://${brand(store).host}${path}`;
         const name = path!.slice("/products/".length).replaceAll("-", " ");
         if (!found.has(url)) found.set(url, { url, title: list.label ? `${name} (${list.label})` : name });
@@ -76,6 +77,7 @@ export class LiveString implements StringClient {
           .waitFor({ state: "attached" })
           .catch(() => {});
         const read = await page.evaluate(() => ({
+          title: document.title,
           structured: [...document.querySelectorAll('script[type="application/ld+json"]')].map(
             (x) => x.textContent ?? "",
           ),

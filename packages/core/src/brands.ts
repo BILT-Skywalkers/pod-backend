@@ -4,7 +4,7 @@ import type { CartLine } from "./types.ts";
 
 /**
  * Brands whose product pages Pod may open. Each one's robots.txt allows product pages, and its terms had no rule
- * against automated visits when checked on Dec 12, 2026. Don't add one without checking both.
+ * against automated visits when checked on Dec 12 and 13, 2026. Don't add one without checking both.
  */
 export const BRANDS = [
   {
@@ -33,9 +33,43 @@ export const BRANDS = [
     choice: "Color",
     tries: ["Slim leather wallet", "Laptop sleeve", "Small everyday sling"],
   },
+  {
+    id: "gymshark",
+    name: "Gymshark",
+    host: "www.gymshark.com",
+    lists: [
+      { url: "https://www.gymshark.com/collections/all-products/womens", label: "women's" },
+      { url: "https://www.gymshark.com/collections/all-products/mens", label: "men's" },
+      { url: "https://www.gymshark.com/collections/leggings/womens", label: "women's" },
+      { url: "https://www.gymshark.com/collections/t-shirts-tops/mens", label: "men's" },
+      { url: "https://www.gymshark.com/collections/accessories", label: null },
+    ],
+    sells: "gym and running clothes: leggings, sports bras, shorts, training tops, hoodies, gym bags and water bottles",
+    category: "Fashion",
+    blurb: "Leggings, tops and gym gear",
+    choice: "Size",
+    tries: ["Black leggings", "Men's training tee", "Gym shorts"],
+  },
+  {
+    id: "nomad",
+    name: "Nomad",
+    host: "nomadgoods.com",
+    // Its sitemap starts with cases for phones from years ago, so use the pages of what's on sale.
+    lists: [
+      { url: "https://nomadgoods.com/collections/phone-cases", label: null },
+      { url: "https://nomadgoods.com/collections/power", label: null },
+      { url: "https://nomadgoods.com/collections/wallets", label: null },
+      { url: "https://nomadgoods.com/collections/bands", label: null },
+    ],
+    sells: "leather iPhone cases, USB-C chargers and cables, charging stands, Apple Watch bands and tracking cards",
+    category: "Tech",
+    blurb: "Phone cases, chargers and bands",
+    choice: "Color",
+    tries: ["iPhone 18 Pro leather case", "USB-C charger", "Apple Watch band"],
+  },
 ] as const;
 export type BrandId = (typeof BRANDS)[number]["id"];
-export const BrandIdSchema = z.enum(["buck-mason", "bellroy"]);
+export const BrandIdSchema = z.enum(["buck-mason", "bellroy", "gymshark", "nomad"]);
 export const brand = (id: BrandId) => BRANDS.find((b) => b.id === id)!;
 
 /** Where the last first look at a brand is kept, so the next member who opens it sees items at once. */
@@ -76,6 +110,7 @@ export function brandPage(text: string): { store: BrandId; url: string } | null 
 /** What the browser brings back from a product page: its own structured data, and the size buttons. */
 export interface PageData {
   url: string;
+  title?: string;
   structured: string[];
   sizes: { label: string; available: boolean }[];
 }
@@ -87,11 +122,29 @@ const Offer = z.object({
   sku: z.string().min(1).max(80),
   name: z.string().optional(),
   image: Image.optional(),
+  size: z.string().min(1).max(40).optional(),
 });
+/** Gymshark lists each size as its own product in a group, and only the part number tells the sizes apart. */
+const Group = z.object({
+  "@type": z.literal("ProductGroup"),
+  hasVariant: z
+    .array(z.looseObject({ mpn: z.string().min(1), size: z.string(), image: Image, offers: z.looseObject({}) }))
+    .min(1),
+});
+const ungroup = (json: unknown) => {
+  const g = Group.safeParse(json);
+  if (!g.success) return json;
+  return {
+    ...(json as object),
+    "@type": "Product",
+    offers: g.data.hasVariant.map((v) => ({ ...v.offers, sku: v.mpn, size: v.size, image: v.image })),
+  };
+};
 const Structured = z.object({
   "@type": z.string().regex(/^product$/i),
   name: z.string().min(1).max(160),
   image: Image,
+  color: z.string().min(1).max(40).optional(),
   offers: z.union([z.array(Offer).min(1).max(120), Offer.transform((o) => [o])]),
 });
 const https = (u: string) => /^https:\/\//.test(u);
@@ -121,9 +174,15 @@ export function readProduct(store: BrandId, page: PageData, fetched_at: string):
     } catch {
       continue;
     }
-    const r = Structured.safeParse(json);
+    const r = Structured.safeParse(ungroup(json));
     if (!r.success || !https(r.data.image)) continue;
-    const { name, image, offers } = r.data;
+    const { image, offers, color } = r.data;
+    let name = r.data.name;
+    // Nomad's data calls every phone's case the same thing. Only the page title says which phone it fits.
+    if (store === "nomad") name = (page.title ?? "").replace(/\s*\|\s*NOMAD\s*$/i, "").replaceAll(" - ", ", ");
+    // Gymshark gives each color its own page, and leaves the color out of the name.
+    if (store === "gymshark" && color) name += `, ${color[0]!.toUpperCase()}${color.slice(1)}`;
+    if (!name || new Set(offers.map((o) => o.sku)).size !== offers.length) continue;
     // Buck Mason's offers don't name their size, but its size buttons are in the same order.
     const sized = page.sizes.length === offers.length;
     const names = offers.every((o) => o.name) ? optionNames(offers.map((o) => o.name!)) : null;
@@ -132,7 +191,10 @@ export function readProduct(store: BrandId, page: PageData, fetched_at: string):
       const price_cents = decimalToCents(String(o.price));
       if (!price_cents) return null;
       const size = sized ? page.sizes[n]! : null;
-      const label = size?.label ?? (offers.length === 1 ? "One size" : names?.[n]);
+      const label =
+        size?.label ??
+        o.size?.toUpperCase() ??
+        (offers.length > 1 ? names?.[n] : store === "nomad" && color ? color : "One size");
       if (!label) return null;
       return {
         id: o.sku,

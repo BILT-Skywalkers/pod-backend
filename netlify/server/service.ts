@@ -875,7 +875,7 @@ export function createService(
         throw new ApiError(
           400,
           "bad_link",
-          `Paste a product link from ${BRANDS.map((b) => b.host.replace("www.", "")).join(" or ")}.`,
+          `Paste a product link from ${new Intl.ListFormat("en-US", { type: "disjunction" }).format(BRANDS.map((b) => b.host.replace("www.", "")))}.`,
         );
       const browsing = "store" in ask && !ask.query;
       const ready = browsing ? await store.getVisit(shelf(ask.store).user_id, ask.store) : null;

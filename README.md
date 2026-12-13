@@ -14,7 +14,7 @@ Built for eeg/hack.
 - **Pay your own share.** Whop holds your card and charges it only when the cart goes ahead. If the cart doesn't fill, the hold is released. Pay with Bilt (Bilt Checkout) is built too, but off until Bilt enables refunds.
 - **Closing a cart.** An AWS Step Functions workflow locks the cart at its deadline, charges every hold, places one order and confirms. If the order fails twice, everyone gets their money back.
 - **Ask for anything.** "Taco night for 4 and a slim wallet" goes to four agents (below). Everything they add waits in the cart for you to keep.
-- **Brands.** Buck Mason and Bellroy each have a storefront with items, prices, sizes and stock read from their own sites through a String browser. Items appear as they are read. You can also search, or paste a product link.
+- **Brands.** Buck Mason, Bellroy, Gymshark and Nomad each have a storefront with items, prices, sizes and stock read from their own sites through a String browser. Items appear as they are read. You can also search, or paste a product link.
 - **Browse carts.** See every open cart in the building by date and time and add your order to one, or pick your own day and time from a calendar.
 - **Carts with a closing time.** Starting a cart keeps it open for neighbors for two hours. Once it closes, it's ordered if it reached $35, and released if it didn't. Pod notifies everyone in the app.
 - **Savings and Orders.** What you saved, fee by fee, and each step of an order as it happens.
@@ -35,7 +35,7 @@ The Grocer and the Brand scout work at the same time. None of the agents can pay
 
 - The order to the grocery store, and grocery prices.
 - The neighbors' carts, the building deals on the Brands tab, and the partners on the Shops tab. Each brand deal links to that company's own site.
-- Pod can't order brand items. Each brand has its own bag, apart from the groceries, with a button that opens the item on the brand's site to buy it there.
+- Pod can't send orders to the brands. Each brand has its own bag and its own checkout in Pod, apart from the groceries. Payment runs in Whop's test mode, the order to the brand is simulated, and shipping isn't priced.
 
 ### Limitations
 
