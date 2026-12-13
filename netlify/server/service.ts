@@ -653,7 +653,6 @@ export function createService(
     /** The member's own receipt address. Bilt doesn't share members' emails, so they give it to Pod once. */
     async setEmail(user_id: string, email: string) {
       const m = await member(user_id);
-      if (m.demo && user_id !== DEMO_USER_ID) throw new ApiError(400, "bad_request", "Sample neighbors have no email.");
       await store.putMember({ ...m, email: email.trim().toLowerCase() });
       return { email: email.trim().toLowerCase() };
     },

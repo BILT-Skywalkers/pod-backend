@@ -67,7 +67,7 @@ describe("sign in with Bilt", () => {
       redirect_uri: "http://localhost:45454/callback",
       code_challenge_method: "S256",
       response_type: "code",
-      scope: "openid email",
+      scope: "openid",
     });
   });
 

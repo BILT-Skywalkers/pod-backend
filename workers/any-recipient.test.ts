@@ -44,4 +44,15 @@ describe("emails to anyone who signs in", () => {
     await s.makeWhole(DEMO_USER_ID, best_match!.pod_id);
     expect((a.mailer as MockMailer).sent.map((e) => e.to)).toEqual(["neighbor@example.org"]);
   });
+
+  it("lets a visitor on the public demo save their email too", async () => {
+    const a = await createAdapters(loadConfig({}));
+    const me = (await a.store.getMember(DEMO_USER_ID))!;
+    await a.store.putMember({ ...me, user_id: "guest-1", demo: true, email: undefined });
+    expect(await createService(a, null).setEmail("guest-1", "Visitor@example.org")).toEqual({
+      email: "visitor@example.org",
+    });
+  });
+
+  it("asks Bilt only for what Bilt allows", () => expect(loadConfig({}).BILT_OAUTH_SCOPE).toBe("openid"));
 });

@@ -351,11 +351,8 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters; cl
         .find(([k, e]) => k && e && keys.includes(k.toLowerCase()));
       if (pair) {
         who.email = pair[1];
-        console.log(`Bilt sign-in: using the stand-in email for "${pair[0]}" from BILT_MOCK_EMAILS`);
-      } else
-        console.log(
-          `Bilt sign-in: no BILT_MOCK_EMAILS entry for this account. Add: ${who.sub}=their@email (Bilt name: "${biltName}")`,
-        );
+        console.log("Bilt sign-in: using a stand-in email from BILT_MOCK_EMAILS");
+      } else console.log(`Bilt sign-in: no BILT_MOCK_EMAILS entry for this account. Add: ${who.sub}=their@email`);
     }
 
     const user_id = `bilt-${who.sub}`;

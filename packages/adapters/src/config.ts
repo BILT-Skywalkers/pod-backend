@@ -63,12 +63,12 @@ export const ConfigSchema = z.object({
   /** Testing: send every order email here (and to the sample resident, who has no address of their own). */
   EMAIL_TO_OVERRIDE: opt,
   /**
-   * Stand-in until Bilt shares members' emails: "Bilt name=email" pairs separated by ";", matched to the name Bilt
-   * gives at sign-in. Used only when Bilt sent no email. Testing and demos only.
+   * Stand-in until Bilt shares members' emails: "BiltUserId=email" pairs separated by ";" (the Bilt name works
+   * too). Used only when Bilt sent no email. Testing and demos only.
    */
   BILT_MOCK_EMAILS: opt,
-  /** What Pod asks Bilt for at sign-in: the member's email too, so order emails reach them. */
-  BILT_OAUTH_SCOPE: z.string().default("openid email"),
+  /** What Pod asks Bilt for at sign-in. Bilt refuses "openid email" for our client, and then nobody can sign in. */
+  BILT_OAUTH_SCOPE: z.string().default("openid"),
   SESSION_SECRET: opt,
   BUILDING_HASH_PEPPER: opt,
   DEMO_CLOCK: z.enum(["on", "off"]).default("on"),

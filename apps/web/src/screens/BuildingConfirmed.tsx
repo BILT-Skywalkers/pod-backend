@@ -9,7 +9,7 @@ import { useApi } from "../lib/useApi.ts";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const CAN_SEE = ["Your building and unit", "Your name"];
+const CAN_SEE = ["Your building and unit", "Your name, and your email if Bilt shares it"];
 const NEVER_SEES = ["Your rent amount or payment history", "Your Bilt password", "Who your neighbors are"];
 
 export function BuildingConfirmed() {
