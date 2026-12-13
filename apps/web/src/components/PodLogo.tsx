@@ -37,11 +37,6 @@ export function PodLogo({
   );
 }
 
-/** Logo on dark surfaces: white rings, yellow fill. */
-export function PodLogoOnDark({ width, height }: { width: number; height: number }) {
-  return <PodLogo width={width} height={height} ink="#FFFFFF" fill="#FFD60A" />;
-}
-
 /** The o of Pod on its own, with the rings beside it crossing through. Used on the AI shopper button. */
 export function PodO({ size = 38 }: { size?: number }) {
   return (

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, type Cart, type Prompt } from "../lib/api.ts";
 import { usePrompt } from "../lib/live.ts";
 import { Link } from "react-router-dom";
-import { ChevronRight, Close } from "./Icon.tsx";
+import { dictate } from "../lib/dictate.ts";
+import { ChevronRight, Close, Mic } from "./Icon.tsx";
 import { PodLogo, PodO } from "./PodLogo.tsx";
 
 const AGENT: Record<Prompt["agents"][number]["id"], string> = {
@@ -19,6 +20,7 @@ function PromptBar({ onDone, onBusy }: { onDone: () => void; onBusy: (busy: bool
   const [text, setText] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [cart, setCart] = useState<Cart | null>(null);
+  const [listening, setListening] = useState(false);
   const bags = new Map(cart?.brand_lines.filter((l) => l.state === "review").map((l) => [l.store, l.store_name]));
   const {
     current: p,
@@ -60,8 +62,25 @@ function PromptBar({ onDone, onBusy }: { onDone: () => void; onBusy: (busy: bool
           maxLength={500}
           disabled={busy}
           aria-label="Tell Pod what you need"
-          placeholder="Try: taco night and a slim wallet"
+          placeholder={listening ? "Listening…" : "Try: taco night and a slim wallet"}
         />
+        {dictate && (
+          <button
+            type="button"
+            className={`prompt__mic ${listening ? "is-on" : ""}`}
+            aria-label={listening ? "Listening" : "Say it instead"}
+            disabled={busy || listening}
+            onClick={() => {
+              setProblem(null);
+              setListening(true);
+              dictate!()
+                .then(setText, (e: Error) => setProblem(e.message))
+                .finally(() => setListening(false));
+            }}
+          >
+            <Mic />
+          </button>
+        )}
         <button type="submit" aria-label="Add these to my cart" disabled={busy || !text.trim()}>
           <ChevronRight size={18} color="#111111" />
         </button>
@@ -133,18 +152,32 @@ export function AiShopper({ raised, onDone }: { raised: boolean; onDone: () => v
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
+  // The label tucks away once the page scrolls, so it never covers the groceries.
+  const [small, setSmall] = useState(false);
+  useEffect(() => {
+    const page = button.current?.closest(".screen")?.querySelector("main");
+    const onScroll = () => setSmall(page!.scrollTop > 24);
+    page?.addEventListener("scroll", onScroll, { passive: true });
+    return () => page?.removeEventListener("scroll", onScroll);
+  }, []);
   const status = busy ? "Shopping…" : ready ? "Ready to review" : null;
   return (
     <>
       <button
         ref={button}
         type="button"
-        className={`ai-shopper ${raised ? "is-raised" : ""} ${status ? "is-talking" : ""}`}
+        className={`ai-shopper ${raised ? "is-raised" : ""} ${status ? "is-talking" : small ? "is-small" : ""}`}
         aria-label={status ? `AI shopper, ${status}` : "AI shopper"}
         onClick={() => setOpen(true)}
       >
         <PodO size={38} />
-        <span className="ai-shopper__label">{status ?? "AI shopper"}</span>
+        <span className="ai-shopper__label">
+          {status ?? (
+            <>
+              AI shopper <Mic />
+            </>
+          )}
+        </span>
       </button>
       <div
         ref={sheet}

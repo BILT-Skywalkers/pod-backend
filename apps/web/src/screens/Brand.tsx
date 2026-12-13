@@ -1,10 +1,9 @@
 /* 7 Shop a brand: items read from the brand's own site, ready to add to that brand's bag */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { bagOf, items } from "../components/Bag.tsx";
-import { ChevronRight, Close } from "../components/Icon.tsx";
-import { PodLogoOnDark } from "../components/PodLogo.tsx";
+import { Bag as BagIcon, ChevronRight, Close, Lock, More } from "../components/Icon.tsx";
 import { Loading, Notice } from "../components/Status.tsx";
 import { Button, ButtonLink, Chip, Screen, TopBar } from "../components/ui.tsx";
 import { api, type Brand as BrandInfo, type Cart, type Visit } from "../lib/api.ts";
@@ -64,7 +63,7 @@ function Store({ brand, brands }: { brand: BrandInfo; brands: BrandInfo[] }) {
 
   return (
     <Screen label={brand.name} className="scr--pad brand-store" overlay={<BagBanner brand={brand} added={added} />}>
-      <TopBar back="/brands" backLabel="Back to brands" title={brand.name} />
+      <BrandBar brand={brand} />
       <BrandHero brand={brand} />
       <form
         className="prompt__form brand-ask"
@@ -122,27 +121,79 @@ export function BrandHero({ brand }: { brand: BrandInfo }) {
   );
 }
 
-/** This brand's own bag, once something is in it. */
+/** The top of the in-app browser. */
+export function BrandBar({ brand }: { brand: BrandInfo }) {
+  return (
+    <div className="brand-bar">
+      <Link to="/brands" className="icon-btn" aria-label="Back to brands">
+        <Close />
+      </Link>
+      <div>
+        <strong>{brand.name}</strong>
+        <span>
+          <Lock /> {brand.host.replace("www.", "")}
+        </span>
+      </div>
+      <a
+        href={`https://${brand.host}`}
+        target="_blank"
+        rel="noreferrer"
+        className="icon-btn"
+        aria-label={`Open ${brand.name}'s own site`}
+      >
+        <More />
+      </a>
+    </div>
+  );
+}
+
+/** Pod's bag for this brand: a card while you shop, and a sheet when something lands in it. */
 export function BagBanner({ brand, added }: { brand: BrandInfo; added: Added | null }) {
   const { data } = useApi<Cart>("/cart");
+  const [seen, setSeen] = useState<Added | null>(null);
   const cart = added?.cart ?? data;
-  const bag = cart && bagOf(cart, brand.id);
-  if (!bag?.count) return null;
-  return (
-    <div className="pod-banner on-dark">
-      <div className="pod-banner__row">
-        <PodLogoOnDark width={30} height={32} />
-        <div style={{ flex: 1 }} role="status">
-          <div className="pod-banner__title">{added ? `Added ${added.name}` : `Your ${brand.name} bag`}</div>
-          <div className="pod-banner__sub">
-            {items(bag.count)} in your {brand.name} bag
+  if (!cart) return null;
+  const bag = bagOf(cart, brand.id);
+  if (added && added !== seen && bag.count)
+    return (
+      <div className="found-sheet" role="status">
+        <button type="button" className="sheet__grip" aria-label="Keep shopping" onClick={() => setSeen(added)} />
+        <div className="found-sheet__row">
+          <img src={(bag.lines.find((l) => l.name === added.name) ?? bag.lines[0]!).image_url} alt="" />
+          <div>
+            <strong>Added to your bag</strong>
+            <span className="sub">
+              {items(bag.count)}, {usd(bag.total_cents)}
+            </span>
           </div>
         </div>
+        <div className="found-sheet__note">
+          <strong>{added.name}</strong>
+          Bought on its own in Pod. Your neighbors never see it.
+        </div>
+        <ButtonLink to={`/brands/${brand.id}/bag`} variant="yellow">
+          Review my bag
+        </ButtonLink>
       </div>
-      <ButtonLink to={`/brands/${brand.id}/bag`} variant="yellow" size="md" style={{ marginTop: 12 }}>
-        View bag, {usd(bag.total_cents)}
-      </ButtonLink>
-    </div>
+    );
+  const card = (
+    <>
+      <span className="bag-pill__icon">
+        <BagIcon />
+      </span>
+      <span className="bag-pill__text">
+        <strong>{bag.count ? `Your ${brand.name} bag` : `Buy ${brand.name} in Pod`}</strong>
+        {bag.count ? items(bag.count) : "Shop as usual. Pod keeps your bag."}
+      </span>
+      <span className="bag-pill__total">Bag {bag.count ? usd(bag.total_cents) : "$0"}</span>
+    </>
+  );
+  return bag.count ? (
+    <Link to={`/brands/${brand.id}/bag`} className="bag-pill">
+      {card}
+    </Link>
+  ) : (
+    <div className="bag-pill">{card}</div>
   );
 }
 

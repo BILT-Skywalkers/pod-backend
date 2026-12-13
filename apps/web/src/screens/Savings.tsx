@@ -1,4 +1,6 @@
 /* 5 Savings */
+import { Link } from "react-router-dom";
+import { ChevronLeft, ChevronRight } from "../components/Icon.tsx";
 import { Loading } from "../components/Status.tsx";
 import { Screen, TabBar } from "../components/ui.tsx";
 import type { Savings as Data } from "../lib/api.ts";
@@ -21,14 +23,18 @@ export function Savings() {
   const parts = [
     { label: "Small order fees", cents: s.small_order_skipped_cents, color: "ink" },
     { label: "Delivery fees", cents: s.delivery_skipped_cents, color: "yellow" },
-    { label: "Store offer discounts", cents: s.offers_cents, color: "green" },
+    { label: "Resident discounts", cents: s.offers_cents, color: "green" },
   ];
   return (
     <Screen label="Savings" className="savings" overlay={<TabBar />}>
       <h1 className="t1">Savings</h1>
       <section className="savings-hero">
         <div className="savings-hero__top">
-          <span className="savings-hero__month">{s.month}</span>
+          <span className="savings-hero__month">
+            <ChevronLeft size={13} color="#BDBDBD" />
+            {s.month.slice(0, 3)}
+            <ChevronRight size={13} color="#BDBDBD" />
+          </span>
           <span>
             {s.carts} {s.carts === 1 ? "cart" : "carts"}
           </span>
@@ -44,7 +50,7 @@ export function Savings() {
         >
           {s.weeks.map((w) => (
             <div key={w.label} className={`week-chart__col ${w.current ? "is-current" : ""}`}>
-              <span className="week-chart__amount">{w.cents > 0 && usd(w.cents)}</span>
+              <span className="week-chart__amount">{w.cents > 0 && usdWhole(w.cents)}</span>
               <span
                 className={`week-chart__bar ${w.cents ? "" : "is-empty"}`}
                 style={{ height: Math.max(4, Math.round((62 * w.cents) / max)) }}
@@ -89,7 +95,12 @@ export function Savings() {
         ))}
       </ul>
 
-      <h2 className="t2 savings__section">Recent</h2>
+      <div className="section-head">
+        <h2 className="t2">Recent</h2>
+        <Link to="/orders" className="shop__see-all">
+          See all
+        </Link>
+      </div>
       {!s.recent.length && <p className="sub">Your first shared cart will show up here.</p>}
       {s.recent.map((r) => (
         <div key={r.at} className="recent-row">
@@ -99,9 +110,9 @@ export function Savings() {
           </span>
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 15, fontWeight: 600 }}>{r.label}</div>
-            <div className="sub">{r.status === "pending" ? "Pending until the cart closes" : "Saved"}</div>
+            <div className="sub">{r.status === "pending" ? "Pending until the cart closes" : "Ordered"}</div>
           </div>
-          <span className={r.status === "pending" ? "muted" : "saved"} style={{ fontSize: 15, fontWeight: 700 }}>
+          <span className="saved" style={{ fontSize: 15, fontWeight: 700 }}>
             {usd(r.saved_cents)}
           </span>
         </div>

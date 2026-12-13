@@ -8,7 +8,7 @@ import { Loading, Notice } from "../components/Status.tsx";
 import { TrackerBars } from "../components/Tracker.tsx";
 import { Screen, TabBar } from "../components/ui.tsx";
 import { api, type Cart, type MyPods, type Savings } from "../lib/api.ts";
-import { day, usd } from "../lib/format.ts";
+import { day, timeOf, usd } from "../lib/format.ts";
 import { useApi } from "../lib/useApi.ts";
 
 type Mine = MyPods["pods"][number];
@@ -43,24 +43,35 @@ function Thumb({ order }: { order: Mine }) {
   );
 }
 
-function Active({ order }: { order: Mine }) {
+function Active({ order, building }: { order: Mine; building?: string }) {
   const { pod, share } = order;
   const placed = pod.status === "CONFIRMED";
   const state = (share.paid_with === "bilt" ? BILT_STATE : STATE)[share.state];
-  const minimum =
-    pod.minimum_cents === 0 ? "" : pod.needed_cents ? `. ${usd(pod.needed_cents)} to go` : ". Minimum reached";
+  const until = timeOf(pod.closes_at, (Date.parse(pod.closes_at) - Date.now()) / 1000);
+  const joining = pod.minimum_cents > 0 && pod.status === "OPEN" && share.state === "HELD";
+  const status = placed
+    ? isBrand(order)
+      ? "Ordered. Demo order, nothing ships"
+      : "Ordered"
+    : joining
+      ? pod.needed_cents
+        ? `${usd(pod.needed_cents)} to go. Neighbors can join until ${until}.`
+        : `Minimum reached. Neighbors can join until ${until}.`
+      : state;
   return (
     <Link to={`/orders/${pod.pod_id}`} className="order-card">
       <span className="order-card__top">
         <span className="order-card__source">
-          {isBrand(order) ? "Brand order" : pod.minimum_cents ? "Building cart" : "On your own"}
+          {isBrand(order)
+            ? "Brand order"
+            : pod.minimum_cents
+              ? `Building cart${building ? `, ${building}` : ""}`
+              : "On your own"}
           <ChevronRight color="#111111" />
         </span>
         <strong className="order-card__window">{isBrand(order) ? pod.label : pod.window}</strong>
-        <span className="order-card__status">
-          {placed ? (isBrand(order) ? "Ordered. Demo order, nothing ships" : "Ordered") : `${state}${minimum}`}
-        </span>
-        <TrackerBars pod={pod} share={share} />
+        <span className="order-card__status">{status}</span>
+        <TrackerBars pod={pod} share={share} brand={isBrand(order)} />
       </span>
       <span className="order-card__bottom">
         <Thumb order={order} />
@@ -124,12 +135,19 @@ export function Orders() {
                 </p>
               )}
               {active.map((o) => (
-                <Active key={o.pod.pod_id} order={o} />
+                <Active key={o.pod.pod_id} order={o} building={savings?.building?.name} />
               ))}
               {cart && <BagRows cart={cart} />}
             </>
           )}
-          {tab === "active" && <h2 className="t2 orders__past">Past orders</h2>}
+          {tab === "active" && (
+            <div className="section-head">
+              <h2 className="t2">Past orders</h2>
+              <button type="button" className="shop__see-all" onClick={() => setTab("past")}>
+                See all
+              </button>
+            </div>
+          )}
           {problem && <Notice>{problem}</Notice>}
           {!past.length && !earlier.length && <p className="sub">Nothing here yet.</p>}
           {past.map((o) => (

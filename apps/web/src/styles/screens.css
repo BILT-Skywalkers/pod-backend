@@ -854,21 +854,6 @@
   cursor: pointer;
 }
 
-.store-toast {
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 96px;
-  z-index: 6;
-  border-radius: 12px;
-  background: var(--pod-paper);
-  border: 1px solid var(--pod-line);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
-  padding: 12px 14px;
-  font-size: 14px;
-  line-height: 1.4;
-}
-
 /* Brand cards say which are live and which are samples. */
 .brand-card__art {
   position: relative;

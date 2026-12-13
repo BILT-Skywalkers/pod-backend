@@ -11,62 +11,64 @@ type Step = {
   done: boolean;
   countdown?: boolean;
 };
-type Progress = Pick<Order, "pod" | "share" | "kind" | "brand" | "closes_in_s">;
+type Progress = Pick<Order, "pod" | "share" | "kind" | "closes_in_s"> & { brand: unknown };
 
-/** Every step comes from the server. Delivery is only a plan: the store doesn't report it back, so it's never "done". */
-export function steps({ pod, share, kind, brand, closes_in_s }: Progress): Step[] {
+/**
+ * Every finished step comes from the server. The last two are only the plan: the store doesn't report deliveries back,
+ * so they're never shown as done.
+ */
+export function steps({ pod, share, kind, brand, closes_in_s }: Progress, dropoff = "your building"): Step[] {
   const bilt = share.paid_with === "bilt";
-  const charged = share.state === "CHARGED" || share.state === "PARTLY_REFUNDED";
+  const charged = bilt || share.state === "CHARGED" || share.state === "PARTLY_REFUNDED";
   const ordered = pod.status === "ORDERED" || pod.status === "CONFIRMED";
   const full = pod.needed_cents === 0;
   const open = pod.status === "OPEN";
-  const all: (Step | false)[] = [
-    {
-      name: bilt ? "Paid with Bilt" : "Card held",
-      short: bilt ? "Paid" : "Held",
-      note: usd(share.pay_cents),
-      done: true,
-    },
-    kind === "shared" && {
-      name: `${usd(pod.minimum_cents)} minimum`,
-      short: "Minimum",
-      note: !full
-        ? `${usd(pod.needed_cents)} to go`
-        : open
-          ? `Now ${usd(pod.total_cents)}, still open to join`
-          : `Closed at ${usd(pod.total_cents)}`,
-      done: full,
-    },
-    !bilt && {
-      name: "Card charged",
-      short: "Charged",
-      note: charged
-        ? usd(share.pay_cents)
-        : !open
-          ? "Charging now"
-          : kind === "shared"
-            ? `${timeOf(pod.closes_at, closes_in_s)}, at closing`
-            : "When your order is placed",
-      done: charged,
-      countdown: open && kind === "shared",
-    },
+  const pay = usd(share.pay_cents);
+  const closing = timeOf(pod.closes_at, closes_in_s);
+  const delivery: Step[] = brand
+    ? [{ name: "Shipping", note: "Nothing ships in this demo", done: false }]
+    : [
+        { name: "Out for delivery", note: `Planned with Gopuff, ${pod.window}`, done: false },
+        { name: "Dropped at your building", short: "Dropped", note: dropoff, done: false },
+      ];
+  if (kind === "shared")
+    return [
+      { name: "Joined the cart", short: "Joined", note: `${pay} ${bilt ? "paid with Bilt" : "held"}`, done: true },
+      {
+        name: "Minimum reached",
+        short: full ? "Minimum hit" : "Minimum",
+        note: !full
+          ? `${usd(pod.needed_cents)} to go of ${usd(pod.minimum_cents)}`
+          : `${usd(pod.total_cents)}${open ? " so far" : ""}, past the ${usd(pod.minimum_cents)} minimum`,
+        done: full,
+      },
+      {
+        name: "Cart locks",
+        short: open ? `Locks ${closing.replace(":00", "")}` : "Locked",
+        note: ordered
+          ? `${charged ? `${pay} ${bilt ? "paid" : "charged"}, one` : "One"} order placed for the building`
+          : open
+            ? `${closing}, neighbors can join until then`
+            : charged
+              ? "Paid, placing the order"
+              : "Charging your card and placing the order",
+        done: ordered,
+        countdown: open,
+      },
+      ...delivery,
+    ];
+  return [
+    { name: bilt ? "Paid with Bilt" : "Card held", short: bilt ? "Paid" : "Held", note: pay, done: true },
     {
       name: "Order placed",
       short: "Ordered",
       note: ordered
-        ? brand
-          ? "Simulated for this demo"
-          : kind === "shared"
-            ? "One order for the building"
-            : "Your own order"
-        : "Right after payment",
+        ? `${charged ? `${pay} ${bilt ? "paid" : "charged"}. ` : ""}${brand ? "Simulated for this demo" : "Your own order"}`
+        : `In a moment${bilt ? "" : ", when your card is charged"}`,
       done: ordered,
     },
-    brand
-      ? { name: "Shipping", note: "Nothing ships in this demo", done: false }
-      : { name: "Delivery", note: pod.window, done: false },
+    ...delivery,
   ];
-  return all.filter((x) => x !== false);
 }
 
 /** Counts down between refreshes. The server sends the seconds, so the phone's clock doesn't matter. */
@@ -87,7 +89,7 @@ function Countdown({ seconds }: { seconds: number }) {
 }
 
 export function Tracker({ order }: { order: Order }) {
-  const all = steps(order);
+  const all = steps(order, order.dropoff);
   // Nothing ships for a brand order, so its last step never looks under way.
   const next = order.brand && order.pod.status === "CONFIRMED" ? -1 : all.findIndex((s) => !s.done);
   return (
@@ -117,9 +119,10 @@ export function Tracker({ order }: { order: Order }) {
 }
 
 /** The same steps as a row of bars, for the Orders tab. */
-export function TrackerBars({ pod, share }: Pick<Order, "pod" | "share">) {
+export function TrackerBars({ pod, share, brand }: Pick<Order, "pod" | "share"> & { brand: boolean }) {
   const kind = pod.minimum_cents > 0 ? "shared" : "alone";
-  const all = steps({ pod, share, kind, brand: null, closes_in_s: 0 }).filter((s) => s.short);
+  const closes_in_s = Math.max(0, (Date.parse(pod.closes_at) - Date.now()) / 1000);
+  const all = steps({ pod, share, kind, brand, closes_in_s }).filter((s) => s.short);
   const next = all.findIndex((s) => !s.done);
   const state = (i: number) => (all[i]!.done ? "is-done" : i === next ? "is-current" : "is-upcoming");
   return (

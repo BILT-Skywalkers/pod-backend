@@ -1,7 +1,8 @@
 /* 1 Shop (Home tab) */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronRight, Search } from "../components/Icon.tsx";
+import { ChevronDown, ChevronRight, Search } from "../components/Icon.tsx";
+import { InfoSheet } from "../components/InfoSheet.tsx";
 import { PodLogo } from "../components/PodLogo.tsx";
 import { Photo, tint } from "../components/Product.tsx";
 import { AiShopper } from "../components/PromptBar.tsx";
@@ -24,6 +25,7 @@ const CATEGORY_PHOTO: Record<string, string> = {
 
 export function Shop() {
   const { data: home, setData, error, load } = useApi<Home>("/home", 15_000);
+  const [address, setAddress] = useState(false);
   const [q, setQ] = useState("");
   const [category, setCategory] = useState<string | null>(null);
   const [all, setAll] = useState(false);
@@ -126,19 +128,28 @@ export function Shop() {
             </Link>
           )}
           <TabBar />
+          {address && (
+            <InfoSheet title="Your address" onClose={() => setAddress(false)}>
+              <p>
+                {home.building}, {home.unit}.{" "}
+                {home.demo_account ? "This is the sample building." : "It comes from your Bilt lease."} Pod only shows
+                carts from your own building, so it can't be changed here.
+              </p>
+            </InfoSheet>
+          )}
           <AiShopper raised={home.cart.count > 0} onDone={() => void load()} />
         </>
       }
     >
       <div className="shop__head">
-        <div className="deliver-to" style={{ cursor: "default" }}>
+        <button type="button" className="deliver-to" onClick={() => setAddress(true)}>
           <span className="sub" style={{ fontSize: 12 }}>
             Deliver to
           </span>
           <span className="deliver-to__address">
-            {home.building}, {home.unit}
+            {home.building}, {home.unit} <ChevronDown />
           </span>
-        </div>
+        </button>
         <PodLogo width={40} height={42} fill="#FFD60A" />
       </div>
 

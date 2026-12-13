@@ -10,8 +10,6 @@ import { closes, usd } from "../lib/format.ts";
 import { useLivePods } from "../lib/live.ts";
 import { useApi } from "../lib/useApi.ts";
 
-const stay = (min: number) => (min % 60 ? `${min} minutes` : min === 60 ? "1 hour" : `${min / 60} hours`);
-
 export function MakeAWhole() {
   const { data: m, error, load } = useApi<Matches>("/cart/matches", 5_000);
   useLivePods(m ? [m.best_match, ...m.open_carts].flatMap((o) => o?.pod_id ?? []) : [], load);
@@ -38,7 +36,7 @@ export function MakeAWhole() {
       body,
       amount_cents,
       detail,
-      title: `Your ${usd(m.cart_subtotal_cents)} order`,
+      title: b ? `Your groceries, ${b.building}` : "Your groceries",
       was_cents: m.alone.total_cents,
     });
   };
@@ -62,12 +60,11 @@ export function MakeAWhole() {
   return (
     <Screen label="Make a whole" className="scr--pad" overlay={sheet}>
       <TopBar back="/cart" backLabel="Back to cart" title="Make a whole" />
-      <div style={{ marginTop: 8, fontSize: 15, color: "#6B6B6B" }}>
-        Your order is {usd(m.cart_subtotal_cents)}.{" "}
-        {b
-          ? "These carts nearby can take it and drop your fees."
-          : "No open cart fits right now, so pick a time and start one."}
-      </div>
+      {!b && (
+        <div style={{ marginTop: 8, fontSize: 15, color: "#6B6B6B" }}>
+          No open cart fits right now, so pick a time and start one.
+        </div>
+      )}
       {problem && (
         <div style={{ marginTop: 12 }}>
           <Notice>{problem}</Notice>
@@ -136,9 +133,7 @@ export function MakeAWhole() {
           </span>
           <strong>Browse other carts</strong>
           <span>
-            {m.browse.carts.length
-              ? `${m.browse.carts.length} open in your building. Save up to ${usd(m.browse.saved_up_to_cents)}`
-              : "Pick a date and time that suits you"}
+            {m.browse.carts.length ? "Join other carts from your building" : "Pick a date and time that suits you"}
           </span>
         </Link>
         {m.new_cart.choices.length > 0 && (
@@ -147,11 +142,7 @@ export function MakeAWhole() {
               <Plus />
             </span>
             <strong>Start a new cart</strong>
-            <span>
-              {m.new_cart.closes_when_full
-                ? `Ordered soon after it reaches $35.00, within ${stay(m.new_cart.open_minutes)}`
-                : `Neighbors can join for ${stay(m.new_cart.open_minutes)}`}
-            </span>
+            <span>Set your time, neighbors join in</span>
           </button>
         )}
       </div>

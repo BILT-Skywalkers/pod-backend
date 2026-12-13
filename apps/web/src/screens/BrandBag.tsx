@@ -40,7 +40,7 @@ export function BrandBag() {
 
   return (
     <Screen label={`Your ${brand.name} bag`} className="scr--pad" overlay={sheet}>
-      <TopBar back={`/brands/${id}`} backLabel={`Back to ${brand.name}`} title={`${brand.name} bag`} />
+      <TopBar back={`/brands/${id}`} backLabel={`Back to ${brand.name}`} title={`Your ${brand.name} bag`} />
       {!bag.count ? (
         <div className="cart-empty">
           <div className="t2">Your {brand.name} bag is empty</div>
@@ -50,6 +50,7 @@ export function BrandBag() {
         </div>
       ) : (
         <>
+          <p className="sub bag-from">Picked from {site}</p>
           {bag.lines.map((l) => (
             <div key={l.product_id} className="bag-line">
               <div className="cart-line">
@@ -106,15 +107,21 @@ export function BrandBag() {
             </div>
           ))}
           <div className="totals">
-            <KeyValueRow label="Items" value={usd(bag.total_cents)} />
+            <KeyValueRow label="Bag" value={usd(bag.total_cents)} />
             <KeyValueRow muted label="Sales tax" value={usd(price?.tax_cents ?? 0)} />
             <KeyValueRow muted label="Shipping" value="Not in this demo" />
             <KeyValueRow total label="Total" value={usd(price?.total_cents ?? bag.total_cents)} />
           </div>
-          <p className="sub" style={{ margin: "10px 0 0", lineHeight: 1.45 }}>
-            Bought on its own, not with your building's groceries. This is a demo checkout: payment is in test mode, and{" "}
-            {brand.name} doesn't receive the order.
-          </p>
+          <div className="bag-note">
+            <div>
+              <strong>Bought on its own</strong>
+              <span className="sub">{site}</span>
+            </div>
+            <p>
+              This bag isn't part of your building's groceries, and neighbors never see it. This is a demo checkout:
+              payment is in test mode, and {brand.name} doesn't receive the order.
+            </p>
+          </div>
           {problem && <Notice>{problem}</Notice>}
           {price && !price.ready && (
             <Notice>Check each item, and choose its {brand.choice.toLowerCase()}, first.</Notice>
@@ -137,9 +144,9 @@ export function BrandBag() {
             >
               {busy ? "One moment…" : `Buy with Pod, ${usd(price?.total_cents ?? 0)}`}
             </Button>
-            <ButtonLink to={`/brands/${id}`} variant="outline">
-              Keep shopping {brand.name}
-            </ButtonLink>
+            <a href={`https://${brand.host}`} target="_blank" rel="noreferrer" className="btn btn--outline">
+              Check out alone on {site}
+            </a>
           </ActionStack>
         </>
       )}

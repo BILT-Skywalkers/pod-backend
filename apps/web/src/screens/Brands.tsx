@@ -117,13 +117,13 @@ function Feature({ deal }: { deal: BrandDeal }) {
       <span className="feature-card__body">
         <span className="feature-card__label">Closest to unlocking (sample)</span>
         <strong>
-          {deal.name}: {deal.offer.toLowerCase()}
+          {deal.name} {deal.offer.replace(/ at \$\d+$/, "").toLowerCase()}
         </strong>
         <span className="feature-card__line">{need} and the whole building gets it.</span>
         <ProgressBar percent={pct} height={6} style={{ background: "rgba(17, 17, 17, 0.15)" }} />
         <span className="feature-card__count">{progress}</span>
       </span>
-      {deal.image && <img src={deal.image} alt="" />}
+      {(deal.poster ?? deal.image) && <img src={deal.poster ?? deal.image} alt="" />}
     </a>
   );
 }
@@ -137,6 +137,8 @@ export function Brands() {
   const live = (data?.brands ?? []).filter((b) => inCat(b.category));
   const deals = BRAND_DEALS.filter((d) => inCat(d.category));
   const closest = [...deals].sort((a, b) => dealNumbers(b).pct - dealNumbers(a).pct)[0];
+
+  const others = deals.filter((d) => d !== closest);
 
   return (
     <Screen label="Brands" className="brands" overlay={<TabBar />}>
@@ -159,6 +161,19 @@ export function Brands() {
         </div>
       )}
       {closest && <Feature deal={closest} />}
+      {others.length > 0 && (
+        <>
+          <div className="brands__section">
+            <h2 className="t2">All deals</h2>
+            <span className="sub">Samples</span>
+          </div>
+          <div className="brand-grid">
+            {others.map((d) => (
+              <DealCard key={d.id} deal={d} saved={saved.includes(d.id)} onSave={() => toggle(d.id)} />
+            ))}
+          </div>
+        </>
+      )}
       {!data && (
         <div style={{ padding: "14px 12px 0" }}>
           <Loading error={error} retry={load} />
@@ -168,24 +183,11 @@ export function Brands() {
         <>
           <div className="brands__section">
             <h2 className="t2">Shop now</h2>
-            <span className="sub">Prices from their own sites</span>
+            <span className="sub">Buy in Pod</span>
           </div>
           <div className="brand-grid">
             {live.map((b) => (
               <ShopCard key={b.id} brand={b} />
-            ))}
-          </div>
-        </>
-      )}
-      {deals.length > 0 && (
-        <>
-          <div className="brands__section">
-            <h2 className="t2">All deals</h2>
-            <span className="sub">Samples, not live offers</span>
-          </div>
-          <div className="brand-grid">
-            {deals.map((d) => (
-              <DealCard key={d.id} deal={d} saved={saved.includes(d.id)} onSave={() => toggle(d.id)} />
             ))}
           </div>
         </>

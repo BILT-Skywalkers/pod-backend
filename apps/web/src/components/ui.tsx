@@ -160,7 +160,7 @@ export function TabBar() {
         <NavLink key={to} to={to} className={({ isActive }) => `tabbar__item ${isActive ? "is-active" : ""}`}>
           {({ isActive }) => (
             <>
-              <Icon strokeWidth={isActive ? 2.1 : 1.7} />
+              <Icon on={isActive} />
               {label}
             </>
           )}

@@ -49,9 +49,6 @@ export function Cart() {
         </div>
       ) : (
         <>
-          <div style={{ marginTop: 4, fontSize: 13, color: "#6B6B6B" }}>
-            {cart.count} {cart.count === 1 ? "item" : "items"} from {cart.store}
-          </div>
           <div>
             {cart.lines.map((l) => (
               <div key={l.product_id} className="cart-line">
@@ -105,7 +102,7 @@ export function Cart() {
               </strong>
               <span>
                 {save_cents > 0
-                  ? `Join your neighbors and save up to ${usd(save_cents)}.`
+                  ? `Join your neighbors and drop up to ${usd(save_cents)} in fees.`
                   : "Join a cart your neighbors already started."}
               </span>
             </div>
