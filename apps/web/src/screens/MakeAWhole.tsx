@@ -3,7 +3,6 @@ import { useState } from "react";
 import { Calendar, FillRing, Plus } from "../components/Icon.tsx";
 import { usePay } from "../components/Pay.tsx";
 import { Loading, Notice } from "../components/Status.tsx";
-import { StoreCheck } from "../components/StoreCheck.tsx";
 import { Button, Chip, OptionRow, Screen, TopBar } from "../components/ui.tsx";
 import type { Matches } from "../lib/api.ts";
 import { time, usd } from "../lib/format.ts";
@@ -148,7 +147,6 @@ export function MakeAWhole() {
         />
       )}
       {times("new", m.new_cart.choices)}
-      <StoreCheck />
     </Screen>
   );
 }

@@ -50,8 +50,9 @@ await check(
   "savings",
   async () => `${(await json("/savings", z.object({ saved_cents: z.number() }))).saved_cents} cents`,
 );
-await check("price check", async () => {
-  await get("/api/price-check");
+await check("brands", async () => {
+  const { brands } = await json("/brands", z.object({ brands: z.array(z.object({ name: z.string() })).min(1) }));
+  return brands.map((b) => b.name).join(", ");
 });
 await check("card payments", async () => {
   const p = await json("/payments/config", z.object({ mode: z.string(), environment: z.string().optional() }));

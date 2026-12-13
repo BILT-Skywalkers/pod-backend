@@ -1,12 +1,13 @@
 import { chromium } from "playwright-core";
 import { z } from "zod";
-import { SiteRefused, parseListings, parseTerms, type StoreVisit, type StringClient } from "./index.ts";
+import { brand, brandPage, type BrandId } from "../../../core/src/index.ts";
+import { SiteRefused, type ProductPage, type StringClient } from "./index.ts";
 
-// Only the scrape worker imports this file, so Playwright never reaches the web server's bundle.
+// Only the workers import this file, so Playwright never reaches the web server's bundle.
 const API = "https://browser.usestring.ai/v1";
-const SITE = "https://www.mercato.com";
-const STORE = { name: "East Village Farm & Grocery", path: "/shop/east-village-farm-grocery" };
 const Session = z.object({ id: z.string(), cdpUrl: z.string(), watchUrl: z.string() });
+const pages = new Map<BrandId, { at: number; urls: ProductPage[] }>();
+const FRESH_MS = 6 * 60 * 60_000;
 
 export class LiveString implements StringClient {
   readonly mode = "live" as const;
@@ -29,65 +30,68 @@ export class LiveString implements StringClient {
     return r.status === 204 ? null : r.json();
   }
 
-  /** Walks the store the way a shopper would: ZIP code first, then one search at a time. Never adds to a cart. */
-  async visitStore(...[i, watching, searching]: Parameters<StringClient["visitStore"]>): Promise<StoreVisit> {
+  async productPages(store: BrandId) {
+    const known = pages.get(store);
+    if (known && Date.now() - known.at < FRESH_MS) return known.urls;
+    const found = new Map<string, ProductPage>();
+    for (const list of brand(store).lists) {
+      const r = await fetch(list.url, { signal: AbortSignal.timeout(15_000) });
+      if (r.status === 401 || r.status === 403) throw new SiteRefused(`${list.url} answered ${r.status}`);
+      if (!r.ok) throw new Error(`${list.url} answered ${r.status}`);
+      for (const [, path] of (await r.text()).matchAll(/(\/products\/[a-z0-9-]+)["<]/g)) {
+        const url = `https://${brand(store).host}${path}`;
+        const name = path!.slice("/products/".length).replaceAll("-", " ");
+        if (!found.has(url)) found.set(url, { url, title: list.label ? `${name} (${list.label})` : name });
+      }
+    }
+    const urls = [...found.values()];
+    if (!urls.length) throw new Error(`${store} lists no products`);
+    pages.set(store, { at: Date.now(), urls });
+    return urls;
+  }
+
+  async readPages(...[store, urls, watching, enough]: Parameters<StringClient["readPages"]>) {
     const s = Session.parse(
       await this.call("POST", "/sessions", {
-        timeout: "3m",
-        record: true,
-        // If the store asks whether we're a person, we stop rather than have String answer for us.
+        timeout: "2m",
+        // If the site asks whether we're a person, we stop rather than have String answer for us.
         solve: "off",
       }),
     );
-    let visit: StoreVisit;
     try {
       await watching(s.watchUrl);
       const browser = await chromium.connectOverCDP(s.cdpUrl);
       const context = browser.contexts()[0]!;
       const page = context.pages()[0] ?? (await context.newPage());
-      page.setDefaultTimeout(20_000);
-      const open = async (url: string) => {
+      page.setDefaultTimeout(15_000);
+      await page.setViewportSize({ width: 390, height: 640 });
+      for (const url of urls) {
         const r = await page.goto(url, { waitUntil: "domcontentloaded" });
         if (r && (r.status() === 401 || r.status() === 403)) throw new SiteRefused(`${url} answered ${r.status()}`);
-      };
-      const text = () => page.locator("body").innerText();
-
-      await open(SITE);
-      const zip = page.locator("input[name=postalCode]:visible").first();
-      // The form ignores input until its script has loaded, so try again if nothing happens.
-      for (let n = 0; n < 4 && !page.url().includes("/store-results"); n++) {
-        await zip.fill(i.zip).catch(() => {});
-        await zip.press("Enter").catch(() => {});
-        await page.waitForURL("**/store-results**", { timeout: 4_000 }).catch(() => {});
+        // Sold-out products stay in the sitemap for a while, and redirects can lead off the product or the site.
+        const landed = brandPage(page.url());
+        if (!r?.ok() || landed?.store !== store) continue;
+        await page
+          .locator('script[type="application/ld+json"]')
+          .first()
+          .waitFor({ state: "attached" })
+          .catch(() => {});
+        await page.waitForTimeout(1_200); // lets the photos load for whoever is watching
+        const read = await page.evaluate(() => ({
+          structured: [...document.querySelectorAll('script[type="application/ld+json"]')].map(
+            (x) => x.textContent ?? "",
+          ),
+          // Buck Mason labels its size buttons "Select size M" or "Size M not available".
+          sizes: [...document.querySelectorAll("button[aria-label]")].flatMap((b) => {
+            const m = /^(?:Select size (.+)|Size (.+) not available)$/.exec(b.getAttribute("aria-label") ?? "");
+            return m ? [{ label: (m[1] ?? m[2])!, available: !!m[1] }] : [];
+          }),
+        }));
+        if (enough({ url: landed.url, ...read })) break;
       }
-      await page.getByText(STORE.name).first().waitFor();
-      const terms = parseTerms(await text(), STORE.name);
-
-      const results: StoreVisit["results"] = [];
-      for (const [n, search] of i.searches.entries()) {
-        await searching(n);
-        const url = `${SITE}${STORE.path}?${new URLSearchParams({ keywords: search })}`;
-        await open(url);
-        let listings = parseListings(await text(), search);
-        for (let t = 0; t < 12 && !listings.length; t++) {
-          await page.waitForTimeout(700);
-          listings = parseListings(await text(), search);
-        }
-        results.push({ url, listings });
-      }
-      visit = {
-        store_name: STORE.name,
-        store_url: SITE + STORE.path,
-        ...terms,
-        results,
-        replay_url: null,
-        demo: false,
-      };
       await browser.close();
     } finally {
       await this.call("DELETE", `/sessions/${s.id}`).catch((e) => console.error("session not ended", s.id, e));
     }
-    const link = await this.call("POST", `/sessions/${s.id}/links`, { type: "replay" }).catch(() => null);
-    return { ...visit, replay_url: z.object({ url: z.string() }).safeParse(link).data?.url ?? null };
   }
 }

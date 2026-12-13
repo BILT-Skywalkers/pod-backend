@@ -1,7 +1,4 @@
-/*
- * Brands preview. Groceries, carts, card holds and savings come from the API;
- * brand deals have no backend yet, so these are samples and the screens say so.
- */
+/* Sample building deals: what pooling a brand order could look like. The screen labels them as samples. */
 import type { ArtKey } from "../components/Art.tsx";
 
 /* ---------- Brand deals ---------- */
@@ -25,17 +22,6 @@ export type BrandDeal = {
 export const BRAND_CATEGORIES: ("All" | BrandCategory)[] = ["All", "Fashion", "Beauty", "Going out", "Tech"];
 
 export const BRAND_DEALS: BrandDeal[] = [
-  {
-    id: "zara",
-    name: "Zara",
-    category: "Fashion",
-    offer: "Free shipping on $50+",
-    kind: "spend",
-    building: 0,
-    goal: 50,
-    art: "knit",
-    tint: "#F8E6E3",
-  },
   {
     id: "sephora",
     name: "Sephora",
@@ -106,29 +92,3 @@ export const BRAND_DEALS: BrandDeal[] = [
     tint: "#ECE6F8",
   },
 ];
-
-/* ---------- Zara bag (brand flow demo) ---------- */
-export const ZARA = {
-  name: "Zara",
-  domain: "zara.com",
-  productUrl: "zara.com",
-  cartUrl: "zara.com/us/en/shop/cart",
-  shareLink: "zara.com/us/en/shop/cart?share=7Q2K",
-  offer: "Free shipping on $50+",
-  goal: 5000,
-  shippingAlone: 495,
-  closes: "Tomorrow, 9 PM",
-  closesSentence: "closes tomorrow at 9 PM",
-  item: {
-    name: "Ribbed knit sweater",
-    color: "Ecru",
-    size: "M",
-    qty: 1,
-    price: 3590,
-  },
-};
-
-export const zaraQuote = () => {
-  const bag = ZARA.item.price * ZARA.item.qty;
-  return { bag, left: Math.max(0, ZARA.goal - bag), pct: (bag / ZARA.goal) * 100 };
-};

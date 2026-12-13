@@ -91,7 +91,7 @@ export async function createAdapters(cfg: Config = loadConfig()) {
       cfg.DATA_MODE === "live" && cfg.PROMPT_QUEUE_URL ? new SqsQueue(awsOptions(cfg), cfg.PROMPT_QUEUE_URL) : null,
     /** The scrape worker swaps in the live one; nothing else opens a browser. */
     string: new MockString() as StringClient,
-    checks:
+    visits:
       cfg.DATA_MODE === "live" && cfg.STRING_MODE === "live" && cfg.SCRAPE_QUEUE_URL
         ? new SqsQueue(awsOptions(cfg), cfg.SCRAPE_QUEUE_URL)
         : null,

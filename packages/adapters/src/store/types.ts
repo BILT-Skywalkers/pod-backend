@@ -1,4 +1,5 @@
 import type {
+  BrandVisit,
   BuildingStats,
   CartLine,
   DemoData,
@@ -8,7 +9,6 @@ import type {
   PodOrder,
   PodStatus,
   Product,
-  PriceCheck,
   PromptJob,
   Share,
   ShareState,
@@ -62,9 +62,8 @@ export interface Store {
 
   getPrompt(user_id: string, prompt_id: string): Promise<PromptJob | null>;
   putPrompt(j: PromptJob): Promise<void>;
-  /** The member's latest check only. */
-  getPriceCheck(user_id: string): Promise<PriceCheck | null>;
-  putPriceCheck(j: PriceCheck): Promise<void>;
+  getVisit(user_id: string, visit_id: string): Promise<BrandVisit | null>;
+  putVisit(j: BrandVisit): Promise<void>;
   /** Counts one use of `name`. False once `max` is reached, so a public demo can't run up a bill. */
   takeQuota(name: string, max: number): Promise<boolean>;
 

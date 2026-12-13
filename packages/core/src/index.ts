@@ -1,5 +1,6 @@
 export * from "./money.ts";
 export * from "./types.ts";
+export * from "./brands.ts";
 export * from "./fees.ts";
 export * from "./matcher.ts";
 export * from "./serializers.ts";

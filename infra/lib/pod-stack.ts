@@ -126,16 +126,18 @@ export class PodStack extends Stack {
           queue: new Queue(this, `${id}Dead`, { encryption: QueueEncryption.SQS_MANAGED, enforceSSL: true }),
         },
       });
-    const prompts = queue("PromptJobs", Duration.minutes(6));
-    const prompter = worker("PromptWorker", "prompt-handler", 60, {
+    const prompts = queue("PromptJobs", Duration.minutes(12));
+    const stringKey = new Secret(this, "StringKey", { secretName: "pod/string-api-key" });
+    const prompter = worker("PromptWorker", "prompt-handler", 120, {
       LLM_MODE: "live",
-      SECRETS: JSON.stringify({ ANTHROPIC_API_KEY: claudeKey.secretName }),
+      SECRETS: JSON.stringify({ ANTHROPIC_API_KEY: claudeKey.secretName, STRING_API_KEY: stringKey.secretName }),
     });
     claudeKey.grantRead(prompter);
+    stringKey.grantRead(prompter);
+    bucket.grantPut(prompter, "pages/*");
     prompter.addEventSource(new SqsEventSource(prompts, { batchSize: 1 }));
 
-    // Live price check: drives a String browser. Two at a time, so one store never sees a crowd from us.
-    const stringKey = new Secret(this, "StringKey", { secretName: "pod/string-api-key" });
+    // Brand visits: drive a String browser. Two at a time, so one shop never sees a crowd from us.
     const scrapes = queue("ScrapeJobs", Duration.minutes(18));
     const scraper = worker("ScrapeWorker", "scrape-handler", 180, {
       LLM_MODE: "live",
@@ -143,7 +145,7 @@ export class PodStack extends Stack {
     });
     claudeKey.grantRead(scraper);
     stringKey.grantRead(scraper);
-    bucket.grantPut(scraper, "prices/*");
+    bucket.grantPut(scraper, "pages/*");
     scraper.addEventSource(new SqsEventSource(scrapes, { batchSize: 1, maxConcurrency: 2 }));
 
     const group = new CfnScheduleGroup(this, "Schedules", { name: "pod" });

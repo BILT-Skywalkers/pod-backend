@@ -36,6 +36,8 @@ describe("prompt bar", () => {
         { query: "butter", qty: 2, more: false },
         { query: "coffee", qty: 1, more: true },
       ],
+      brand_items: [],
+      not_sold: [],
     });
     a.llm.match = async () => ["not-a-product", "salted-butter", "coffee-beans"];
     expect(await ask("x")).toMatchObject({ added: ["Salted Butter", "Coffee Beans"], missing: ["unicorn"] });
@@ -60,6 +62,36 @@ describe("prompt bar", () => {
   it("is private to the member who asked", async () => {
     const { prompt_id } = await s.prompt(ME, "bread");
     await expect(s.promptStatus("demo-n1", prompt_id)).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe("the agents together", () => {
+  it("shops groceries and a brand side by side, and asks for a size instead of guessing", async () => {
+    const p = await ask("bread and a white slub tee");
+    expect(p.agents.map((x) => [x.id, x.state])).toEqual([
+      ["planner", "done"],
+      ["grocer", "done"],
+      ["scout", "done"],
+      ["checker", "done"],
+    ]);
+    expect(p.added).toHaveLength(2);
+    expect(p.watch_url).toBeNull();
+    const c = await s.cart(ME);
+    expect(c.brand_lines).toMatchObject([{ option: null, state: "review", unit_price_cents: 4800 }]);
+    expect(c.brand_lines[0]!.options.map((o) => o.label)).toEqual(["S", "M"]); // L is sold out
+    const id = c.brand_lines[0]!.product_id;
+    expect((await s.keepAll(ME)).brand_lines[0]!.state).toBe("review");
+    await expect(s.chooseOption(ME, id, "SAMPLE-2")).rejects.toMatchObject({ code: "unknown_option" });
+    expect((await s.chooseOption(ME, id, "SAMPLE-1")).brand_lines).toMatchObject([{ option: "M", state: "active" }]);
+  });
+  it("still brings the groceries when the brand's site can't be read", async () => {
+    a.string.readPages = async () => {
+      throw new Error("down");
+    };
+    const p = await ask("bread and a white slub tee");
+    expect(p).toMatchObject({ stage: "done", missing: ["a white slub tee"] });
+    expect(p.added).toHaveLength(1);
+    expect(p.agents.find((x) => x.id === "scout")!.state).toBe("failed");
   });
 });
 

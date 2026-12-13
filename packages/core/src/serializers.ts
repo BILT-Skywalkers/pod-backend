@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Pod, PriceCheck, PromptJob, Share } from "./types.ts";
+import type { BrandVisit, Pod, PromptJob, Share } from "./types.ts";
 
 /**
  * The only shape a pod may take outside the server. Strict: an extra field is an error, not a leak.
@@ -30,15 +30,15 @@ export const serializePod = (p: Pod): PublicPod =>
 
 export function serializeOwnPrompt(j: PromptJob, viewer_id: string) {
   if (j.user_id !== viewer_id) throw new Error("refusing to serialize another member's prompt");
-  const { prompt_id, stage, added, already, missing, note } = j;
-  return { prompt_id, stage, added, already, missing, note };
+  const { prompt_id, stage, agents, watch_url, added, already, missing, note } = j;
+  return { prompt_id, stage, agents, watch_url, added, already, missing, note };
 }
 export type PublicPrompt = ReturnType<typeof serializeOwnPrompt>;
 
-export function serializeOwnPriceCheck(j: PriceCheck, viewer_id: string) {
-  if (j.user_id !== viewer_id) throw new Error("refusing to serialize another member's price check");
-  const { user_id: _u, zip: _z, ...rest } = j;
-  return rest;
+export function serializeOwnVisit(j: BrandVisit, viewer_id: string) {
+  if (j.user_id !== viewer_id) throw new Error("refusing to serialize another member's visit");
+  const { visit_id, store, query, stage, watch_url, products, note, demo } = j;
+  return { visit_id, store, query, stage, watch_url, products, note, demo };
 }
 
 /** A member's own share. Throws if asked to serialize someone else's. */
