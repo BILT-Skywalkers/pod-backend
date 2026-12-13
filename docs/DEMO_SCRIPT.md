@@ -16,7 +16,7 @@ Record on the laptop, where Pod signs in with a real Bilt account and shows the 
 5. Set a Pod passcode in Rhea's window and stop at Home. Leave yours on **Welcome home**.
 6. Copy the test card number so you can paste it. Follow the table in order: your four items go in the cart **before** Rhea pays. Once Rhea taps **Pay**, you have about **1 minute 45 seconds** to tap yours.
 
-7. Only if you'll show **Add to Bilt balance**: in your window, open https://staging.biltrewards.com/checkout/ and enter the staging password, off camera. Do it before you start a payment. On Bilt's page: **Continue as guest**, **Debit or credit card**, `4111 1111 1111 1111`, 03/30, 737, **Add card**, **Pay now**.
+7. For **Add to Bilt balance** at 2:37: in your window, open https://staging.biltrewards.com/checkout/ and enter the staging password, off camera. Do it before you start a payment. On Bilt's page: **Continue as guest**, **Debit or credit card**, `4111 1111 1111 1111`, 03/30, 737, **Add card**, **Pay now**.
 
 **Another take:** run step 1 again, reload both windows, and empty any items left in either cart. You stay signed in. To start from sign-in again, tap your address at the top of Home, then **Sign out**, in both windows.
 
@@ -33,10 +33,12 @@ Record on the laptop, where Pod signs in with a real Bilt account and shows the 
 | **1:40** | The **Your groceries are ordered** notification appears in **both** windows. Tap it to show the finished tracker and bag number. Open **Savings** in yours. | "One delivery, two bags, and five ninety-nine saved on my order." |
 | **1:50** | Back to Home. Tap the round Pod logo at the bottom right (**AI shopper** shows when you point at it) and type `Taco night for 4 and a slim wallet`. *Cut the wait, about 10 seconds, but keep the four agents on screen.* | "I can also just say what I need. Four Claude agents split the work. One plans, one matches groceries, one goes to a real brand's site, and one checks everything." |
 | **2:15** | Tap **Review groceries**. Show the **Tap to keep** marks. | "Nothing gets bought for me. It all waits here until I say yes." |
-| **2:25** | **Brands** tab. Scroll past the sample deals to **Shop now**, open **Buck Mason**. Items appear one by one. Tap one, pick a size, tap **Add to bag**, then **Review my bag** to show **Buy with Pod**. *Cut the wait, about 5 seconds to the first item.* | "I can shop brands too. Behind this page, a String browser is reading Buck Mason's own site, so these are today's prices and sizes, and they go in their own Buck Mason bag, apart from the groceries. I check out right here in Pod. This order is simulated. The deals on this tab are samples of where this goes next: a building reaching a brand's free shipping together." |
-| **2:45** | Back to Home. | "Pod runs on Netlify Server, with AWS closing every cart, Claude doing the planning, String reading the brands, and Whop holding the money. Next, with Bilt, you could pay your share with your rent. Your neighbors already live here. Now their groceries can come together. That's Pod." |
+| **2:25** | **Brands** tab. Scroll past the sample deals to **Shop now**, open **Buck Mason**. Items appear one by one. Tap one, pick a size, tap **Add to bag**, then **Review my bag**. *Cut the wait, about 5 seconds to the first item.* | "I can shop brands too. Behind this page, a String browser is reading Buck Mason's own site, so these are today's prices and sizes. They go in their own bag, apart from the groceries." |
+| **2:37** | Tap **Buy with Pod**, pick **Add to Bilt balance**, tap **Continue to Bilt**. Show Bilt's page with the test card added, tap **Pay now**, and hold on **Added to your Bilt balance**. *Cut the loading and the typing.* | "And this is where Pod goes next: paying with my rent. That's Bilt's own checkout, in test mode. It's a preview. Bilt can't add charges to rent yet, so no order is placed." |
+| **2:48** | Tap **Done**, which goes Home. | "Pod runs on Netlify Server. AWS closes the carts, Claude plans, String reads the brands, and Whop holds the money. Your neighbors already live here. Now their groceries can come together. That's Pod." |
 
-**Test card:** `4242 4242 4242 4242`, any future date, any 3-digit code, any email.
+**Test card for Whop:** `4242 4242 4242 4242`, any future date, any 3-digit code, any email.
+**Test card for Bilt's page:** `4111 1111 1111 1111`, 03/30, 737.
 
 ## If something goes wrong
 
@@ -45,6 +47,7 @@ Record on the laptop, where Pod signs in with a real Bilt account and shows the 
 - **You can't see Rhea's cart:** check that both windows show the same building name, and that Rhea reached **You're in the cart**.
 - **Your buildings differ, or only one of you can sign in:** start the app with `SAMPLE_NEIGHBORS=on npm run dev:demo`, run the seed, then sign out and back in. Your building gets sample neighbors' carts. Say on camera that they're sample data.
 - **The wallet isn't found:** delete what was added and ask again, or cut to the Brands tab.
+- **Bilt's checkout won't open or asks for a password:** go back, unlock the staging page (step 7 above), then start the payment again. If it still fails, skip to the last row.
 - **Bilt sign-in fails:** use https://pod-building-carts.netlify.app. The flow is the same with a sample resident in a sample building, and every sign-in there starts as a new person with an empty cart. Don't say the building comes from a lease.
 
 ## Don't say
