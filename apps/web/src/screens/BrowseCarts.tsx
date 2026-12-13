@@ -124,12 +124,12 @@ export function BrowseCarts() {
 
       {!choosing && (
         <Button variant="outline" style={{ margin: "16px 0 24px" }} onClick={() => setPlanning(true)}>
-          Pick another date and time
+          Start a separate cart for another time
         </Button>
       )}
       {choosing && day && time && (
         <section className="plan" aria-label="Pick a date and time">
-          <h2 className="section-label">Pick a date and time</h2>
+          <h2 className="section-label">{carts.length ? "Start a separate cart" : "Pick a date and time"}</h2>
           <Calendar days={days.map((d) => d.date)} date={day.date} pick={(date) => setPicked({ ...picked, date })} />
           <label className="plan__time">
             <span>Delivery starts at</span>
@@ -142,7 +142,8 @@ export function BrowseCarts() {
             </select>
           </label>
           <p className="sub" style={{ margin: "0 0 14px", lineHeight: 1.45 }}>
-            Neighbors can join until an hour before. If the cart doesn't reach $35.00 by then, you aren't charged.
+            {carts.length > 0 && "The carts above keep their own times. "}Neighbors can join until an hour before. If
+            the cart doesn't reach $35.00 by then, you aren't charged.
           </p>
           <Button
             variant="yellow"

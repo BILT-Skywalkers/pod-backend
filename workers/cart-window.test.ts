@@ -130,3 +130,23 @@ it("in real time, the sample cart closes soon and keeps its $18.00", () => {
   });
   expect(shares.filter((x: Share) => x.pod_id === pods[0]!.pod_id)).toHaveLength(2);
 });
+
+it("never moves a neighbor's cart: another time is another cart", async () => {
+  for (const [u, cents] of [
+    ["n1", 500],
+    ["n2", 2400],
+    ["n3", 700],
+  ] as const)
+    await neighbor(u, cents);
+  const { pod } = await s.schedule("n1", "2026-12-14T18:30");
+  const before = await a.store.getPod(HASH, pod.pod_id);
+
+  const other = await s.schedule("n2", "2026-12-14T19:00");
+  expect(other.pod.pod_id).not.toBe(pod.pod_id);
+  expect(await a.store.getPod(HASH, pod.pod_id)).toEqual(before);
+
+  // The same time joins that cart. Only its total changes.
+  const same = await s.schedule("n3", "2026-12-14T18:30");
+  expect(same.pod.pod_id).toBe(pod.pod_id);
+  expect(await a.store.getPod(HASH, pod.pod_id)).toEqual({ ...before, total_cents: 1200 });
+});
