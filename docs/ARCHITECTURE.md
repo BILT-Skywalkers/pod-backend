@@ -24,7 +24,7 @@ The browser talks only to Netlify and to Whop's card form. It never holds a serv
 | Prompt, brand visit | `USER#id` | `PROMPT#id`, `VISIT#id` |
 | Savings entry | `USER#id` | `LEDGER#time` |
 | Properties sharing a name | `PROPERTY#hash(name)` | `LIST` |
-| Buildings with sample carts | `SAMPLES` | `BLDG#building_hash` |
+| Buildings from Bilt sign-ins | `SAMPLES` | `BLDG#building_hash` |
 | Webhook receipt | `EVT#event_id` | `EVT` |
 | Building savings total | `BLDG#building_hash` | `STATS#month` |
 | Product | `CATALOG` | `PRODUCT#id` |

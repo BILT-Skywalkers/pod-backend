@@ -12,7 +12,7 @@
   ],
   "scripts": {
     "dev": "cd netlify && netlify dev --cwd ..",
-    "dev:demo": "DATA_MODE=live WHOP_MODE=live LLM_MODE=live STRING_MODE=live BILT_MODE=live SAMPLE_NEIGHBORS=on npm run dev",
+    "dev:demo": "DATA_MODE=live WHOP_MODE=live LLM_MODE=live STRING_MODE=live BILT_MODE=live npm run dev",
     "dev:web": "npm run dev -w @pod/web",
     "build": "npm run build -w @pod/web",
     "test": "vitest run",

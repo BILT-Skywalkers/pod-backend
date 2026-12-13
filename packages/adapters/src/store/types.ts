@@ -50,8 +50,8 @@ export interface Store {
     run_id?: string,
   ): Promise<void>;
 
-  /** Remembers a real building that was given sample carts, so the demo reset can find it. */
-  addSampleBuilding(b: BuildingRef): Promise<void>;
+  /** Remembers a building someone signed in to with Bilt, so the demo reset can find it. */
+  addRealBuilding(b: BuildingRef): Promise<void>;
 
   getShare(pod_id: string, user_id: string): Promise<Share | null>;
   listShares(pod_id: string): Promise<Share[]>;

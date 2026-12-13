@@ -366,8 +366,8 @@ export class DynamoStore implements Store {
       }
     }
   }
-  addSampleBuilding = (b: BuildingRef) => this.put({ ...key.sample(b.hash), ...b });
-  sampleBuildings = () => this.query<BuildingRef>("SAMPLES", "BLDG#");
+  addRealBuilding = (b: BuildingRef) => this.put({ ...key.sample(b.hash), ...b });
+  realBuildings = () => this.query<BuildingRef>("SAMPLES", "BLDG#");
   /** Back to the starting carts. Also empties the cart and savings of members who had joined one there. */
   async resetBuilding(hash: string, d: Pick<DemoData, "pods" | "shares">) {
     const pods = await this.rawQuery(`BLDG#${hash}`, "POD#");

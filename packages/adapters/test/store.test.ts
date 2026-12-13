@@ -194,9 +194,9 @@ if (endpoint) {
     );
     const s = new DynamoStore({ table, region: "us-east-1", endpoint, credentials });
     await s.seed(demoData(), 0);
-    expect(await s.sampleBuildings()).toEqual([]);
+    expect(await s.realBuildings()).toEqual([]);
     const b = { hash: "bldg_0123456789abcdef", name: "Real Place" };
-    await s.addSampleBuilding(b);
+    await s.addRealBuilding(b);
     const carts = neighborCarts(b);
     for (const p of carts.pods) await s.createPod(p);
     for (const x of carts.shares) await s.createShare(x);
@@ -205,7 +205,7 @@ if (endpoint) {
     await s.holdShare(mine, "pay");
     const line = { qty: 1, unit_price_cents: 1, state: "active", added_by: "member", added_at: "x" } as const;
     await s.putCartLine("bilt-me", { product_id: "bananas", ...line });
-    expect(await s.sampleBuildings()).toEqual([b]);
+    expect(await s.realBuildings()).toEqual([b]);
     await s.resetBuilding(b.hash, carts);
     expect((await s.getPod(b.hash, mine.pod_id))!.total_cents).toBe(1800);
     expect(await s.getShare(mine.pod_id, "bilt-me")).toBeNull();

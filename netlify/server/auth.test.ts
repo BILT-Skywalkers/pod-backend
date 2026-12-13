@@ -9,6 +9,7 @@ import {
   type Lease,
 } from "../../packages/adapters/src/index.ts";
 import { neighborCarts } from "../../packages/core/src/index.ts";
+import { runLifecycle } from "../../workers/lifecycle.ts";
 import { createApp } from "./app.ts";
 import { buildingHash, propertyFor } from "./auth.ts";
 
@@ -375,6 +376,55 @@ describe("a real Bilt building in the demo", () => {
     const second = await signIn("u2", "Neighbor");
     const home = await app.request("/api/home", { headers: { cookie: second.cookie } });
     expect((await home.json()).open_carts).toBe(3);
+  });
+  it("lets two real neighbors fill a cart together, with no sample carts", async () => {
+    await start({});
+    const as = async (sub: string, name: string) => {
+      const { cookie } = await signIn(sub, name);
+      return async (path: string, body?: object) => {
+        const r = await app.request(path, {
+          method: body ? "POST" : "GET",
+          headers: { cookie, "content-type": "application/json" },
+          ...(body && { body: JSON.stringify(body) }),
+        });
+        return { text: await r.clone().text(), json: await r.json() };
+      };
+    };
+    const one = await as("u1", "First Person");
+    const two = await as("u2", "Second Person");
+    for (const product_id of ["coffee-beans", "greek-yogurt", "bananas"])
+      await one("/api/cart/items", { product_id, qty: 1 });
+    const empty = (await one("/api/cart/matches")).json;
+    expect(empty).toMatchObject({ best_match: null, open_carts: [] });
+    const tonight = empty.new_cart.choices[0];
+    expect(tonight.label).toBe("Tonight, 8 to 9 PM");
+    const opened = (await one("/api/cart/schedule", { window: tonight.id })).json;
+    expect(opened.share).toMatchObject({ state: "HELD", pay_cents: 1997 });
+
+    for (const product_id of ["oat-milk", "bananas", "large-eggs", "coffee-beans"])
+      await two("/api/cart/items", { product_id, qty: 1 });
+    const seen = await two("/api/cart/matches");
+    expect(seen.json.best_match).toMatchObject({
+      label: "Tonight, 8 to 9 PM",
+      from_neighbors_cents: 1797,
+      needed_after_cents: 0,
+      you_pay_cents: 2446,
+      saved_cents: 599,
+    });
+    expect(seen.text).not.toMatch(/First Person|u1|Greek Yogurt/);
+    const pod_id = seen.json.best_match.pod_id;
+    await two("/api/cart/make-whole", { pod_id });
+    const mine = await one(`/api/orders/${pod_id}`);
+    expect(mine.json.pod.total_cents).toBe(4043);
+    expect(mine.text).not.toMatch(/Second Person|u2|Oat Milk/);
+
+    const building_hash = (await adapters.store.getMember("bilt-u1"))!.building_hash;
+    await runLifecycle(adapters, { building_hash, pod_id, force: true });
+    for (const who of [one, two])
+      expect((await who(`/api/orders/${pod_id}`)).json).toMatchObject({
+        pod: { status: "CONFIRMED" },
+        share: { state: "CHARGED" },
+      });
   });
   it("stays empty unless that's switched on", async () => {
     await start({});

@@ -22,7 +22,7 @@
 
 - **Brands tab matches design 6 (Dec 12):** deals first with brand images and hearts (saved on the device), then the live brands. The deals are samples, and one line under them says so. Logos come from Wikimedia Commons; the Sephora and Uniqlo banners are cropped from the design. They are those companies' trademarks, so get permission before using this beyond the hackathon.
 
-- **The member's real Bilt building, with carts to join (Dec 12):** `npm run dev:demo` runs everything live on the laptop. The first Bilt sign-in in a building puts sample neighbors' carts there (`SAMPLE_NEIGHBORS=on`), marked as demo data. The seed resets them too. Video script: `docs/DEMO_SCRIPT.md`.
+- **The member's real Bilt building, with carts to join (Dec 12):** `npm run dev:demo` runs everything live on the laptop. A real Bilt building starts with no carts, so two neighbors in it can fill one together (tested end to end on mocks). The seed clears it between takes. `SAMPLE_NEIGHBORS=on` adds sample carts at sign-in for a one-person demo. Video script: `docs/DEMO_SCRIPT.md`.
 - **Wallet search fixed (Dec 12):** the prompt bar's own example failed because Bellroy calls its wallet "Slim Sleeve". The ranking step now also sees the product page's name.
 
 - **Every visitor to the live site is new (Dec 12):** signing in there creates a separate account with an empty cart, $0 saved and its own sample neighbors' carts. Before, everyone shared one sample account whose cart started with four items. Carts are dated from the moment of sign-in, so there is always one to join. Local mocks (`npm run dev`) keep the one resident from `docs/screens.png`.
