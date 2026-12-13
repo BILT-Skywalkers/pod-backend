@@ -7,7 +7,7 @@ import { useLivePods } from "../lib/live.ts";
 import { useApi } from "../lib/useApi.ts";
 import { items } from "./Bag.tsx";
 import { ChevronRight } from "./Icon.tsx";
-import { TrackerBars } from "./Tracker.tsx";
+import { delivery, TrackerBars } from "./Tracker.tsx";
 
 export type Mine = MyPods["pods"][number];
 
@@ -47,12 +47,25 @@ export function ActiveOrder({ order, building }: { order: Mine; building?: strin
   const placed = isPlaced(order);
   const state = (share.paid_with === "bilt" ? BILT_STATE : STATE)[share.state];
   const until = timeOf(pod.closes_at, (Date.parse(pod.closes_at) - Date.now()) / 1000);
+  const sent = delivery({ pod, kind: pod.minimum_cents > 0 ? "shared" : "alone" });
+  // The delivery moves on by the clock, not with news from the server.
+  const moving = placed && !isBrand(order) && sent !== "dropped";
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!moving) return;
+    const t = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [moving]);
   const closing = pod.status !== "OPEN" && !placed && share.state !== "RETRY";
   const joining = pod.minimum_cents > 0 && pod.status === "OPEN" && share.state === "HELD";
   const status = placed
     ? isBrand(order)
       ? "Ordered. Demo order, nothing ships"
-      : "Ordered. Next stop, your building."
+      : sent === "dropped"
+        ? "Dropped at your building (demo delivery)."
+        : sent === "out"
+          ? "Out for delivery (demo delivery)."
+          : "Ordered. Next stop, your building."
     : joining
       ? pod.needed_cents
         ? `${usd(pod.needed_cents)} to go. Neighbors can join until ${until}.`
