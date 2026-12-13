@@ -18,6 +18,7 @@
 - **Brands, live (Dec 12):** Buck Mason and Bellroy. Say what you want or paste a product link, watch Pod open the real page, pick a size or color, add it to your one cart. Replaced the store price comparison.
 - **Prompt bar is four agents (Dec 12):** Planner, Grocer, Brand scout, Checker, shown working. One message can mix groceries and brand items.
 - **New frontend (Dec 12):** the `pod-frontend` design now runs on the real API: sign-in, Shop, Cart, Make a whole, order, Orders, Savings and Brands. Every product has a photo. Screens use real paths (`/shop`, `/cart/whole`, `/orders/:pod_id`).
+- **Shops tab and Brands redesign (Dec 12):** the tab bar has five tabs, with Shops between Home and Brands, as on the design canvas. Shops lists six sample local partners by category, each with a storefront, resident prices and a building drop time. Brands now matches the canvas: a link button, category chips, and one "Least you need to spend" grid. Buck Mason and Bellroy are cards marked Live, and the building deals are marked Sample. The link button opens "Add a link": paste a Buck Mason or Bellroy product link and Pod opens it in the live browser.
 
 ## Before a demo
 0. Turn off Netlify's badge once: Project configuration > General > Powered by Netlify badge. On a phone it covers half of the bottom buttons.
@@ -26,7 +27,7 @@
 3. `npm run close -- pod_42` closes Tonight now instead of waiting. Add `--order-fails` to show everyone being refunded.
 
 ## Known gaps
-- **Demo-only screens, labeled in the app:** Bilt sign-in and the passcode don't check anything (everyone is the sample resident), and the "Building deals" under Brands are samples.
+- **Demo-only screens, labeled in the app:** Bilt sign-in and the passcode don't check anything (everyone is the sample resident), the building deals under Brands are samples, and the partner shops under Shops are samples. Partner picks stay on the device: Bilt Checkout takes one store, so they can't join the building cart yet.
 - **Grocery prices are demo prices.** Brand prices are real, read from the brand's page when the member asked.
 - **Pod can't order brand items.** They stay in the cart with a link to buy on the brand's site, and are never part of the card hold.
 - Two holds can't be placed for one share, but if a request to Whop fails twice with no answer, a stray hold could exist. The webhook should void any hold with no matching share.

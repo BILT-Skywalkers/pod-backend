@@ -1,6 +1,6 @@
 /* 7 Shop a brand: Pod opens the brand's own pages in a live browser, and what it finds can go in your cart */
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { ChevronRight, Close, Lock } from "../components/Icon.tsx";
 import { LiveView } from "../components/LiveView.tsx";
 import { PodLogoOnDark } from "../components/PodLogo.tsx";
@@ -96,7 +96,7 @@ const STEP = (v: Visit, name: string) =>
       ? `Choosing which ${name} pages to open…`
       : "Reading prices and stock from the page…";
 
-function Layer({ brand, first, onClose }: { brand: BrandInfo; first: Visit; onClose: () => void }) {
+export function Layer({ brand, first, onClose }: { brand: BrandInfo; first: Visit; onClose: () => void }) {
   const [v, setV] = useState(first);
   const [added, setAdded] = useState<{ name: string; cart: Cart } | null>(null);
   const over = v.stage === "done" || v.stage === "failed";
@@ -229,20 +229,5 @@ function Find({
         </a>
       </div>
     </article>
-  );
-}
-
-/** Brands we can open live, for the Brands tab. */
-export function LiveBrands({ brands }: { brands: BrandInfo[] }) {
-  return (
-    <div className="live-brands">
-      {brands.map((b) => (
-        <Link key={b.id} to={`/brands/${b.id}`} className="card live-brand">
-          <span className="live-brand__name">{b.name}</span>
-          <span className="sub">{b.blurb}</span>
-          <ChevronRight />
-        </Link>
-      ))}
-    </div>
   );
 }
