@@ -57,8 +57,10 @@ it("joins the best cart and holds the saved card without another tap", async () 
 
 it("adds to the cart the member is already in, instead of ordering again", async () => {
   await ask();
+  const before = (await a.store.listLedger(ME)).length;
   finds = [["oat-milk", 1]];
   const p = await ask();
+  expect(await a.store.listLedger(ME)).toHaveLength(before); // one cart, one saving
   expect(p.orders).toMatchObject([{ pod_id: "pod_42" }]);
   const { share } = await s.order(ME, "pod_42");
   expect(share.state).toBe("HELD");

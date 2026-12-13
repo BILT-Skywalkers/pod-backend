@@ -902,6 +902,8 @@ export function createService(
     if (status !== "voided")
       throw new ApiError(409, "payment_failed", "We couldn't change your hold, so nothing changed. Try again.", true);
     await store.releaseShare(s, "RELEASED");
+    // Its saving goes too, or the same cart would count twice.
+    await store.deleteLedger(user_id, s.joined_at);
     // The old items go back in the cart, so a new hold that fails leaves everything there to pay for again.
     for (const l of s.lines)
       await changeLine(user_id, l.product_id, (old) => ({ qty: (old?.qty ?? 0) + l.qty, state: "active" }));
