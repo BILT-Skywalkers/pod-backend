@@ -73,7 +73,7 @@ export function Rewards({ points, saved_cents }: { points: number; saved_cents: 
           </span>
         )}
       </div>
-      <p>1 point for every $1 you pay. This is an estimate: Pod isn't connected to Bilt Rewards yet.</p>
+      <p>Estimate. Pod isn't connected to Bilt Rewards yet.</p>
     </section>
   );
 }

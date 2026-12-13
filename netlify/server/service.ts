@@ -344,6 +344,7 @@ export function createService(
       .map((p) => ({ ...option(p), starts: startId(p), delivery: deliveryTime(p) }));
     return {
       cart_subtotal_cents: subtotal,
+      cart_count: c.count,
       alone: c.alone,
       best_match: best && option(best.pod),
       open_carts: alternatives.map((x) => option(x.pod)),

@@ -36,7 +36,7 @@ export function MakeAWhole() {
       body,
       amount_cents,
       detail,
-      title: b ? `Your groceries, ${b.building}` : "Your groceries",
+      title: `${m.cart_count} ${m.cart_count === 1 ? "item" : "items"}${b ? `, ${b.building}` : ""}`,
       was_cents: m.alone.total_cents,
     });
   };

@@ -65,7 +65,6 @@ export function Savings() {
         <div className="stat-card">
           <span className="stat-card__label">Per cart</span>
           <span className="stat-card__value">{usd(s.per_cart_cents)}</span>
-          <span className="stat-card__foot">on average</span>
         </div>
         {s.building && (
           <div className="stat-card">

@@ -171,11 +171,7 @@ function PaySheet({
           </section>
         )}
         <div className="pay__footer">
-          {way === "card" && (
-            <p className="sub">
-              Held now. {request.charged ?? "You're only charged when the cart closes, and never if it doesn't fill."}
-            </p>
-          )}
+          {way === "card" && <p className="sub">Held now. {request.charged ?? "Charged only if the cart fills."}</p>}
           <div ref={setFooter} />
           {way === "card" && !live && (
             <Button variant="yellow" disabled={busy} onClick={onCard}>
