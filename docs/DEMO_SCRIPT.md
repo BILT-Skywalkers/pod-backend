@@ -10,13 +10,13 @@ Record on the laptop, where Pod signs in with a real Bilt account and shows the 
 ## Before you record
 
 1. In one terminal: `DATA_MODE=live npm run seed`. It switches Pod to real time and clears your building's carts, orders and savings. It should say `Pod runs on real time`.
-2. In a second terminal: `npm run dev:demo`. Leave it running. A new cart closes **one minute after it reaches $35**, or after 15 minutes if it never does.
+2. In a second terminal: `npm run dev:demo`. Leave it running. A new cart closes **one minute after it reaches $35**, or after 2 minutes if it never does.
 3. Open http://localhost:45454 in two windows, side by side: yours in normal Chrome, Rhea's in **Incognito**. Two normal windows would share one sign-in.
 4. Sign in with Bilt in each. The receipt email on **Welcome home** is optional. **Do this off camera**, because it shows phone numbers and codes. Both **Welcome home** screens must show the **same building name**.
 5. Set a Pod passcode in Rhea's window and stop at Home. Leave yours on **Welcome home**.
-6. Have both test cards ready to paste. Once Rhea's order is in, you have 15 minutes to join. Your order takes the cart past $35, and it closes one minute later.
+6. Have both test cards ready to paste. **Before Rhea pays, get your window ready:** passcode set, and the four items in your cart. Once Rhea taps **Pay**, you have **under 2 minutes** to join, so paste your card quickly and cut the two windows together when you edit. Your order takes the cart past $35, and it closes one minute later.
 
-**Another take:** run step 1 again, reload both windows, and empty any items left in either cart. You stay signed in.
+**Another take:** run step 1 again, reload both windows, and empty any items left in either cart. You stay signed in. To start from sign-in again, tap your address at the top of Home, then **Sign out**, in both windows.
 
 ## The script
 
