@@ -103,7 +103,7 @@ describe("Pay with Bilt (against a stand-in for Bilt's staging API)", () => {
     const { body } = bilt.sessions.get("s1")!;
     expect(body.lineItems.reduce((n: number, l: any) => n + l.amountCents, 0)).toBe(2446);
     expect(body.lineItems.map((l: any) => l.title).sort()).toEqual(
-      [...(await share()).lines.map((l) => l.name), "Pod share fee"].sort(),
+      [...(await share()).lines.map((l) => l.name), "Your part of the fees"].sort(),
     );
     expect(body.orderId).toBe((await share()).share_id);
     expect(JSON.stringify(body)).not.toContain(DEMO_USER_ID);

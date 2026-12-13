@@ -14,7 +14,7 @@ import { MockWhop, type HoldResult, type PaymentStatus, type WhopPayments } from
 export type Payments = Pick<WhopPayments, "getStatus" | "capture" | "void" | "refund">;
 /** What Bilt's page needs to know about a payment. */
 export type PaidFor = Pick<Share, "share_id" | "pod_id" | "user_id" | "lines" | "fee_cents" | "tax_cents">;
-const FEE = { shared: "Pod share fee", alone: "Store fees", preview: "Fees and tax" };
+const FEE = { shared: "Your part of the fees", alone: "Store fees", preview: "Fees and tax" };
 export interface BiltPay extends Payments {
   readonly mode: "mock" | "live";
   /** Opens a payment for exactly this share. Nothing is paid until the member finishes on Bilt's page. */
