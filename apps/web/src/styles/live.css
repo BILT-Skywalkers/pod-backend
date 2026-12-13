@@ -401,10 +401,24 @@ a.promo-dark {
 .brand-card {
   position: relative;
 }
+.brand-card__visit {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+}
+/* The whole card opens the brand's site; the heart stays on top. */
+.brand-card__visit::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
 /* The tap target is larger than the circle that shows. */
 .brand-card__save {
   all: unset;
   position: absolute;
+  z-index: 1;
   top: 0;
   right: 0;
   padding: 8px 8px 12px 12px;

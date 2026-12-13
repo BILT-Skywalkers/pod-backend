@@ -9,6 +9,8 @@ export type BrandDeal = {
   name: string;
   category: BrandCategory;
   offer: string;
+  /** The brand's own site. */
+  url: string;
   /** Optional photo, e.g. '/brands/sephora.jpg' in /public. Falls back to art. */
   image?: string;
   imagePosition?: string;
@@ -26,6 +28,7 @@ export const BRAND_CATEGORIES: ("All" | BrandCategory)[] = ["All", "Fashion", "B
 export const BRAND_DEALS: BrandDeal[] = [
   {
     id: "sephora",
+    url: "https://www.sephora.com",
     image: "/brands/sephora.webp",
     banner: true,
     name: "Sephora",
@@ -39,6 +42,7 @@ export const BRAND_DEALS: BrandDeal[] = [
   },
   {
     id: "american-eagle",
+    url: "https://www.ae.com/us/en",
     image: "/brands/american-eagle.webp",
     name: "American Eagle",
     category: "Fashion",
@@ -51,6 +55,7 @@ export const BRAND_DEALS: BrandDeal[] = [
   },
   {
     id: "adidas",
+    url: "https://www.adidas.com/us",
     image: "/brands/adidas.webp",
     name: "adidas",
     category: "Fashion",
@@ -63,6 +68,7 @@ export const BRAND_DEALS: BrandDeal[] = [
   },
   {
     id: "uniqlo",
+    url: "https://www.uniqlo.com/us/en/",
     image: "/brands/uniqlo.webp",
     banner: true,
     name: "Uniqlo",
@@ -76,6 +82,7 @@ export const BRAND_DEALS: BrandDeal[] = [
   },
   {
     id: "hollister",
+    url: "https://www.hollisterco.com/shop/us",
     image: "/brands/hollister.webp",
     name: "Hollister",
     category: "Fashion",
@@ -88,6 +95,7 @@ export const BRAND_DEALS: BrandDeal[] = [
   },
   {
     id: "amc",
+    url: "https://www.amctheatres.com",
     image: "/brands/amc.webp",
     name: "AMC Theatres",
     category: "Going out",

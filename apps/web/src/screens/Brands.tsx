@@ -108,6 +108,9 @@ function DealCard({ deal, saved, onSave }: { deal: BrandDeal; saved: boolean; on
         <span className="brand-card__need">{need}</span>
         <ProgressBar percent={pct} height={4} style={{ marginTop: 4 }} />
         <span className="brand-card__progress">{progress}</span>
+        <a className="brand-card__visit" href={deal.url} target="_blank" rel="noreferrer">
+          Visit {new URL(deal.url).hostname.replace("www.", "")}
+        </a>
       </div>
     </div>
   );
