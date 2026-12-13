@@ -17,7 +17,6 @@ import { Savings } from "./screens/Savings.tsx";
 import { Brands } from "./screens/Brands.tsx";
 import { Brand } from "./screens/Brand.tsx";
 import { BrandBag } from "./screens/BrandBag.tsx";
-import { BrandLink } from "./screens/BrandLink.tsx";
 import { ShopStore, Shops } from "./screens/Shops.tsx";
 
 const TITLES: Record<string, string> = {
@@ -35,7 +34,6 @@ const TITLES: Record<string, string> = {
   "/savings": "Savings",
   "/shops": "Shops",
   "/brands": "Brands",
-  "/brands/link": "Add a link",
 };
 
 function useDocumentTitle() {
@@ -92,7 +90,6 @@ export default function App() {
           <Route path="/shops" element={<Shops />} />
           <Route path="/shops/:id" element={<ShopStore />} />
           <Route path="/brands" element={<Brands />} />
-          <Route path="/brands/link" element={<BrandLink />} />
           <Route path="/brands/:id/bag" element={<BrandBag />} />
           <Route path="/brands/:id" element={<Brand />} />
 

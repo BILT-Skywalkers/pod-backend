@@ -314,7 +314,6 @@
   white-space: nowrap;
   font-size: 15px;
   font-weight: 700;
-  animation: ai-minimize 0.45s ease 2.6s forwards;
 }
 .ai-shopper.is-talking {
   background: var(--pod-yellow);
@@ -1323,20 +1322,62 @@ button.sheet__grip::after {
 .ai-shopper {
   bottom: 98px;
 }
+/* Arriving on Home it opens to say what it is, then shrinks to the logo. Hover or keyboard focus opens it again. */
 .ai-shopper__label {
   display: flex;
   align-items: center;
   gap: 10px;
-  animation: none;
-  transition:
-    max-width 0.3s ease,
-    padding 0.3s ease,
-    opacity 0.2s ease;
-}
-.ai-shopper.is-small .ai-shopper__label {
   max-width: 0;
   padding: 0;
   opacity: 0;
+  transition:
+    max-width 0.35s ease,
+    padding 0.35s ease,
+    opacity 0.25s ease;
+}
+.ai-shopper.is-hello .ai-shopper__label {
+  animation: ai-hello 3.4s ease;
+}
+.ai-shopper.ai-shopper:focus-visible .ai-shopper__label,
+.ai-shopper.is-talking .ai-shopper__label {
+  max-width: 170px;
+  padding: 0 12px 0 10px;
+  opacity: 1;
+  animation: none;
+}
+@media (hover: hover) {
+  .ai-shopper.ai-shopper:hover .ai-shopper__label {
+    max-width: 170px;
+    padding: 0 12px 0 10px;
+    opacity: 1;
+    animation: none;
+  }
+}
+@keyframes ai-hello {
+  from {
+    max-width: 0;
+    padding: 0;
+    opacity: 0;
+  }
+  15%,
+  86% {
+    max-width: 170px;
+    padding: 0 12px 0 10px;
+    opacity: 1;
+  }
+  to {
+    max-width: 0;
+    padding: 0;
+    opacity: 0;
+  }
+}
+.welcome__email {
+  margin: 14px 20px 0;
+}
+.welcome__email .sub {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
 }
 .prompt__form .prompt__mic {
   background: none;
@@ -1797,6 +1838,9 @@ img.shop-row__photo {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ai-shopper.is-hello .ai-shopper__label {
+    animation: none;
+  }
   .success__bg,
   .success__logo,
   .enter,

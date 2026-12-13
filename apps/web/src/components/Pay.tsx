@@ -3,9 +3,10 @@ import type { PaymentRequestResource, WalletAvailability } from "@whop/elements/
 import { BrandingElement, CardElement, Payments, WhopElements, usePayments, useWhop } from "@whop/elements-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { api, type PaymentConfig, type Placed } from "../lib/api.ts";
+import { api, type Cart, type Home, type PaymentConfig, type Placed } from "../lib/api.ts";
 import { useNavigate } from "react-router-dom";
 import { usd } from "../lib/format.ts";
+import { useApi } from "../lib/useApi.ts";
 import { Card, ChevronLeft, Phone, Plus, Wallet } from "./Icon.tsx";
 import { Notice } from "./Status.tsx";
 import { Success } from "./Success.tsx";
@@ -32,7 +33,8 @@ export function usePay(onError: (message: string) => void, onPlaced?: () => void
   const [step, setStep] = useState<{ request: Request; config: PaymentConfig } | null>(null);
   const placed = (o: Placed) => {
     setStep(null);
-    void navigate(`/orders/${o.pod.pod_id}`, { state: { step: "paid" } });
+    // Replaces the payment page, so Back never returns to it.
+    void navigate(`/orders/${o.pod.pod_id}`, { replace: true, state: { step: "paid" } });
     onPlaced?.();
   };
   const run = async (job: () => Promise<void>) => {
@@ -83,7 +85,14 @@ function PaySheet({
 }: SheetProps & { busy: boolean; onCard: () => void; onBilt: () => void }) {
   const { request, config, onClose } = props;
   const [way, setWay] = useState<"card" | "bilt">("card");
+  const navigate = useNavigate();
   const [previewed, setPreviewed] = useState(false);
+  const [emptying, setEmptying] = useState(false);
+  const preview = async () => {
+    setEmptying(true);
+    await emptyAfter(request.path).catch(() => {});
+    setPreviewed(true);
+  };
   // The pay button sits at the bottom of the page, but the card form has to own it.
   const [footer, setFooter] = useState<HTMLElement | null>(null);
   const amount = usd(request.amount_cents);
@@ -96,10 +105,7 @@ function PaySheet({
           name="Pod order"
           amount={amount}
           badge="Preview. Nothing was added to your rent, and no order was placed."
-          onDone={() => {
-            setPreviewed(false);
-            setWay("card");
-          }}
+          onDone={() => void navigate("/shop", { replace: true })}
         >
           <div className="sub">Settles with your {nextRent()} rent payment. Nothing to pay today.</div>
         </Success>
@@ -143,7 +149,7 @@ function PaySheet({
             <PayHead name="Pay with Bilt" note="On your Bilt account" on={way === "bilt"} pick={() => setWay("bilt")} />
             {way === "bilt" && (
               <p className="pay-option__note">
-                Charged now on Bilt's page. Refunded if the order doesn't go ahead.
+                Charged now on Bilt's page.
                 {config.bilt === "mock" && " Practice mode: Bilt's page is skipped and nothing is charged."}
               </p>
             )}
@@ -177,14 +183,25 @@ function PaySheet({
             </Button>
           )}
           {way === "bilt" && (
-            <Button variant="yellow" disabled={busy} onClick={config.bilt ? onBilt : () => setPreviewed(true)}>
-              {busy ? "One moment…" : config.bilt ? `Pay ${amount} with Bilt` : `Add ${amount} to Bilt balance`}
+            <Button variant="yellow" disabled={busy || emptying} onClick={config.bilt ? onBilt : () => void preview()}>
+              {busy || emptying
+                ? "One moment…"
+                : config.bilt
+                  ? `Pay ${amount} with Bilt`
+                  : `Add ${amount} to Bilt balance`}
             </Button>
           )}
         </div>
       </div>
     </div>
   );
+}
+/** The preview ends like a real checkout: what was "bought" leaves the cart, or that brand's bag. */
+async function emptyAfter(path: string) {
+  const store = path.match(/^\/brands\/([^/]+)\//)?.[1];
+  const cart = await api<Cart>("/cart");
+  const bought = store ? cart.brand_lines.filter((l) => l.store === store) : cart.lines;
+  await Promise.all(bought.map((l) => api(`/cart/items/${encodeURIComponent(l.product_id)}`, "DELETE")));
 }
 /** Rent is due on the first. */
 function nextRent(now = new Date()) {
@@ -310,7 +327,9 @@ function loadWhopOnce() {
 function CardForm({ request, config, onPlaced, footer }: LiveProps) {
   const payments = usePayments();
   const sdk = useWhop();
-  const [email, setEmail] = useState("");
+  const { data: home } = useApi<Home>("/home");
+  const [typed, setEmail] = useState<string | null>(null);
+  const email = typed ?? home?.email ?? "";
   const [complete, setComplete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

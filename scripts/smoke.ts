@@ -30,7 +30,7 @@ await check("page loads", async () => {
   if (!(await get("/")).includes('id="root"')) throw new Error("not our page");
 });
 await check("screens open by link", async () => {
-  for (const path of ["/cart/whole", "/shops/marlow-bakery", "/brands/link"])
+  for (const path of ["/cart/whole", "/shops/marlow-bakery", "/brands/nomad"])
     if (!(await get(path)).includes('id="root"')) throw new Error(`no page at ${path}`);
 });
 await check("product photos", async () => {

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Art } from "../components/Art.tsx";
 import { BagRows } from "../components/Bag.tsx";
-import { Heart, LinkIcon } from "../components/Icon.tsx";
+import { Heart } from "../components/Icon.tsx";
 import { Loading } from "../components/Status.tsx";
 import { Chip, ProgressBar, Screen, TabBar } from "../components/ui.tsx";
 import { BRAND_CATEGORIES, BRAND_DEALS, type BrandDeal } from "../lib/data.ts";
@@ -144,9 +144,6 @@ export function Brands() {
     <Screen label="Brands" className="brands" overlay={<TabBar />}>
       <div className="brands__head">
         <h1 className="t1">Brands</h1>
-        <Link to="/brands/link" aria-label="Paste a product link" className="icon-btn">
-          <LinkIcon />
-        </Link>
       </div>
       <div className="chips" role="group" aria-label="Filter brands">
         {BRAND_CATEGORIES.map((c) => (
@@ -195,9 +192,6 @@ export function Brands() {
       {data && live.length + deals.length === 0 && (
         <div className="brands__empty">
           <div style={{ fontSize: 15, fontWeight: 600 }}>No {cat.toLowerCase()} brands yet</div>
-          <Link to="/brands/link" className="sub" style={{ fontSize: 14, textDecoration: "underline" }}>
-            Paste a product link instead
-          </Link>
         </div>
       )}
     </Screen>

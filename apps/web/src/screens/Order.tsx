@@ -22,9 +22,10 @@ export function Order() {
   const [params] = useSearchParams();
   const biltDown = params.get("bilt") === "unreachable";
   const navigate = useNavigate();
-  // Right after paying: the celebration, then the details, then this order's tracker from there on.
+  // Right after paying: the celebration, then the details, then Home. The tracker is under Orders.
   const step = (useLocation().state as { step?: "paid" | "in" } | null)?.step;
-  const go = (next: "in" | null) => void navigate(`/orders/${podId}`, { replace: true, state: next && { step: next } });
+  const details = () => void navigate(`/orders/${podId}`, { replace: true, state: { step: "in" } });
+  const goHome = () => void navigate("/shop", { replace: true });
   const [info, setInfo] = useState<"help" | "add" | "leave" | null>(null);
   const { start, busy, sheet } = usePay(setProblem, () => void load());
   const shell = (children: ReactNode) => (
@@ -148,11 +149,11 @@ export function Order() {
         title={alone ? (brand ? `Your ${brand.name} order is in` : "Your order is in") : "You're in the cart"}
         name={brand ? `${brand.name} order` : pod.window}
         amount={usd(share.pay_cents)}
-        onDone={() => go("in")}
+        onDone={details}
       >
         <div className="sub">
           {bilt
-            ? "Paid with Bilt. Refunded if the order doesn't go ahead."
+            ? "Paid with Bilt."
             : charged
               ? `Charged${card} through Whop.`
               : `Held${card || " on your card"} through Whop. Charged ${alone ? "when your order is placed" : `at ${closing}, when the cart closes`}.`}
@@ -160,11 +161,7 @@ export function Order() {
       </Success>
     );
   if (step === "in" && going)
-    return brand ? (
-      <BrandOrderIn o={o} onDone={() => go(null)} />
-    ) : (
-      <OrderIn o={o} card={card} onDone={() => go(null)} />
-    );
+    return brand ? <BrandOrderIn o={o} onDone={goHome} /> : <OrderIn o={o} card={card} onDone={goHome} />;
   const changeable = share.state === "HELD" && !alone && pod.status === "OPEN";
   return (
     <Screen
@@ -299,7 +296,7 @@ export function Order() {
             </Button>
           </div>
         ) : (
-          <ButtonLink to={brand ? `/brands/${brand.id}` : "/shop"} variant="dark">
+          <ButtonLink to="/shop" variant="dark">
             Done
           </ButtonLink>
         )}

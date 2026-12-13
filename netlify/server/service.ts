@@ -1,5 +1,6 @@
 import {
   isBiltPayment,
+  paymentReceivedEmail,
   paymentsFor,
   ConflictError,
   type Adapters,
@@ -8,6 +9,7 @@ import {
   type PaymentStatus,
 } from "../../packages/adapters/src/index.ts";
 import {
+  DEMO_USER_ID,
   BRANDS,
   DEFAULT_FEES,
   STORE,
@@ -400,9 +402,41 @@ export function createService(
     await Promise.all(s.lines.map((l) => store.deleteCartLine(s.user_id, l.product_id)));
     // The hold already went through, so a problem here must not look like a failed payment. The window still ends.
     if (pod) await closeOnceFull(pod).catch((e) => console.error("early close failed", s.pod_id, e));
+    // The member hears straight away: a Bilt receipt, or a note that their card is held. Runs once per payment.
+    await sendPaymentEmail(s, payment_id, pod);
     // An order on its own has nobody to wait for. If this fails, the pod's schedule still closes it.
     if (pod?.kind === "alone")
       await closer?.closeNow({ ...keyOf(pod), force: true }).catch((e) => console.error("close failed", s.pod_id, e));
+  }
+
+  /** A failed email is logged; it never undoes the payment. */
+  async function sendPaymentEmail(s: Share, payment_id: string, pod: Pod | null) {
+    try {
+      const m = await store.getMember(s.user_id);
+      const to = s.receipt_email ?? m?.email ?? (s.user_id === DEMO_USER_ID ? a.cfg.EMAIL_TO_OVERRIDE : undefined);
+      if (!m || !to) return console.log(`Payment email not sent: no email for ${s.share_id}`);
+      const sent = a.mailer.send(
+        paymentReceivedEmail({
+          to,
+          name: m.name,
+          window: pod?.window_label ?? "",
+          items: s.lines,
+          subtotal_cents: s.subtotal_cents,
+          fee_cents: s.fee_cents,
+          tax_cents: s.tax_cents ?? 0,
+          paid_cents: s.pay_cents,
+          payment_ref: payment_id.replace(/^(mock_)?bilt_/, ""),
+          shared: pod?.kind !== "alone",
+          brand: BRANDS.find((b) => b.id === pod?.store)?.name ?? null,
+          method: isBiltPayment(payment_id) ? "bilt" : "card",
+        }),
+      );
+      // A slow mail server must not keep the member waiting on the payment screen.
+      const slow = new Promise<never>((_, no) => setTimeout(() => no(new Error("timed out")), 6_000).unref());
+      await Promise.race([sent, slow]);
+    } catch (e) {
+      console.error("payment email failed", s.share_id, e instanceof Error ? e.message : e);
+    }
   }
 
   const failShare = async (s: Share) =>
@@ -705,6 +739,12 @@ export function createService(
       await refresh({ ...s, payment_id: e.payment_id });
       return "handled" as const;
     },
+    /** The member's own receipt address. Bilt doesn't share members' emails, so they give it to Pod once. */
+    async setEmail(user_id: string, email: string) {
+      const m = await member(user_id);
+      await store.putMember({ ...m, email: email.trim().toLowerCase() });
+      return { email: email.trim().toLowerCase() };
+    },
     async home(user_id: string) {
       const [m, c, cat, ledger, at] = await Promise.all([
         member(user_id),
@@ -718,6 +758,8 @@ export function createService(
       return {
         building: m.building_name,
         unit: m.unit,
+        /** The member's own receipt address (only ever shown to them). */
+        email: m.email ?? null,
         /** The sample resident says so; a member who signed in with Bilt sees their own lease. */
         demo_account: m.demo,
         open_carts: pods.length,

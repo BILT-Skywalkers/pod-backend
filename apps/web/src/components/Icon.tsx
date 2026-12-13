@@ -47,12 +47,6 @@ export const Search = ({ size = 18, color = "#6B6B6B", strokeWidth = 2.2 }: Icon
   </svg>
 );
 
-export const LinkIcon = ({ size = 22, color = "#111111", strokeWidth = 2 }: IconProps) => (
-  <svg {...base(size)} fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round">
-    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
-  </svg>
-);
-
 export const Close = ({ size = 20, color = "#111111", strokeWidth = 2.2 }: IconProps) => (
   <svg {...base(size)} fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round">
     <path d="M6 6l12 12M18 6 6 18" />

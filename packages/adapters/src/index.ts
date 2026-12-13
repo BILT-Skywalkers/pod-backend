@@ -20,7 +20,7 @@ import { LiveLlm } from "./llm/live.ts";
 import { MockProxyFetcher } from "./massive/index.ts";
 import { MockString, type StringClient } from "./string/index.ts";
 import { MockNotifier } from "./twilio/index.ts";
-import { MockMailer, ResendMailer, type Mailer } from "./email/index.ts";
+import { MockMailer, ResendMailer, SmtpMailer, type Mailer } from "./email/index.ts";
 import { MockWhop, type WhopPayments } from "./whop/index.ts";
 import { LiveWhop } from "./whop/live.ts";
 
@@ -118,9 +118,19 @@ export async function createAdapters(cfg: Config = loadConfig()) {
         : null,
     proxy: new MockProxyFetcher(),
     notifier: new MockNotifier(),
-    mailer: (cfg.EMAIL_MODE === "live"
-      ? new ResendMailer({ apiKey: cfg.RESEND_API_KEY, from: cfg.EMAIL_FROM, toOverride: cfg.EMAIL_TO_OVERRIDE })
-      : new MockMailer()) as Mailer,
+    mailer: (cfg.EMAIL_MODE === "live" && cfg.EMAIL_PROVIDER === "smtp"
+      ? new SmtpMailer({
+          host: cfg.SMTP_HOST,
+          port: cfg.SMTP_PORT,
+          user: cfg.SMTP_USER,
+          pass: cfg.SMTP_PASS,
+          // Gmail only sends as the account itself, so the default Resend sender is replaced.
+          from: cfg.EMAIL_FROM.includes("resend.dev") ? `Pod <${cfg.SMTP_USER}>` : cfg.EMAIL_FROM,
+          toOverride: cfg.EMAIL_TO_OVERRIDE,
+        })
+      : cfg.EMAIL_MODE === "live"
+        ? new ResendMailer({ apiKey: cfg.RESEND_API_KEY, from: cfg.EMAIL_FROM, toOverride: cfg.EMAIL_TO_OVERRIDE })
+        : new MockMailer()) as Mailer,
   };
 }
 export type Adapters = Awaited<ReturnType<typeof createAdapters>>;

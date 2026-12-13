@@ -79,6 +79,10 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
   });
 
   app.get("/api/home", async (c) => c.json(await c.var.s.home(c.var.user)));
+  app.post("/api/me/email", async (c) => {
+    const { email } = z.object({ email: z.string().trim().email().max(200) }).parse(await c.req.json());
+    return c.json(await c.var.s.setEmail(c.var.user, email));
+  });
   app.get("/api/search", async (c) => c.json(await c.var.s.search(c.req.query("q") ?? "", c.req.query("category"))));
   app.get("/api/categories/:slug", async (c) => c.json(await c.var.s.search("", c.req.param("slug"))));
   app.get("/api/cart", async (c) => c.json(await c.var.s.cart(c.var.user)));

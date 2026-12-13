@@ -152,23 +152,19 @@ export function AiShopper({ raised, onDone }: { raised: boolean; onDone: () => v
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
-  // The label tucks away once the page scrolls, so it never covers the groceries.
-  const [small, setSmall] = useState(false);
-  useEffect(() => {
-    const page = button.current?.closest(".screen")?.querySelector("main");
-    const onScroll = () => setSmall(page!.scrollTop > 24);
-    page?.addEventListener("scroll", onScroll, { passive: true });
-    return () => page?.removeEventListener("scroll", onScroll);
-  }, []);
+  // Coming to Home it opens once to say what it is, then shrinks to the logo.
+  const [hello, setHello] = useState(true);
   const status = busy ? "Shopping…" : ready ? "Ready to review" : null;
   return (
     <>
       <button
         ref={button}
         type="button"
-        className={`ai-shopper ${raised ? "is-raised" : ""} ${status ? "is-talking" : small ? "is-small" : ""}`}
+        className={`ai-shopper ${raised ? "is-raised" : ""} ${status ? "is-talking" : hello ? "is-hello" : ""}`}
         aria-label={status ? `AI shopper, ${status}` : "AI shopper"}
         onClick={() => setOpen(true)}
+        onAnimationEnd={() => setHello(false)}
+        onMouseLeave={() => setHello(false)}
       >
         <PodO size={38} />
         <span className="ai-shopper__label">
