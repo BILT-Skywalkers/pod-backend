@@ -336,3 +336,50 @@ describe("Pod's own property ID", () => {
     expect(await adapters.store.getMember("bilt-u1")).toBeNull();
   });
 });
+
+describe("a real Bilt building in the demo", () => {
+  const live = { BILT_MODE: "live", SESSION_SECRET: "test-secret", BUILDING_HASH_PEPPER: "test-pepper" };
+  const start = async (env: Record<string, string>) => {
+    adapters = await createAdapters(loadConfig({ ...live, ...env }));
+    adapters.bilt = { mode: "live", readLease: () => lease() };
+    app = createApp(async () => adapters);
+  };
+  it("has sample carts to join, in the member's own building, and says so", async () => {
+    await start({ SAMPLE_NEIGHBORS: "on" });
+    const { cookie } = await signIn("u1");
+    const call = async (path: string, body?: object) =>
+      (
+        await app.request(path, {
+          method: body ? "POST" : "GET",
+          headers: { cookie, "content-type": "application/json" },
+          ...(body && { body: JSON.stringify(body) }),
+        })
+      ).json();
+    expect(await call("/api/home")).toMatchObject({
+      building: "Interfaces 1 Test Property",
+      unit: "100-A",
+      demo_account: false,
+      sample_neighbors: true,
+      open_carts: 3,
+      saved: { cents: 0 },
+    });
+    await call("/api/cart/items", { product_id: "coffee-beans", qty: 2 });
+    const { best_match } = await call("/api/cart/matches");
+    expect(best_match).toMatchObject({ label: "Tonight, 8 to 9 PM", total_cents: 1800 });
+    const o = await call("/api/cart/make-whole", { pod_id: best_match.pod_id });
+    expect(o.share.state).toBe("HELD");
+    // Riverside Lofts' own cart is untouched, and the next neighbor joins this one.
+    expect((await adapters.store.getPod("bldg_demo_riverside", "pod_42"))!.total_cents).toBe(1800);
+    const second = await signIn("u2", "Neighbor");
+    const home = await app.request("/api/home", { headers: { cookie: second.cookie } });
+    expect((await home.json()).open_carts).toBe(3);
+  });
+  it("stays empty unless that's switched on", async () => {
+    await start({});
+    const { cookie } = await signIn("u1");
+    expect(await (await app.request("/api/home", { headers: { cookie } })).json()).toMatchObject({
+      open_carts: 0,
+      sample_neighbors: false,
+    });
+  });
+});

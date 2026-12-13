@@ -22,6 +22,9 @@
 
 - **Brands tab matches design 6 (Dec 12):** deals first with brand images and hearts (saved on the device), then the live brands. The deals are samples, and one line under them says so. Logos come from Wikimedia Commons; the Sephora and Uniqlo banners are cropped from the design. They are those companies' trademarks, so get permission before using this beyond the hackathon.
 
+- **The member's real Bilt building, with carts to join (Dec 12):** `npm run dev:demo` runs everything live on the laptop. The first Bilt sign-in in a building puts sample neighbors' carts there (`SAMPLE_NEIGHBORS=on`), marked as demo data. The seed resets them too. Video script: `docs/DEMO_SCRIPT.md`.
+- **Wallet search fixed (Dec 12):** the prompt bar's own example failed because Bellroy calls its wallet "Slim Sleeve". The ranking step now also sees the product page's name.
+
 ## Before a demo
 0. Turn off Netlify's badge once: Project configuration > General > Powered by Netlify badge. On a phone it covers half of the bottom buttons.
 1. `DATA_MODE=live npm run seed` resets the carts and restarts the demo clock at 5:00 PM. "Tonight" closes two hours later, for real: the workflow runs by itself.
@@ -40,7 +43,7 @@
 
 ## Known gaps
 - **Demo-only screens, labeled in the app:** in mock mode the passcode isn't checked, the building deals under Brands are samples, and the partner shops under Shops are samples. Partner picks stay on the device: Bilt Checkout takes one store, so they can't join the building cart yet. With `BILT_MODE=mock` (the default, and the deployed site) everyone is still the sample resident.
-- **Live Bilt sign-in is local-only:** Bilt's hackathon client returns only to `http://localhost:45454/callback`, so it runs under `npm run dev`, not on Netlify. A member signed in with Bilt lands in their real building, which starts with no open carts (the seeded carts belong to Riverside Lofts).
+- **Live Bilt sign-in is local-only:** Bilt's hackathon client returns only to `http://localhost:45454/callback`, so it runs under `npm run dev`, not on Netlify. Bilt refuses the live site's address (checked Dec 12: "Invalid parameter: redirect_uri"), so ask Bilt to allow `https://pod-building-carts.netlify.app/api/auth/bilt/callback` on the `hackathon-connector` client.
 - **Grocery prices are demo prices.** Brand prices are real, read from the brand's page when the member asked.
 - **Pod can't order brand items.** They stay in the cart with a link to buy on the brand's site, and are never part of the card hold.
 - Two holds can't be placed for one share, but if a request to Whop fails twice with no answer, a stray hold could exist. The webhook should void any hold with no matching share.

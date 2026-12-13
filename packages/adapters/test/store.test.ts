@@ -1,5 +1,5 @@
 import { CreateTableCommand, DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DEMO_BUILDING, DEMO_USER_ID, demoData, type Share } from "@pod/core";
+import { DEMO_BUILDING, DEMO_USER_ID, demoData, neighborCarts, type Share } from "@pod/core";
 import { describe, expect, it } from "vitest";
 import {
   ConflictError,
@@ -174,6 +174,43 @@ if (endpoint) {
     const s = new DynamoStore({ table, region: "us-east-1", endpoint, credentials });
     await s.seed(demoData(), 0);
     return s;
+  });
+
+  it("resets the sample carts in a real building, and what its members did there", async () => {
+    const table = `t-${crypto.randomUUID()}`;
+    await admin.send(
+      new CreateTableCommand({
+        TableName: table,
+        BillingMode: "PAY_PER_REQUEST",
+        KeySchema: [
+          { AttributeName: "PK", KeyType: "HASH" },
+          { AttributeName: "SK", KeyType: "RANGE" },
+        ],
+        AttributeDefinitions: [
+          { AttributeName: "PK", AttributeType: "S" },
+          { AttributeName: "SK", AttributeType: "S" },
+        ],
+      }),
+    );
+    const s = new DynamoStore({ table, region: "us-east-1", endpoint, credentials });
+    await s.seed(demoData(), 0);
+    expect(await s.sampleBuildings()).toEqual([]);
+    const b = { hash: "bldg_0123456789abcdef", name: "Real Place" };
+    await s.addSampleBuilding(b);
+    const carts = neighborCarts(b);
+    for (const p of carts.pods) await s.createPod(p);
+    for (const x of carts.shares) await s.createShare(x);
+    const mine = { ...share("bilt-me", 500), pod_id: carts.pods[0]!.pod_id, building_hash: b.hash, demo: false };
+    await s.createShare(mine);
+    await s.holdShare(mine, "pay");
+    const line = { qty: 1, unit_price_cents: 1, state: "active", added_by: "member", added_at: "x" } as const;
+    await s.putCartLine("bilt-me", { product_id: "bananas", ...line });
+    expect(await s.sampleBuildings()).toEqual([b]);
+    await s.resetBuilding(b.hash, carts);
+    expect((await s.getPod(b.hash, mine.pod_id))!.total_cents).toBe(1800);
+    expect(await s.getShare(mine.pod_id, "bilt-me")).toBeNull();
+    expect(await s.listCart("bilt-me")).toEqual([]);
+    expect(await s.listPods(DEMO_BUILDING.hash)).toHaveLength(3);
   });
 }
 

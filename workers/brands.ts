@@ -8,10 +8,12 @@ import {
   type BrandVisit,
 } from "../packages/core/src/index.ts";
 
-const summary = (p: BrandProduct) => {
+export const summary = (p: BrandProduct) => {
   const open = p.options.filter((o) => o.in_stock);
   const from = Math.min(...open.map((o) => o.price_cents));
-  return `${p.name}, ${formatUsd(from)}, ${open.map((o) => o.label).join("/")}`;
+  // Names can leave out what the thing is: Bellroy's "Slim Sleeve" lives at /products/slim-sleeve-wallet.
+  const page = new URL(p.source_url).pathname.split("/").at(-1)!.replaceAll("-", " ");
+  return `${p.name} (${page}), ${formatUsd(from)}, ${open.map((o) => o.label).join("/")}`;
 };
 
 /** Opens the pages that best fit the request and reads what the brand itself lists. Adds nothing to a cart. */

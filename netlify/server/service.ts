@@ -578,13 +578,16 @@ export function createService(
         store.listLedger(user_id),
         now(),
       ]);
+      const pods = await openPods(m, at);
       const month = ledger.filter((e) => e.at.slice(0, 7) === at.toISOString().slice(0, 7));
       return {
         building: m.building_name,
         unit: m.unit,
         /** The sample resident says so; a member who signed in with Bilt sees their own lease. */
         demo_account: m.demo,
-        open_carts: (await openPods(m, at)).length,
+        open_carts: pods.length,
+        /** A real building whose open carts come from sample neighbors. */
+        sample_neighbors: !m.demo && pods.some((p) => p.demo),
         saved: {
           month: at.toLocaleDateString("en-US", { month: "short", timeZone: "America/New_York" }),
           cents: month.reduce((n, e) => n + e.saved_cents, 0),

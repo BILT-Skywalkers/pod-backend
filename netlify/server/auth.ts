@@ -7,7 +7,14 @@ import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from
 import type { Context, Hono } from "hono";
 import { z } from "zod";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { ConflictError, NoHomeError, type Adapters, type Lease } from "../../packages/adapters/src/index.ts";
+import {
+  ConflictError,
+  NoHomeError,
+  type Adapters,
+  type Lease,
+  type PodCloser,
+} from "../../packages/adapters/src/index.ts";
+import { openSampleCarts } from "./neighbors.ts";
 import { DEMO_USER_ID, matchProperty, type Member } from "../../packages/core/src/index.ts";
 
 const SESSION = "pod_session";
@@ -118,7 +125,7 @@ export async function whoIs(
 
 const secure = (c: Context) => (c.req.header("x-forwarded-proto") ?? new URL(c.req.url).protocol).startsWith("https");
 
-export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters }>) {
+export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters; closer: PodCloser }>) {
   const setUnlock = (c: Context, a: Adapters, user: string, session: string) =>
     setCookie(
       c,
@@ -230,7 +237,7 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters }>)
 
   /** Bilt sends the member back here (in local dev through Vite's /callback on port 45454). */
   app.get("/api/auth/bilt/callback", async (c) => {
-    const { a } = await deps();
+    const { a, closer } = await deps();
     const fail = (why: string) => {
       deleteCookie(c, FLOW, { path: "/" });
       return c.redirect(`/sign-in?error=${why}`);
@@ -278,7 +285,7 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters }>)
     if (!building_hash) return fail("which_building");
     const session = newId(); // signing in again ends older sessions
     const name = who.name ?? ([who.given_name, who.family_name].filter(Boolean).join(" ") || "Bilt member");
-    await a.store.putMember({
+    const me: Member = {
       user_id,
       name,
       unit: lease.unit,
@@ -291,7 +298,9 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters }>)
       ...((who.email ?? old?.email) && { email: who.email ?? old?.email }),
       session_id: session,
       demo: false,
-    });
+    };
+    await a.store.putMember(me);
+    await openSampleCarts(a, closer, me).catch((e) => console.error("sample carts failed:", (e as Error).message));
 
     deleteCookie(c, FLOW, { path: "/" });
     setUnlock(c, a, user_id, session);

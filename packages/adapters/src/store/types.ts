@@ -1,4 +1,5 @@
 import type {
+  BuildingRef,
   BrandVisit,
   BuildingStats,
   CartLine,
@@ -48,6 +49,9 @@ export interface Store {
     to: PodStatus,
     run_id?: string,
   ): Promise<void>;
+
+  /** Remembers a real building that was given sample carts, so the demo reset can find it. */
+  addSampleBuilding(b: BuildingRef): Promise<void>;
 
   getShare(pod_id: string, user_id: string): Promise<Share | null>;
   listShares(pod_id: string): Promise<Share[]>;
