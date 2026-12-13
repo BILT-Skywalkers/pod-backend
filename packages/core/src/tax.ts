@@ -32,6 +32,11 @@ export const TAXABLE_ITEMS = new Set([
 export const taxClassOf = (p: { product_id: string; category: Category | string }): TaxClass =>
   TAXABLE_CATEGORIES.has(p.category as Category) || TAXABLE_ITEMS.has(p.product_id) ? "taxable" : "exempt";
 
+/** New York doesn't tax clothing or shoes under $110 an item. Everything else brands sell is taxable. */
+const CLOTHING_EXEMPT_UNDER: Cents = 11_000;
+export const brandTaxClass = (sells_clothing: boolean, unit_price_cents: Cents): TaxClass =>
+  sells_clothing && unit_price_cents < CLOTHING_EXEMPT_UNDER ? "exempt" : "taxable";
+
 /** NYC ZIP prefixes (Manhattan, Bronx, Staten Island, Brooklyn, Queens). All at 8.875%. */
 const NYC_PREFIXES = ["100", "101", "102", "103", "104", "110", "111", "112", "113", "114", "116"];
 const NYC_RATE: RateMilliPct = 8875;

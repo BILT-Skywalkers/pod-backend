@@ -16,7 +16,12 @@ const read = (): Seen => {
 };
 
 /** What to say about an order that just stopped waiting, or null while there's nothing to say. */
-export function outcome({ pod, share, dropoff }: Pick<Order, "pod" | "share" | "dropoff">): Notice | null {
+export function outcome({
+  pod,
+  share,
+  dropoff,
+  brand,
+}: Pick<Order, "pod" | "share" | "dropoff" | "brand">): Notice | null {
   const say = (title: string, body: string) => ({ pod_id: pod.pod_id, title, body });
   if (share.state === "REFUNDED")
     return say(
@@ -24,12 +29,14 @@ export function outcome({ pod, share, dropoff }: Pick<Order, "pod" | "share" | "
       `The order couldn't be placed. ${usd(share.refunded_cents)} is on its way back.`,
     );
   if (share.state === "RELEASED")
-    return say("Your cart didn't go ahead", "You weren't charged. Your groceries are back in your cart.");
-  if (pod.status === "CONFIRMED" && (share.state === "CHARGED" || share.state === "PARTLY_REFUNDED"))
     return say(
-      "Your groceries are ordered",
-      `${pod.window}. Bag ${share.bag_no ?? ""} at the ${dropoff.toLowerCase()}.`,
+      brand ? `Your ${brand.name} order didn't go ahead` : "Your cart didn't go ahead",
+      `You weren't charged. Your ${brand ? `items are back in your ${brand.name} bag` : "groceries are back in your cart"}.`,
     );
+  if (pod.status === "CONFIRMED" && (share.state === "CHARGED" || share.state === "PARTLY_REFUNDED"))
+    return brand
+      ? say(`Your ${brand.name} order is placed`, `${usd(share.pay_cents)} paid in Pod.`)
+      : say("Your groceries are ordered", `${pod.window}. Bag ${share.bag_no ?? ""} at the ${dropoff.toLowerCase()}.`);
   return null;
 }
 

@@ -89,7 +89,7 @@ export function BrandLink() {
           )}
           <div style={{ marginTop: 16, fontSize: 13, color: "#6B6B6B", lineHeight: 1.45 }}>
             Pod checks the price and size on the brand's own page before anything goes in your bag. Brand items are
-            bought on the brand's site, not in the building cart.
+            bought on their own, not in the building cart.
           </div>
           <Button type="submit" variant="dark" style={{ marginTop: "auto" }} disabled={!url.trim() || opening}>
             Continue

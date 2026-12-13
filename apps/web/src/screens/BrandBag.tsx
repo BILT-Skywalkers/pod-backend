@@ -1,9 +1,10 @@
-/* 7c A brand's own bag. Checkout is on the brand's site, so none of this touches the grocery cart or the card hold */
+/* 7c A brand's own bag. Checkout is in Pod, and none of it touches the grocery cart */
 import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { bagOf } from "../components/Bag.tsx";
+import { usePay } from "../components/Pay.tsx";
 import { Loading, Notice } from "../components/Status.tsx";
-import { ActionStack, ButtonLink, KeyValueRow, Screen, TopBar } from "../components/ui.tsx";
+import { ActionStack, Button, ButtonLink, KeyValueRow, Screen, TopBar } from "../components/ui.tsx";
 import { api, type Brand, type Cart } from "../lib/api.ts";
 import { usd } from "../lib/format.ts";
 import { useApi } from "../lib/useApi.ts";
@@ -13,6 +14,7 @@ export function BrandBag() {
   const { data: known } = useApi<{ brands: Brand[] }>("/brands");
   const { data: cart, setData, error, load } = useApi<Cart>("/cart");
   const [problem, setProblem] = useState<string | null>(null);
+  const { start, busy, sheet } = usePay(setProblem);
   const brand = known?.brands.find((b) => b.id === id);
   const save = (call: Promise<Cart>) =>
     void call.then(
@@ -34,10 +36,10 @@ export function BrandBag() {
     );
   const bag = bagOf(cart, id);
   const site = brand.host.replace("www.", "");
-  const only = bag.lines.length === 1 ? bag.lines[0]! : null;
+  const price = cart.bags.find((b) => b.store === id);
 
   return (
-    <Screen label={`Your ${brand.name} bag`} className="scr--pad">
+    <Screen label={`Your ${brand.name} bag`} className="scr--pad" overlay={sheet}>
       <TopBar back={`/brands/${id}`} backLabel={`Back to ${brand.name}`} title={`${brand.name} bag`} />
       {!bag.count ? (
         <div className="cart-empty">
@@ -55,6 +57,9 @@ export function BrandBag() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 15, fontWeight: 500 }}>{l.name}</div>
                   {l.option && <div className="sub">{l.option}</div>}
+                  <a className="sub bag-line__out" href={l.source_url} target="_blank" rel="noreferrer">
+                    See it on {site}
+                  </a>
                   {!l.option ? (
                     <select
                       className="choose"
@@ -98,29 +103,38 @@ export function BrandBag() {
                 </div>
                 <span className="cart-line__price">{usd(l.line_cents)}</span>
               </div>
-              {!only && (
-                <a className="btn btn--outline btn--md" href={l.source_url} target="_blank" rel="noreferrer">
-                  Buy on {site}
-                </a>
-              )}
             </div>
           ))}
           <div className="totals">
-            <KeyValueRow total label="Total" value={usd(bag.total_cents)} />
+            <KeyValueRow label="Items" value={usd(bag.total_cents)} />
+            <KeyValueRow muted label="Sales tax" value={usd(price?.tax_cents ?? 0)} />
+            <KeyValueRow muted label="Shipping" value="Not in this demo" />
+            <KeyValueRow total label="Total" value={usd(price?.total_cents ?? bag.total_cents)} />
           </div>
           <p className="sub" style={{ margin: "10px 0 0", lineHeight: 1.45 }}>
-            {only
-              ? `Opens this item on ${site}. Pick ${only.option ? `"${only.option}"${only.qty > 1 ? `, quantity ${only.qty},` : ""}` : `your ${only.choice.toLowerCase()}`} and pay there.`
-              : `Each button opens that item on ${site}, where you pick the same ${brand.choice.toLowerCase()} and pay.`}{" "}
-            {brand.name} adds any tax and shipping. Pod doesn't charge you for brand items.
+            Bought on its own, not with your building's groceries. This is a demo checkout: payment is in test mode, and{" "}
+            {brand.name} doesn't receive the order.
           </p>
           {problem && <Notice>{problem}</Notice>}
+          {price && !price.ready && (
+            <Notice>Check each item, and choose its {brand.choice.toLowerCase()}, first.</Notice>
+          )}
           <ActionStack style={{ paddingTop: 18 }}>
-            {only && (
-              <a className="btn btn--yellow" href={only.source_url} target="_blank" rel="noreferrer">
-                Buy on {site}, {usd(bag.total_cents)}
-              </a>
-            )}
+            <Button
+              variant="yellow"
+              disabled={!price?.ready || busy}
+              onClick={() =>
+                price &&
+                void start({
+                  path: `/brands/${id}/checkout`,
+                  body: {},
+                  amount_cents: price.total_cents,
+                  charged: "You're charged when your order is placed.",
+                })
+              }
+            >
+              {busy ? "One moment…" : `Buy with Pod, ${usd(price?.total_cents ?? 0)}`}
+            </Button>
             <ButtonLink to={`/brands/${id}`} variant="outline">
               Keep shopping {brand.name}
             </ButtonLink>

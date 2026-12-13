@@ -55,7 +55,7 @@ export function Orders() {
                     : (share.paid_with === "bilt" ? BILT_STATE : STATE)[share.state]}
                 </span>
                 {pod.status === "CONFIRMED" ? (
-                  <span>Delivery {pod.window}</span>
+                  <span>{pod.pod_id.startsWith("bag_") ? pod.window : `Delivery ${pod.window}`}</span>
                 ) : (
                   pod.minimum_cents > 0 && (
                     <span>{pod.needed_cents ? `${usd(pod.needed_cents)} to go` : "Minimum reached"}</span>

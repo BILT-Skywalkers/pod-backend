@@ -123,7 +123,14 @@ export function Cart() {
               <Button
                 variant="outline"
                 disabled={cart.needs_review || busy}
-                onClick={() => void start({ path: "/cart/checkout-alone", body: {}, amount_cents: a.total_cents })}
+                onClick={() =>
+                  void start({
+                    path: "/cart/checkout-alone",
+                    body: {},
+                    amount_cents: a.total_cents,
+                    charged: "You're charged when your order is placed.",
+                  })
+                }
               >
                 {busy ? "One moment…" : `Check out alone, ${usd(a.total_cents)}`}
               </Button>

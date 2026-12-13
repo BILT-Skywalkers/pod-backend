@@ -119,6 +119,11 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
       .parse(await c.req.json());
     return c.json(await c.var.s.visitBrand(c.var.user, ask));
   });
+  app.post("/api/brands/:id/checkout", async (c) => {
+    const shop = BrandIdSchema.parse(c.req.param("id"));
+    const b = z.object({ ...How }).parse(await c.req.json());
+    return c.json(await c.var.s.checkoutAlone(c.var.user, how(b), shop));
+  });
   app.get("/api/brands/visits/:id", async (c) => c.json(await c.var.s.brandVisit(c.var.user, c.req.param("id"))));
   app.post("/api/brands/visits/:id/add", async (c) => {
     const b = z.object({ source_url: z.string().max(500), option_id: Id }).parse(await c.req.json());

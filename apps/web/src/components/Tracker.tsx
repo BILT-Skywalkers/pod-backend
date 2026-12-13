@@ -5,7 +5,7 @@ import { timeOf, usd } from "../lib/format.ts";
 type Step = { name: string; note: string; done: boolean; countdown?: boolean };
 
 /** Every step comes from the server. Delivery is only a plan: the store doesn't report it back, so it's never "done". */
-export function steps({ pod, share, kind, closes_in_s }: Order): Step[] {
+export function steps({ pod, share, kind, brand, closes_in_s }: Order): Step[] {
   const bilt = share.paid_with === "bilt";
   const charged = share.state === "CHARGED" || share.state === "PARTLY_REFUNDED";
   const ordered = pod.status === "ORDERED" || pod.status === "CONFIRMED";
@@ -36,10 +36,18 @@ export function steps({ pod, share, kind, closes_in_s }: Order): Step[] {
     },
     {
       name: "Order placed",
-      note: ordered ? (kind === "shared" ? "One order for the building" : "Your own order") : "Right after payment",
+      note: ordered
+        ? brand
+          ? "Simulated for this demo"
+          : kind === "shared"
+            ? "One order for the building"
+            : "Your own order"
+        : "Right after payment",
       done: ordered,
     },
-    { name: "Delivery", note: pod.window, done: false },
+    brand
+      ? { name: "Shipping", note: "Nothing ships in this demo", done: false }
+      : { name: "Delivery", note: pod.window, done: false },
   ];
   return all.filter((x) => x !== false);
 }

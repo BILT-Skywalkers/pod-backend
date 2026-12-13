@@ -44,10 +44,11 @@ export function Order() {
 
   const { pod, share } = o;
   const alone = o.kind === "alone";
+  const { brand } = o;
   const bilt = share.paid_with === "bilt";
   const retry = () =>
     start({
-      path: alone ? "/cart/checkout-alone" : "/cart/make-whole",
+      path: brand ? `/brands/${brand.id}/checkout` : alone ? "/cart/checkout-alone" : "/cart/make-whole",
       body: alone ? {} : { pod_id: podId },
       amount_cents: share.pay_cents,
     });
@@ -82,6 +83,7 @@ export function Order() {
   const charged = share.state === "CHARGED" || share.state === "PARTLY_REFUNDED";
   const refunded = share.state === "REFUNDED";
   const waiting = share.state === "OPEN";
+  const back = brand ? `Your items are back in your ${brand.name} bag.` : "Your groceries are back in your cart.";
   const title = waiting
     ? bilt
       ? "Finish paying with Bilt"
@@ -95,7 +97,9 @@ export function Order() {
         : canceled
           ? "Returning your money"
           : confirmed
-            ? "Your groceries are ordered"
+            ? brand
+              ? `Your ${brand.name} order is placed`
+              : "Your groceries are ordered"
             : pod.status === "OPEN"
               ? "Your order is in"
               : "Placing the order";
@@ -106,17 +110,21 @@ export function Order() {
     : released
       ? bilt
         ? "Your payment didn't come through in time. If Bilt did charge you, we refund it."
-        : "You weren't charged. Your groceries are back in your cart, so you can join another one."
+        : `You weren't charged. ${back}`
       : refunded
-        ? `The order couldn't be placed, so we returned ${usd(share.refunded_cents)} ${bilt ? "through Bilt" : "to your card"}. Your groceries are back in your cart.`
+        ? `The order couldn't be placed, so we returned ${usd(share.refunded_cents)} ${bilt ? "through Bilt" : "to your card"}. ${back}`
         : canceled
           ? "This cart didn't go ahead. We're returning your money now."
           : confirmed
-            ? `Look for bag ${share.bag_no ?? ""} at the ${o.dropoff.toLowerCase()}.`
+            ? brand
+              ? "Paid in Pod. This is a demo order, so nothing ships."
+              : `Look for bag ${share.bag_no ?? ""} at the ${o.dropoff.toLowerCase()}.`
             : pod.status !== "OPEN"
-              ? `The cart has closed. We're ${bilt ? "" : "charging your card and "}placing one order for the building.`
+              ? `${alone ? "We're" : "The cart has closed. We're"} ${bilt ? "" : "charging your card and "}placing ${alone ? "your order" : "one order for the building"}.`
               : alone
-                ? "It ships on its own, at the store's normal fees."
+                ? brand
+                  ? "We'll place it in a moment."
+                  : "It ships on its own, at the store's normal fees."
                 : pod.needed_cents === 0
                   ? `The building cart is now at ${usd(pod.total_cents)}, so no one pays the small order fee.`
                   : `The building cart is at ${usd(pod.total_cents)}, with ${usd(pod.needed_cents)} to go.`;
@@ -175,11 +183,11 @@ export function Order() {
           </>
         )}
         {!live && (
-          <ButtonLink to="/cart/whole" variant="yellow">
-            Find another cart
+          <ButtonLink to={brand ? `/brands/${brand.id}/bag` : "/cart/whole"} variant="yellow">
+            {brand ? "Back to your bag" : "Find another cart"}
           </ButtonLink>
         )}
-        <ButtonLink to="/shop" variant="dark">
+        <ButtonLink to={brand ? `/brands/${brand.id}` : "/shop"} variant="dark">
           Done
         </ButtonLink>
       </ActionStack>

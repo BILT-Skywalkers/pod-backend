@@ -31,6 +31,8 @@ import {
   pickableTimes,
   pickedWindow,
   deliveryTime,
+  applyRate,
+  brandTaxClass,
   startId,
   nextWindow,
   NEXT_WINDOW,
@@ -181,6 +183,21 @@ export function createService(
       rate,
       brand_lines,
       brands_cents: subtotalCents(brand_lines),
+      bags: BRANDS.flatMap((b) => {
+        const mine = brand_lines.filter((l) => l.store === b.id);
+        if (!mine.length) return [];
+        const subtotal_cents = subtotalCents(mine);
+        const taxed = mine.filter((l) => brandTaxClass(b.category === "Fashion", l.unit_price_cents) === "taxable");
+        const tax_cents = applyRate(subtotalCents(taxed), rate.rate);
+        return {
+          store: b.id,
+          subtotal_cents,
+          tax_cents,
+          total_cents: subtotal_cents + tax_cents,
+          /** A size or color to choose, or something an agent added, comes first. */
+          ready: mine.every((l) => l.option && l.state === "active"),
+        };
+      }),
     };
   }
   async function cart(user_id: string) {
@@ -451,13 +468,28 @@ export function createService(
       if (s && isBiltPayment(s.payment_id)) await leaveBilt(s);
   }
 
+  const brandOf = (p: Pod) => {
+    const b = BRANDS.find((x) => x.id === p.store);
+    return b ? { id: b.id, name: b.name } : null;
+  };
+
   async function pay(m: Member, pod: Pod, how: HowToPay = {}) {
     const bilt = how.method === "bilt";
     if (bilt && !biltOffered) throw new ApiError(400, "not_available", "Pay with Bilt isn't available yet.");
     await leaveOtherBilt(m, pod.pod_id);
     const c = await pricedCart(m.user_id);
-    if (!c.lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
-    if (c.needs_review) throw new ApiError(409, "review_needed", "Review the items that were added for you first.");
+    const shop = brandOf(pod);
+    const bag = shop && c.bags.find((b) => b.store === shop.id);
+    if (shop ? !bag : !c.lines.length)
+      throw new ApiError(400, "empty_cart", `Add something to your ${shop ? `${shop.name} bag` : "cart"} first.`);
+    if (bag ? !bag.ready : c.needs_review)
+      throw new ApiError(
+        409,
+        "review_needed",
+        bag
+          ? "Check each item, and choose its size or color, first."
+          : "Review the items that were added for you first.",
+      );
     const at = await now();
     let grace: string | null = null;
     if (pod.status !== "OPEN" || Date.parse(pod.closes_at) <= at.getTime()) {
@@ -467,9 +499,10 @@ export function createService(
         throw new ApiError(409, "cart_closed", "That cart just closed. Pick another one.", true);
       grace = inWindow;
     }
-    const subtotal = c.alone.subtotal_cents;
-    const q =
-      pod.kind === "alone"
+    const subtotal = bag ? bag.subtotal_cents : c.alone.subtotal_cents;
+    const q = bag
+      ? { fee_cents: 0, tax_cents: bag.tax_cents, pay_cents: bag.total_cents, saved_cents: 0 }
+      : pod.kind === "alone"
         ? {
             fee_cents: c.alone.fees_cents,
             tax_cents: c.alone.tax_cents,
@@ -485,13 +518,19 @@ export function createService(
       pod_id: pod.pod_id,
       building_hash: pod.building_hash,
       user_id: m.user_id,
-      lines: c.lines.map(({ product_id, name, qty, unit_price_cents, taxable }) => ({
-        product_id,
-        name,
-        qty,
-        unit_price_cents,
-        taxable,
-      })),
+      lines: shop
+        ? (await store.listCart(m.user_id)).flatMap(({ product_id, qty, unit_price_cents, brand }) =>
+            brand?.store === shop.id
+              ? { product_id, name: `${brand.name}, ${brand.option?.label}`, qty, unit_price_cents, brand }
+              : [],
+          )
+        : c.lines.map(({ product_id, name, qty, unit_price_cents, taxable }) => ({
+            product_id,
+            name,
+            qty,
+            unit_price_cents,
+            taxable,
+          })),
       subtotal_cents: subtotal,
       fee_cents: q.fee_cents,
       tax_cents: q.tax_cents,
@@ -572,6 +611,8 @@ export function createService(
       pod: serializePod(pod),
       closes_in_s: secondsLeft(pod, await now()),
       kind: pod.kind,
+      /** Set when this is a bag from a brand, not groceries. */
+      brand: brandOf(pod),
       share: serializeOwnShare(share, user_id),
       dropoff: m.dropoff,
       // The seeded card is sample data, so never show it next to a real hold.
@@ -752,17 +793,19 @@ export function createService(
       if (!c.lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
       return pay(m, await openPod(m, w, at), how);
     },
-    async checkoutAlone(user_id: string, how?: HowToPay) {
+    /** An order of one: the member's groceries at the store's own fees, or their bag from one brand. */
+    async checkoutAlone(user_id: string, how?: HowToPay, shop?: BrandId) {
       const [m, at, c] = await Promise.all([member(user_id), now(), cart(user_id)]);
-      if (!c.lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
+      if (shop ? !c.bags.some((b) => b.store === shop) : !c.lines.length)
+        throw new ApiError(400, "empty_cart", "Add something to your cart first.");
       const soon = new Date(at.getTime() + 10 * 60_000).toISOString();
       const pod: Pod = {
-        pod_id: newId("solo"),
+        pod_id: newId(shop ? "bag" : "solo"),
         building_hash: m.building_hash,
         building_name: m.building_name,
-        store: STORE,
-        label: "Just your order",
-        window_label: "As soon as possible",
+        store: shop ?? STORE,
+        label: shop ? `${BRANDS.find((b) => b.id === shop)!.name} order` : "Just your order",
+        window_label: shop ? "Ships separately" : "As soon as possible",
         slot: "evening",
         window_start: soon,
         window_end: soon,

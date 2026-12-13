@@ -1,8 +1,16 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createService, type Service } from "../netlify/server/service.ts";
 import { SiteRefused, createAdapters, loadConfig, type Adapters } from "../packages/adapters/src/index.ts";
-import { DEMO_USER_ID as ME, brandPage, optionNames, readProduct } from "../packages/core/src/index.ts";
+import {
+  DEMO_BUILDING,
+  DEMO_USER_ID as ME,
+  applyRate,
+  brandPage,
+  optionNames,
+  readProduct,
+} from "../packages/core/src/index.ts";
 import { runBrandVisit } from "./brands.ts";
+import { runLifecycle } from "./lifecycle.ts";
 
 let a: Adapters;
 let s: Service;
@@ -91,6 +99,42 @@ describe("shopping a brand", () => {
     expect(order.share.lines).toHaveLength(4);
     expect(await s.cart(ME)).toMatchObject({ count: 0, lines: [], brands_cents: 4800 });
     await expect(s.matches(ME)).rejects.toMatchObject({ code: "empty_cart" });
+  });
+  it("buys a brand's bag in Pod, on its own, and leaves the groceries alone", async () => {
+    const v = await look({ store: "buck-mason", query: "white slub tee" });
+    await s.addFromBrand(ME, v.visit_id, v.products[0]!.source_url, "SAMPLE-0");
+    const groceries = (await s.cart(ME)).lines;
+    const [bag] = (await s.cart(ME)).bags;
+    expect(bag).toMatchObject({ store: "buck-mason", total_cents: 4800, tax_cents: 0, ready: true }); // a $48 tee
+    await expect(s.checkoutAlone(ME, {}, "bellroy")).rejects.toMatchObject({ code: "empty_cart" });
+    const o = await s.checkoutAlone(ME, {}, "buck-mason");
+    expect(o).toMatchObject({
+      brand: { name: "Buck Mason" },
+      share: { state: "HELD", pay_cents: 4800, fee_cents: 0 },
+      pod: { label: "Buck Mason order" },
+    });
+    expect(await s.cart(ME)).toMatchObject({ lines: groceries, brand_lines: [], bags: [] });
+    await runLifecycle(a, { building_hash: DEMO_BUILDING.hash, pod_id: o.pod.pod_id, force: true }, async () => {});
+    expect(await s.order(ME, o.pod.pod_id)).toMatchObject({
+      pod: { status: "CONFIRMED" },
+      share: { state: "CHARGED" },
+    });
+  });
+  it("refunds a brand order that fails, and puts the items back in the bag", async () => {
+    const v = await look({ url: "bellroy.com/products/slim-sleeve-wallet" });
+    const p = v.products[0]!;
+    await s.addFromBrand(ME, v.visit_id, p.source_url, p.options[0]!.id);
+    const before = await s.cart(ME);
+    const [bag] = before.bags;
+    expect(bag!.tax_cents).toBe(applyRate(bag!.subtotal_cents, 8875)); // wallets are taxed
+    const o = await s.checkoutAlone(ME, {}, "bellroy");
+    const id = { building_hash: DEMO_BUILDING.hash, pod_id: o.pod.pod_id, force: true };
+    await runLifecycle(a, { ...id, drill: "order_fails" }, async () => {});
+    expect((await s.order(ME, o.pod.pod_id)).share).toMatchObject({
+      state: "REFUNDED",
+      refunded_cents: bag!.total_cents,
+    });
+    expect((await s.cart(ME)).brand_lines).toEqual(before.brand_lines);
   });
   it("won't add something sold out, made up, or found by someone else", async () => {
     const v = await look({ store: "buck-mason", query: "white slub tee" });

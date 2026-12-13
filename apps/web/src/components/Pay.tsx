@@ -11,6 +11,8 @@ interface Request {
   path: string;
   body: object;
   amount_cents: number;
+  /** When the hold becomes a charge, if not at the building cart's closing. */
+  charged?: string;
 }
 type LiveConfig = PaymentConfig & { account_id: string };
 
@@ -121,7 +123,7 @@ function CardSheet(props: SheetProps) {
             Hold {usd(props.request.amount_cents)} on your card
           </h2>
           <p className="sub" style={{ margin: "4px 0 0", fontSize: 14 }}>
-            You're only charged when the cart locks.
+            {props.request.charged ?? "You're only charged when the cart locks."}
           </p>
         </div>
         <WhopElements elements={whop()} environment={props.config.environment}>
