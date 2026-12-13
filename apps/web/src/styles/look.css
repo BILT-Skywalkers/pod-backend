@@ -1837,12 +1837,110 @@ img.shop-row__photo {
   color: var(--pod-muted);
 }
 
+/* ---------- Bilt points and savings, after an order ---------- */
+.rewards {
+  margin-top: 20px;
+  padding: 18px 16px 14px;
+  overflow: hidden;
+  border: 1.5px solid var(--pod-ink);
+  border-radius: 18px;
+  background: var(--pod-paper);
+  animation: rewards-in 0.45s cubic-bezier(0.2, 1.3, 0.5, 1) both;
+}
+.track__rewards {
+  padding: 0 16px;
+}
+.rewards__main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.rewards__badge {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  animation: rewards-pulse 0.28s ease-in-out 0.65s 4 alternate;
+}
+.rewards__badge svg {
+  display: block;
+}
+/* Coins fly in from around the badge and land on it. */
+.rewards__coin {
+  position: absolute;
+  inset: 13px;
+  opacity: 0;
+  animation: rewards-coin 0.6s cubic-bezier(0.5, 0, 0.75, 0.6) both;
+}
+.rewards__points,
+.rewards__saved {
+  display: grid;
+  font-size: 13px;
+  color: var(--pod-muted);
+}
+.rewards__points strong,
+.rewards__saved strong {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: var(--pod-ink);
+}
+.rewards__points strong {
+  font-size: 28px;
+  line-height: 1.1;
+}
+.rewards__saved {
+  margin-left: auto;
+  text-align: right;
+}
+.rewards__saved strong {
+  font-size: 20px;
+  line-height: 1.4;
+  color: var(--pod-green);
+}
+.rewards p {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--pod-muted);
+}
+@keyframes rewards-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+}
+@keyframes rewards-pulse {
+  to {
+    transform: scale(1.14);
+  }
+}
+@keyframes rewards-coin {
+  0% {
+    opacity: 0;
+    transform: translate(var(--x), var(--y)) scale(0.4) rotate(-120deg);
+  }
+  30% {
+    opacity: 1;
+    transform: translate(var(--x), var(--y)) scale(1.1) rotate(0);
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.8);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ai-shopper.is-hello .ai-shopper__label {
     animation: none;
   }
   .success__bg,
   .success__logo,
+  .rewards,
+  .rewards__badge,
+  .rewards__coin,
   .enter,
   .bars__pulse,
   .is-current > .timeline__dot,

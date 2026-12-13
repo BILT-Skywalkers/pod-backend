@@ -6,6 +6,7 @@ import { Check } from "../components/Icon.tsx";
 import { InfoSheet } from "../components/InfoSheet.tsx";
 import { PodLogo } from "../components/PodLogo.tsx";
 import { Loading, Notice } from "../components/Status.tsx";
+import { Rewards } from "../components/Rewards.tsx";
 import { Success } from "../components/Success.tsx";
 import { Tracker } from "../components/Tracker.tsx";
 import { ActionStack, BackLink, Button, ButtonLink, Screen } from "../components/ui.tsx";
@@ -228,6 +229,11 @@ export function Order() {
           </>
         )}
       </header>
+      {going && confirmed && (
+        <div className="track__rewards">
+          <Rewards points={o.bilt_points_estimate} saved_cents={share.saved_cents} />
+        </div>
+      )}
       {going && <Tracker order={o} />}
       <section className="receipt">
         <div className="receipt__head">
@@ -313,7 +319,7 @@ function OrderIn({ o, card, onDone }: { o: Data; card: string; onDone: () => voi
   const bilt = share.paid_with === "bilt";
   const charged = share.state !== "HELD";
   const closing = timeOf(pod.closes_at, o.closes_in_s);
-  const rows: [string, ReactNode][] = [
+  const rows: [string, string][] = [
     ["Delivery", pod.window],
     ["Drop-off", o.dropoff],
     [
@@ -323,8 +329,6 @@ function OrderIn({ o, card, onDone }: { o: Data; card: string; onDone: () => voi
   ];
   if (!bilt && !charged)
     rows.push(["Charged", alone ? "When your order is placed" : `At ${closing}, when the cart locks`]);
-  if (share.saved_cents > 0) rows.push(["You saved", <span className="is-green">{usd(share.saved_cents)}</span>]);
-  rows.push(["Bilt points", `+${o.bilt_points_estimate} (would be earned)`]);
   return (
     <Screen label="Your order is in" className="scr--pad">
       <div className="topbar">
@@ -344,6 +348,7 @@ function OrderIn({ o, card, onDone }: { o: Data; card: string; onDone: () => voi
               : `The building cart is at ${usd(pod.total_cents)}, with ${usd(pod.needed_cents)} to go.`}
         </p>
       </div>
+      <Rewards points={o.bilt_points_estimate} saved_cents={share.saved_cents} />
       <dl className="order-in__rows">
         {rows.map(([k, v]) => (
           <div key={k}>
