@@ -74,6 +74,8 @@ const VISITS_PER_DAY = 120;
 const SHELF_MS = 6 * 60 * 60_000;
 /** A worker that died can't say so. After this long, stop telling the member to wait. */
 const GIVE_UP_MS = 3 * 60_000;
+/** The AI shopper never spends more than this on one request without asking. */
+export const AUTO_LIMIT_CENTS = 150_00;
 const gaveUp = <J extends { stage: string; started_at: string; note: string | null }>(j: J): J =>
   j.stage !== "done" && j.stage !== "failed" && Date.now() - Date.parse(j.started_at) > GIVE_UP_MS
     ? { ...j, stage: "failed", note: "That took too long. Try again." }
@@ -84,6 +86,8 @@ const RETRY_MS = 15 * 60_000;
 const MAX_SAVING =
   DEFAULT_FEES.small_order_fee_cents + DEFAULT_FEES.delivery_fee_cents - DEFAULT_FEES.free_delivery_share_fee_cents;
 const keyOf = (p: Pod) => ({ building_hash: p.building_hash, pod_id: p.pod_id });
+const dollars = (cents: number) =>
+  `$${Math.trunc(cents / 100)}${cents % 100 ? `.${String(cents % 100).padStart(2, "0")}` : ""}`;
 const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
 const CATEGORIES = [
   { slug: "produce", label: "Produce" },
@@ -100,8 +104,10 @@ const BUY_AGAIN = ["oat-milk", "bananas", "large-eggs", "coffee-beans", "sourdou
 /** A card token from Whop's form, or "bilt" to pay on Bilt's page. */
 export interface HowToPay {
   /** "balance" is set only by this server, once Bilt says its test checkout was paid. */
-  method?: "card" | "bilt" | "balance";
+  method?: "card" | "bilt" | "saved" | "balance";
   token?: string;
+  /** The member agreed to keep this card for next time, and for the AI shopper. */
+  save_card?: boolean;
   receipt_email?: string;
 }
 
@@ -290,6 +296,7 @@ export function createService(
       (p) => p.kind === "shared" && p.status === "OPEN" && Date.parse(p.closes_at) > at.getTime(),
     );
 
+  type Placed = Awaited<ReturnType<typeof pay>>;
   type CartView = Awaited<ReturnType<typeof pricedCart>>;
   /**
    * A share's price with the member's own sales tax added: tax on their taxable items, and on their fee in the
@@ -540,6 +547,8 @@ export function createService(
           ? "Check each item, and choose its size or color, first."
           : "Review the items that were added for you first.",
       );
+    if (how.method === "saved" && !m.saved_card)
+      throw new ApiError(409, "no_card", "You don't have a saved card yet. Add a card to pay.");
     const at = await now();
     let grace: string | null = null;
     if (pod.status !== "OPEN" || Date.parse(pod.closes_at) <= at.getTime()) {
@@ -622,6 +631,10 @@ export function createService(
               amount_cents: share.pay_cents,
               idempotency_key: `hold_${share.share_id}`,
               ...(how.token && { confirmation_token: how.token }),
+              ...(how.method === "saved" &&
+                m.saved_card && {
+                  saved: { member_id: m.saved_card.member_id, payment_method_id: m.saved_card.payment_method_id },
+                }),
             });
     } catch (e) {
       console.error("hold failed", share.share_id, e instanceof Error ? e.message : e);
@@ -654,11 +667,23 @@ export function createService(
       status = await paymentsFor(a, hold.payment_id).getStatus(hold.payment_id);
     }
     await settle(share, hold.payment_id, status);
+    if (how.save_card && status === "authorized") await keepCard(m.user_id, hold.payment_id);
     return {
       ...(await order(m.user_id, pod.pod_id)),
       // Set only when the member's bank wants one more step from them.
       action_secret: status === "requires_action" ? hold.client_secret : null,
     };
+  }
+
+  /** The payment already went through, so not being able to keep the card is only logged. */
+  async function keepCard(user_id: string, payment_id: string) {
+    try {
+      const saved_card = await whop.savedCard(payment_id);
+      const m = saved_card && (await store.getMember(user_id));
+      if (m) await store.putMember({ ...m, saved_card });
+    } catch (e) {
+      console.error("card not saved", payment_id, e instanceof Error ? e.message : e);
+    }
   }
 
   async function order(user_id: string, pod_id: string) {
@@ -667,6 +692,9 @@ export function createService(
     if (before) await refresh(before);
     const [pod, share] = await Promise.all([store.getPod(m.building_hash, pod_id), store.getShare(pod_id, user_id)]);
     if (!pod || !share) throw new ApiError(404, "not_found", "We couldn't find that order.");
+    // Whop's webhook can confirm a hold on another server first, so the demo's early close is checked here too.
+    if (share.state === "HELD" && pod.status === "OPEN")
+      await closeOnceFull(pod).catch((e) => console.error("early close failed", pod_id, e));
     return {
       pod: serializePod(pod),
       closes_in_s: secondsLeft(pod, await now()),
@@ -778,6 +806,141 @@ export function createService(
     return o.pod.pod_id;
   }
 
+  /** Picks the size or color for a brand item that was added without one. */
+  async function chooseOption(user_id: string, product_id: string, option_id: string) {
+    const old = (await store.listCart(user_id)).find((l) => l.product_id === product_id);
+    const option = old?.brand?.options.find((o) => o.id === option_id && o.in_stock);
+    if (!old?.brand || !option) throw new ApiError(404, "unknown_option", "That choice isn't available.");
+    const { store: id, name, options, image_url, source_url, fetched_at } = old.brand;
+    const line = brandLine({ store: id, name, options, image_url, source_url, fetched_at }, option, {
+      state: "active",
+      added_by: old.added_by,
+      added_at: old.added_at,
+    });
+    await store.putCartLine(user_id, { ...line, qty: old.qty });
+    if (line.product_id !== product_id) await store.deleteCartLine(user_id, product_id);
+    return cart(user_id);
+  }
+
+  /** The checker's worker says "for you to review", which isn't true when Pod orders. */
+  const checked = (steps: PromptJob["agents"]) =>
+    steps.map((x) => (x.id === "checker" && x.state === "done" ? { ...x, note: "Stock and prices checked" } : x));
+  /** The list is ready but the order isn't, so the member keeps seeing progress. */
+  const stillOrdering = (j: PromptJob): PromptJob =>
+    j.auto && j.stage === "done" && !j.orders && j.added.length
+      ? {
+          ...j,
+          stage: "ordering",
+          agents: [...checked(j.agents), { id: "buyer", state: "working", note: "Joining the best cart and paying" }],
+        }
+      : j;
+
+  /** Waits for the agents, then orders. It runs here because the agents' own worker can't pay for anything. */
+  async function orderWhenReady(user_id: string, prompt_id: string) {
+    try {
+      const until = Date.now() + GIVE_UP_MS;
+      for (;;) {
+        const j = await store.getPrompt(user_id, prompt_id);
+        if (!j || j.stage === "failed" || j.orders || Date.now() > until) return;
+        if (j.stage === "done") return void (j.added.length && (await autoOrder(j)));
+        await new Promise((r) => setTimeout(r, 700));
+      }
+    } catch (e) {
+      console.error("auto order failed", prompt_id, e instanceof Error ? e.message : e);
+    }
+  }
+
+  /**
+   * Does what the member would: keeps what the agents found, joins the best cart and holds their saved card. They
+   * asked for this when they sent the request. It only ever creates holds, like any tap on Pay; charging stays with
+   * the lifecycle workflow.
+   */
+  async function autoOrder(j: PromptJob) {
+    const { user_id } = j;
+    if (!(await store.takeQuota(`auto#${j.prompt_id}`, 1))) return; // never twice for one request
+    const orders: NonNullable<PromptJob["orders"]> = [];
+    const left: string[] = [];
+    let spent = 0;
+    const how: HowToPay = { method: "saved" };
+    const buy = async (what: string, cents: number, go: () => Promise<Placed>, title: (o: Placed) => string) => {
+      if (spent + cents > AUTO_LIMIT_CENTS)
+        return void left.push(`${what} would pass your ${dollars(AUTO_LIMIT_CENTS)} limit, so check it yourself.`);
+      try {
+        const o = await go();
+        if (!["HELD", "CHARGED"].includes(o.share.state))
+          return void left.push(`Your card didn't go through for ${what.toLowerCase()}.`);
+        spent += o.share.pay_cents;
+        orders.push({ pod_id: o.pod.pod_id, title: title(o), pay_cents: o.share.pay_cents });
+      } catch (e) {
+        console.error("auto order", j.prompt_id, e instanceof Error ? e.message : e);
+        left.push(e instanceof ApiError ? `${what}: ${e.message}` : `${what} couldn't be ordered just now.`);
+      }
+    };
+
+    const found = (await store.listCart(user_id)).filter((l) => l.added_by === "agent" && l.state === "review");
+    for (const l of found) {
+      if (!l.brand) await store.putCartLine(user_id, { ...l, state: "active" });
+      else {
+        // A color is safe to pick for someone. A size isn't.
+        const any = BRANDS.find((b) => b.id === l.brand!.store)?.choice === "Color";
+        const option = l.brand.option ?? (any ? l.brand.options.find((o) => o.in_stock) : undefined);
+        if (option) await chooseOption(user_id, l.product_id, option.id);
+      }
+    }
+    const c = await pricedCart(user_id);
+    if (found.some((l) => !l.brand) && c.lines.length) {
+      const { best_match, alone, cart_subtotal_cents } = await matches(user_id);
+      const aloneNow = () => checkoutAlone(user_id, how);
+      const fills = cart_subtotal_cents >= DEFAULT_FEES.small_order_minimum_cents;
+      // A new cart only makes sense if it fills by itself: nobody is watching to see whether neighbors turn up.
+      const go = best_match
+        ? () => makeWhole(user_id, best_match.pod_id, how)
+        : fills
+          ? () =>
+              schedule(user_id, NEXT_WINDOW, how).catch((e) => {
+                if (e instanceof ApiError && e.code === "already_joined") return aloneNow();
+                throw e;
+              })
+          : aloneNow;
+      await buy("Your groceries", best_match?.you_pay_cents ?? alone.total_cents, go, (o) =>
+        o.kind === "shared" ? `Groceries, building cart ${o.pod.window}` : "Groceries, on their own",
+      );
+    }
+    for (const id of new Set(found.flatMap((l) => (l.brand ? [l.brand.store] : [])))) {
+      const name = BRANDS.find((b) => b.id === id)!.name;
+      const bag = c.bags.find((b) => b.store === id);
+      if (!bag?.ready) left.push(`Pick a size in your ${name} bag.`);
+      else
+        await buy(
+          `Your ${name} bag`,
+          bag.total_cents,
+          () => checkoutAlone(user_id, how, id),
+          () => `${name} order`,
+        );
+    }
+    const now = (await store.getPrompt(user_id, j.prompt_id)) ?? j;
+    const said = [
+      ...orders.map((o) => `${o.title}: ${dollars(o.pay_cents)}.`),
+      ...left,
+      ...(now.missing.length ? [`Couldn't find ${new Intl.ListFormat("en-US").format(now.missing)}.`] : []),
+    ];
+    await store.putPrompt({
+      ...now,
+      orders,
+      agents: [
+        ...checked(now.agents),
+        {
+          id: "buyer",
+          state: orders.length ? "done" : "failed",
+          note: orders.length
+            ? `Placed ${orders.length === 1 ? "your order" : `${orders.length} orders`}`
+            : "Not ordered",
+        },
+      ],
+      note: said.join(" "),
+    });
+  }
+
   return {
     /** Public settings for the card form. The secret key never leaves the server. */
     async paymentConfig(user_id: string) {
@@ -788,6 +951,8 @@ export function createService(
         bilt: biltOffered ? a.biltPay.mode : null,
         /** The "Add to Bilt balance" preview can open Bilt's own test checkout. */
         balance_page: a.biltPay.mode === "live",
+        /** This member's own saved card, as they'd recognize it. */
+        saved_card: m.saved_card?.label ?? null,
         account_id: whop.accountId,
         environment: "sandbox" as const,
         // Whop needs a full billing address for cards. This one is a placeholder for the demo building;
@@ -839,6 +1004,8 @@ export function createService(
         unit: m.unit,
         /** The member's own receipt address (only ever shown to them). */
         email: m.email ?? null,
+        /** Set once they've saved a card. The AI shopper can then order by itself, up to the limit. */
+        auto: m.saved_card ? { card: m.saved_card.label, limit_cents: AUTO_LIMIT_CENTS } : null,
         /** The sample resident says so; a member who signed in with Bilt sees their own lease. */
         demo_account: m.demo,
         open_carts: pods.length,
@@ -869,21 +1036,7 @@ export function createService(
       changeLine(u, id, (old) => ({ qty: (old?.qty ?? 0) + qty, state: "active" })),
     setItem: (u: string, id: string, qty: number) =>
       isBrand(id) ? changeBrandLine(u, id, qty) : changeLine(u, id, () => ({ qty, state: "active" })),
-    /** Picks the size or color for a brand item that was added without one. */
-    async chooseOption(user_id: string, product_id: string, option_id: string) {
-      const old = (await store.listCart(user_id)).find((l) => l.product_id === product_id);
-      const option = old?.brand?.options.find((o) => o.id === option_id && o.in_stock);
-      if (!old?.brand || !option) throw new ApiError(404, "unknown_option", "That choice isn't available.");
-      const { store: id, name, options, image_url, source_url, fetched_at } = old.brand;
-      const line = brandLine({ store: id, name, options, image_url, source_url, fetched_at }, option, {
-        state: "active",
-        added_by: old.added_by,
-        added_at: old.added_at,
-      });
-      await store.putCartLine(user_id, { ...line, qty: old.qty });
-      if (line.product_id !== product_id) await store.deleteCartLine(user_id, product_id);
-      return cart(user_id);
-    },
+    chooseOption,
     /** Accepts every grocery an agent added. Brand items are accepted in their own bag. */
     async keepAll(user_id: string) {
       const lines = (await store.listCart(user_id)).filter((l) => l.state === "review" && !l.brand);
@@ -974,8 +1127,8 @@ export function createService(
     makeWhole,
     schedule,
     checkoutAlone,
-    async prompt(user_id: string, text: string) {
-      await member(user_id);
+    async prompt(user_id: string, text: string, auto = false) {
+      const m = await member(user_id);
       const hour = new Date().toISOString().slice(0, 13);
       if (
         !(await store.takeQuota(`prompt#${user_id}#${hour}`, PROMPTS_PER_HOUR)) ||
@@ -998,16 +1151,18 @@ export function createService(
         already: [],
         missing: [],
         note: null,
+        ...(auto && m.saved_card && { auto: true }),
       };
       await store.putPrompt(job);
       if (a.prompts) await a.prompts.send({ user_id, prompt_id: job.prompt_id });
       else await startPrompt?.(job);
+      if (job.auto) void orderWhenReady(user_id, job.prompt_id);
       return serializeOwnPrompt(job, user_id);
     },
     async promptStatus(user_id: string, prompt_id: string) {
       const j = await store.getPrompt(user_id, prompt_id);
       if (!j) throw new ApiError(404, "not_found", "We couldn't find that request.");
-      return serializeOwnPrompt(gaveUp(j), user_id);
+      return serializeOwnPrompt(gaveUp(stillOrdering(j)), user_id);
     },
     brands: () =>
       BRANDS.map(({ id, name, host, category, blurb, choice, tries }) => ({

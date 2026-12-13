@@ -159,7 +159,7 @@ export function Shop() {
               </p>
             </InfoSheet>
           )}
-          <AiShopper raised={home.cart.count > 0} onDone={() => void load()} />
+          <AiShopper auto={home.auto} raised={home.cart.count > 0} onDone={() => void load()} />
         </>
       }
     >

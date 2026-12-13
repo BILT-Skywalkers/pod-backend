@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { HoldRequest, HoldResult, PaymentStatus, WhopPayments } from "./index.ts";
+import type { HoldRequest, HoldResult, PaymentStatus, SavedCard, WhopPayments } from "./index.ts";
 
 const SANDBOX = "https://sandbox-api.whop.com/api/v1";
 /** Request and response shapes below were written against this version. */
@@ -108,7 +108,7 @@ export class LiveWhop implements WhopPayments {
         {
           account_id: this.accountId,
           capture: false,
-          ...(r.confirmation_token ? { confirmation_token: r.confirmation_token } : r.saved),
+          ...(r.confirmation_token ? { confirmation_token: r.confirmation_token } : { ...r.saved, off_session: true }),
           variant: {
             billing_type: "one_time",
             currency: "usd",
@@ -127,6 +127,21 @@ export class LiveWhop implements WhopPayments {
       status: await this.getStatus(p.id).catch(() => "pending" as const),
       client_secret: p.client_secret ?? null,
       amount_cents: p.total ? decimalToCents(p.total.amount) : null,
+    };
+  }
+  async savedCard(id: string): Promise<SavedCard | null> {
+    const p = z
+      .object({
+        member_id: z.string().nullish(),
+        payment_method_id: z.string().nullish(),
+        payment_instrument: z.object({ display_name: z.string().nullish() }).nullish(),
+      })
+      .parse(await this.call("GET", `/payments/${encodeURIComponent(id)}`));
+    if (!p.member_id || !p.payment_method_id) return null;
+    return {
+      label: p.payment_instrument?.display_name ?? "Your saved card",
+      member_id: p.member_id,
+      payment_method_id: p.payment_method_id,
     };
   }
   async getStatus(id: string) {

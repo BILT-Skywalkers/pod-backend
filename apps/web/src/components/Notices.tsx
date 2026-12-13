@@ -1,12 +1,19 @@
 /* In-app notifications about the member's own orders, on whichever screen they're on */
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { api, type MyPods, type Order } from "../lib/api.ts";
+import { api, type MyPods, type Order, type Prompt } from "../lib/api.ts";
 import { usd } from "../lib/format.ts";
 
-type Notice = { pod_id: string; title: string; body: string };
+type Notice = { pod_id: string | null; title: string; body: string };
 type Seen = Record<string, { full: boolean }>;
 const KEY = "pod.waiting";
+/** The AI shopper's request being ordered. Kept here so the news arrives on any screen, even after a reload. */
+const ORDERING = "pod.ordering";
+const FOLLOW = "pod:follow";
+export function followOrder(prompt_id: string) {
+  localStorage.setItem(ORDERING, prompt_id);
+  window.dispatchEvent(new Event(FOLLOW));
+}
 const read = (): Seen => {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? "{}");
@@ -44,6 +51,8 @@ export function Notices() {
   const { pathname } = useLocation();
   const active = pathname !== "/" && !pathname.startsWith("/sign-in");
   const [shown, setShown] = useState<Notice | null>(null);
+  // Goes up when the AI shopper orders, so its carts are watched like any other.
+  const [again, setAgain] = useState(0);
   const busy = useRef(false);
 
   useEffect(() => {
@@ -92,7 +101,42 @@ export function Notices() {
       stop = true;
       clearTimeout(timer);
     };
-  }, [active, pathname]);
+  }, [active, pathname, again]);
+
+  useEffect(() => {
+    if (!active) return;
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = async () => {
+      clearTimeout(timer);
+      const id = localStorage.getItem(ORDERING);
+      if (!id || stop) return;
+      const p = await api<Prompt>(`/prompts/${encodeURIComponent(id)}`).catch((e) =>
+        e?.code === "not_found" ? ("gone" as const) : null,
+      );
+      if (stop || localStorage.getItem(ORDERING) !== id) return;
+      if (p && (p === "gone" || p.stage === "done" || p.stage === "failed")) {
+        localStorage.removeItem(ORDERING);
+        if (p !== "gone" && p.orders.length) {
+          setShown({
+            pod_id: p.orders.length === 1 ? p.orders[0]!.pod_id : null,
+            title: p.orders.length === 1 ? "Your order is placed" : `Your ${p.orders.length} orders are placed`,
+            body: p.orders.map((o) => `${o.title}, ${usd(o.pay_cents)}`).join(". "),
+          });
+          setAgain((n) => n + 1);
+        } else if (p !== "gone")
+          setShown({ pod_id: null, title: "Your AI shopper needs you", body: p.note ?? "Nothing was ordered." });
+      } else timer = setTimeout(look, 1_500);
+    };
+    const go = () => void look();
+    go();
+    window.addEventListener(FOLLOW, go);
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+      window.removeEventListener(FOLLOW, go);
+    };
+  }, [active]);
 
   useEffect(() => {
     if (!shown) return;
@@ -104,7 +148,7 @@ export function Notices() {
     <div className="notice-slot" role="status">
       {shown && active && (
         <div className="notice-card">
-          <Link to={`/orders/${shown.pod_id}`} onClick={() => setShown(null)}>
+          <Link to={shown.pod_id ? `/orders/${shown.pod_id}` : "/orders"} onClick={() => setShown(null)}>
             <strong>{shown.title}</strong>
             <span>{shown.body}</span>
           </Link>

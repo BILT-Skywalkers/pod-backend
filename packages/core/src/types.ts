@@ -63,6 +63,8 @@ export interface Member {
   accepted_slots: Slot[];
   preferred_slot: Slot | null;
   card: { brand: string; last4: string } | null;
+  /** Saved at Whop with the member's consent while paying. Pod only keeps Whop's reference, never the number. */
+  saved_card?: { label: string; member_id: string; payment_method_id: string };
   /** From Bilt sign-in, when Bilt shares it. Used only for the member's own order emails. */
   email?: string;
   /** Delivery ZIP for sales tax, from the Bilt lease when Bilt sends one; otherwise POD_DEFAULT_ZIP. */
@@ -161,7 +163,7 @@ export interface LedgerEntry {
   status: "pending" | "saved";
   demo: boolean;
 }
-export type AgentId = "planner" | "grocer" | "scout" | "checker";
+export type AgentId = "planner" | "grocer" | "scout" | "checker" | "buyer";
 export interface AgentStep {
   id: AgentId;
   state: "working" | "done" | "failed";
@@ -172,7 +174,11 @@ export interface PromptJob {
   user_id: string;
   text: string;
   started_at: string;
-  stage: "queued" | "planning" | "finding" | "checking" | "done" | "failed";
+  stage: "queued" | "planning" | "finding" | "checking" | "ordering" | "done" | "failed";
+  /** The member asked for the whole thing: once the list is ready, Pod joins a cart and pays with their saved card. */
+  auto?: boolean;
+  /** Set once Pod has tried to order. Empty if nothing could be ordered. */
+  orders?: { pod_id: string; title: string; pay_cents: number }[];
   /** The agents that worked on this, in the order they started. */
   agents: AgentStep[];
   added: string[];

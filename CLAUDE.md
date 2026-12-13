@@ -43,7 +43,7 @@ npm workspaces; Node 20; Vitest for tests; zod for every external payload and ev
 3. **Only the lifecycle workflow moves money** (capture, void, refund). Agents and UI routes never call payment code beyond creating a hold/checkout for the member's own share.
 4. **Webhooks are idempotent**: conditional put on `EVT#<whop_event_id>` before any state change. Verify the Whop signature on the **raw** body.
 5. **Pod totals change only with conditional writes/transactions** so "$X to go" is right under concurrency.
-6. **Agent output is validated** (zod) and lands in the cart with `state: "review"`; nothing is bought until the member taps.
+6. **Agent output is validated** (zod) and lands in the cart with `state: "review"`; nothing is bought until the member taps. One exception, asked for by the user: a member with a saved card can send the AI shopper a request that Pod orders by itself (`auto`), up to `AUTO_LIMIT_CENTS`. The server does that, never an agent, and it only creates holds.
 7. **Every integration has `*_MODE=mock|live`.** Build and demo the whole flow on mocks first, then switch one integration at a time.
 8. **Secrets** only in env / Secrets Manager. Never in the client bundle, repo, logs or screenshots. Keep `.env.example` current.
 9. **No real money without asking me.** Whop stays in sandbox until I say switch. Never place a real Bilt order outside staging.

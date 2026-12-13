@@ -245,14 +245,30 @@ function nextRent(now = new Date()) {
     day: "numeric",
   });
 }
-type Way = "apple_pay" | "google_pay" | "card";
+type Way = "apple_pay" | "google_pay" | "saved" | "card";
 /** The ways to pay now. A wallet can be picked once Whop says this device, page and account can use it. */
-function Ways({ way, pick, wallets }: { way: Way; pick: (w: Way) => void; wallets?: WalletAvailability | null }) {
+function Ways({
+  way,
+  pick,
+  wallets,
+  saved,
+}: {
+  way: Way;
+  pick: (w: Way) => void;
+  wallets?: WalletAvailability | null;
+  saved?: string | null;
+}) {
   const off = "Not in Whop's test mode";
-  const ways: { id: Way | "saved"; icon: ReactNode; name: string; note?: string; on: boolean }[] = [
+  const ways: { id: Way; icon: ReactNode; name: string; note?: string; on: boolean }[] = [
     { id: "apple_pay", icon: <Phone />, name: "Apple Pay", on: Boolean(wallets?.applePay), note: off },
     { id: "google_pay", icon: <Wallet />, name: "Google Pay", on: Boolean(wallets?.googlePay), note: off },
-    { id: "saved", icon: <Card />, name: "Saved cards", on: false, note: "Coming soon" },
+    {
+      id: "saved",
+      icon: <Card />,
+      name: saved ?? "Saved card",
+      on: Boolean(saved),
+      note: saved ? "Saved card" : "None yet",
+    },
     { id: "card", icon: <Plus size={18} />, name: "Add a new card", on: true, note: "Debit or credit" },
   ];
   return (
@@ -265,12 +281,12 @@ function Ways({ way, pick, wallets }: { way: Way; pick: (w: Way) => void; wallet
           aria-checked={way === w.id}
           disabled={!w.on}
           className="pay-way"
-          onClick={() => w.id !== "saved" && pick(w.id)}
+          onClick={() => pick(w.id)}
         >
           <span className="pay-way__icon">{w.icon}</span>
           <span>
             {w.name}
-            {(w.id === "card" || !w.on) && <span className="sub">{w.note}</span>}
+            {(w.id === "card" || w.id === "saved" || !w.on) && <span className="sub">{w.note}</span>}
           </span>
           <span className="radio" aria-hidden="true" />
         </button>
@@ -283,7 +299,7 @@ type LiveProps = SheetProps & { config: LiveConfig; footer: HTMLElement };
 function LiveWays(props: LiveProps) {
   const { request, config, footer, onPlaced } = props;
   const sdk = useWhop();
-  const [way, setWay] = useState<Way>("card");
+  const [way, setWay] = useState<Way>(config.saved_card ? "saved" : "card");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const sheet = useRef<PaymentRequestResource | null>(null);
@@ -298,6 +314,15 @@ function LiveWays(props: LiveProps) {
     });
     sheet.current.canMakePayment().then(setWallets, () => setWallets(null));
   }, [sdk, config.environment, config.account_id, request.amount_cents]);
+  const payBySaved = () => {
+    if (busy) return;
+    setBusy(true);
+    setProblem(null);
+    api<Placed>(request.path, "POST", { ...request.body, method: "saved" }).then(onPlaced, (e: Error) => {
+      setBusy(false);
+      setProblem(e.message);
+    });
+  };
   /** The wallet's sheet has to open right in the tap, before anything else is awaited. */
   const payByWallet = (w: "apple_pay" | "google_pay") => {
     if (!sheet.current || !sdk || busy) return;
@@ -322,16 +347,25 @@ function LiveWays(props: LiveProps) {
   };
   return (
     <>
-      <Ways way={way} pick={setWay} wallets={wallets} />
+      <Ways way={way} pick={setWay} wallets={wallets} saved={config.saved_card} />
       {way === "card" ? (
-        <Payments accountId={config.account_id} currency="usd" amount={request.amount_cents}>
+        <Payments
+          accountId={config.account_id}
+          currency="usd"
+          amount={request.amount_cents}
+          setupFutureUsage="off_session"
+        >
           <CardForm {...props} />
         </Payments>
       ) : (
         <>
           {problem && <Notice>{problem}</Notice>}
           {createPortal(
-            <Button variant="yellow" disabled={busy} onClick={() => payByWallet(way)}>
+            <Button
+              variant="yellow"
+              disabled={busy}
+              onClick={() => (way === "saved" ? payBySaved() : payByWallet(way))}
+            >
               {busy ? "Placing your hold…" : `Pay ${usd(request.amount_cents)}`}
             </Button>,
             footer,
@@ -366,6 +400,7 @@ function CardForm({ request, config, onPlaced, footer }: LiveProps) {
   const [typed, setEmail] = useState<string | null>(null);
   const email = typed ?? home?.email ?? "";
   const [complete, setComplete] = useState(false);
+  const [keep, setKeep] = useState(true);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -381,6 +416,7 @@ function CardForm({ request, config, onPlaced, footer }: LiveProps) {
         ...request.body,
         confirmation_token: confirmationToken,
         receipt_email: email.trim(),
+        save_card: keep,
       });
       if (order.action_secret)
         await sdk.payments.handleNextAction({ clientSecret: order.action_secret }).catch(() => null);
@@ -405,16 +441,23 @@ function CardForm({ request, config, onPlaced, footer }: LiveProps) {
         />
       </label>
       <CardElement onChange={(e) => setComplete(e.complete)} />
+      {/* Whop refuses to pay while its notice is off screen, so nothing may push it down. */}
       <BrandingElement />
-      {problem && <Notice>{problem}</Notice>}
       {createPortal(
-        <Button
-          variant="yellow"
-          disabled={!complete || !/^\S+@\S+\.\S+$/.test(email.trim()) || busy || !payments}
-          onClick={() => void submit()}
-        >
-          {busy ? "Placing your hold…" : `Pay ${usd(request.amount_cents)}`}
-        </Button>,
+        <>
+          <label className="keep-card">
+            <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+            Save card, so the AI shopper can order for me
+          </label>
+          {problem && <Notice>{problem}</Notice>}
+          <Button
+            variant="yellow"
+            disabled={!complete || !/^\S+@\S+\.\S+$/.test(email.trim()) || busy || !payments}
+            onClick={() => void submit()}
+          >
+            {busy ? "Placing your hold…" : `Pay ${usd(request.amount_cents)}`}
+          </Button>
+        </>,
         footer,
       )}
     </div>

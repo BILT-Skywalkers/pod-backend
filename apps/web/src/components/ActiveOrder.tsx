@@ -115,7 +115,7 @@ export function ActiveOrders({ onChange }: { onChange?: () => unknown }) {
     load,
   );
   const shown = pods.filter(
-    (o) => !isBrand(o) && (!isPlaced(o) || Date.now() - Date.parse(o.pod.closes_at) < 15 * 60_000),
+    (o) => !isBrand(o) && (!isPlaced(o) || Date.now() - Date.parse(o.pod.closes_at) < 5 * 60_000),
   );
   // When an order moves on, the cart, savings and open carts on the same screen are out of date too.
   const now = [...pods, ...(data?.ended ?? [])].map((o) => `${o.pod.pod_id}${o.pod.status}${o.share.state}`).join();
@@ -123,7 +123,7 @@ export function ActiveOrders({ onChange }: { onChange?: () => unknown }) {
   if (!shown.length) return null;
   return (
     <section className="active-orders" aria-label="Your orders under way">
-      {shown.reverse().map((o) => (
+      {[...shown.filter((o) => !isPlaced(o)), ...shown.filter(isPlaced)].map((o) => (
         <ActiveOrder key={o.pod.pod_id} order={o} />
       ))}
     </section>

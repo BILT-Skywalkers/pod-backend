@@ -1984,3 +1984,19 @@ img.shop-row__photo {
 .carts {
   padding-bottom: 110px;
 }
+
+.keep-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: center;
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.keep-card input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--pod-ink);
+}
