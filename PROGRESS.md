@@ -42,6 +42,7 @@
 
 ## Decisions
 
+- **Brand items are a separate pipeline (confirmed Dec 12):** Make a whole and Check out alone hold the card for groceries only. Brand items share the cart screen but are bought on the brand's own site, and never count toward a building cart, its minimum or a hold.
 - **Brands (checked Dec 12):** Buck Mason and Bellroy allow product pages in robots.txt and have no rule against automated access. Zara, Sephora, adidas and H&M answer 403; American Eagle's robots.txt disallows everything; Allbirds, Everlane, Glossier, Fenty, Rare Beauty and Brooklinen forbid it in their terms. We don't work around any of these.
 - **Node 24+, not 20:** Netlify Server requires it.
 - **Holds:** embedded Whop form plus `capture: false`, not hosted checkout. See `docs/ARCHITECTURE.md`.
