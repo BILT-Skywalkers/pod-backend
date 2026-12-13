@@ -9,7 +9,8 @@ export type Placed = Out<"makeWhole">;
 export type Savings = Out<"savings">;
 export type MyPods = Out<"myPods">;
 export type Prompt = Out<"prompt">;
-export type PriceCheck = Out<"priceCheck">;
+export type Visit = Out<"brandVisit">;
+export type Brand = ReturnType<Service["brands"]>[number];
 export type Product = Home["buy_again"][number];
 
 export class RequestError extends Error {

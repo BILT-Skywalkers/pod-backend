@@ -1,10 +1,20 @@
-/* 6 Brands tab */
+/* 6 Brands tab: live brands Pod can open, then sample building deals, in the canvas's card grid */
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Art } from "../components/Art.tsx";
+import { Art, type ArtKey } from "../components/Art.tsx";
 import { LinkIcon } from "../components/Icon.tsx";
+import { Loading } from "../components/Status.tsx";
 import { Chip, ProgressBar, Screen, TabBar } from "../components/ui.tsx";
 import { BRAND_CATEGORIES, BRAND_DEALS, type BrandDeal } from "../lib/data.ts";
+import type { Brand } from "../lib/api.ts";
+import { useApi } from "../lib/useApi.ts";
+
+type Category = (typeof BRAND_CATEGORIES)[number];
+
+const LIVE_ART: Record<string, { art: ArtKey; tint: string }> = {
+  "buck-mason": { art: "tee", tint: "#ECE7DF" },
+  bellroy: { art: "wallet", tint: "#F3E6DA" },
+};
 
 function dealNumbers(d: BrandDeal) {
   if (d.kind === "spend") {
@@ -17,10 +27,31 @@ function dealNumbers(d: BrandDeal) {
   return { need: d.cta, pct: (d.booked / d.seats) * 100, progress: d.progressLabel };
 }
 
-function BrandCard({ deal }: { deal: BrandDeal }) {
+/** A brand Pod can open right now: tapping it starts a live visit to the brand's own site. */
+function LiveCard({ brand }: { brand: Brand }) {
+  const look = LIVE_ART[brand.id] ?? { art: "tee" as const, tint: "#EDEDED" };
+  const site = brand.host.replace("www.", "");
+  return (
+    <Link to={`/brands/${brand.id}`} className="brand-card" aria-label={`${brand.name}: ${brand.blurb}. Shop live`}>
+      <div className="brand-card__img brand-card__art" style={{ background: look.tint }}>
+        <Art name={look.art} size={64} />
+        <span className="brand-card__tag brand-card__tag--live">Live</span>
+      </div>
+      <div className="brand-card__body">
+        <span className="brand-card__name">{brand.name}</span>
+        <span className="brand-card__offer">{brand.blurb}</span>
+        <span className="brand-card__need">Shop live</span>
+        <span className="brand-card__progress">Pod opens {site} for you</span>
+      </div>
+    </Link>
+  );
+}
+
+/** A sample building deal: what pooling a brand order will look like. */
+function DealCard({ deal }: { deal: BrandDeal }) {
   const { need, pct, progress } = dealNumbers(deal);
-  const card = (
-    <>
+  return (
+    <div className="brand-card" aria-label={`Sample deal. ${deal.name}: ${deal.offer}. ${need}. ${progress}`}>
       {deal.image ? (
         <img
           src={deal.image}
@@ -31,6 +62,7 @@ function BrandCard({ deal }: { deal: BrandDeal }) {
       ) : (
         <div className="brand-card__img brand-card__art" style={{ background: deal.tint }}>
           <Art name={deal.art} size={64} />
+          <span className="brand-card__tag">Sample</span>
         </div>
       )}
       <div className="brand-card__body">
@@ -40,31 +72,24 @@ function BrandCard({ deal }: { deal: BrandDeal }) {
         <ProgressBar percent={pct} height={4} style={{ marginTop: 4 }} />
         <span className="brand-card__progress">{progress}</span>
       </div>
-    </>
-  );
-  // Zara is the one sample flow; the other cards only show what a deal looks like.
-  if (deal.id !== "zara") return <div className="brand-card">{card}</div>;
-  return (
-    <Link to="/brands/zara" className="brand-card" aria-label={`${deal.name}: ${deal.offer}. ${need}. ${progress}`}>
-      {card}
-    </Link>
+    </div>
   );
 }
 
 export function Brands() {
-  const [cat, setCat] = useState<(typeof BRAND_CATEGORIES)[number]>("All");
-  const deals = cat === "All" ? BRAND_DEALS : BRAND_DEALS.filter((d) => d.category === cat);
+  const { data, error, load } = useApi<{ brands: Brand[] }>("/brands");
+  const [cat, setCat] = useState<Category>("All");
+  const inCat = (c: string) => cat === "All" || c === cat;
+  const live = (data?.brands ?? []).filter((b) => inCat(b.category));
+  const deals = BRAND_DEALS.filter((d) => inCat(d.category));
 
   return (
     <Screen label="Brands" className="brands" overlay={<TabBar />}>
       <div className="brands__head">
         <h1 className="t1">Brands</h1>
-        <Link to="/brands/link" aria-label="Paste a cart link" className="icon-btn">
+        <Link to="/brands/link" aria-label="Paste a product link" className="icon-btn">
           <LinkIcon />
         </Link>
-      </div>
-      <div className="sub" style={{ padding: "6px 16px 0" }}>
-        Preview with sample deals. Open Zara to try the flow. Nothing is ordered or charged here yet.
       </div>
       <div className="chips" role="group" aria-label="Filter brands">
         {BRAND_CATEGORIES.map((c) => (
@@ -73,24 +98,42 @@ export function Brands() {
           </Chip>
         ))}
       </div>
-      <div className="brands__section">
-        <span style={{ fontSize: 15, fontWeight: 600 }}>Least you need to spend</span>
-        <span className="sub">Your building helps</span>
-      </div>
-      {deals.length > 0 ? (
-        <div className="brand-grid">
-          {deals.map((d) => (
-            <BrandCard key={d.id} deal={d} />
-          ))}
+      {!data && (
+        <div style={{ padding: "14px 12px 0" }}>
+          <Loading error={error} retry={load} />
         </div>
-      ) : (
-        <div className="brands__empty">
-          <div style={{ fontSize: 15, fontWeight: 600 }}>No {cat.toLowerCase()} deals in your building yet</div>
-          <div className="sub" style={{ fontSize: 14 }}>
-            Shopping a brand we don't list? Paste your cart link and Pod starts a building cart for it.
+      )}
+      {live.length > 0 && (
+        <>
+          <div className="brands__section">
+            <span style={{ fontSize: 15, fontWeight: 600 }}>Shop live</span>
+            <span className="sub">Straight from their sites</span>
           </div>
-          <Link to="/brands/link" className="btn btn--dark" style={{ marginTop: 8 }}>
-            Paste a cart link
+          <div className="brand-grid">
+            {live.map((b) => (
+              <LiveCard key={b.id} brand={b} />
+            ))}
+          </div>
+        </>
+      )}
+      {deals.length > 0 && (
+        <>
+          <div className="brands__section">
+            <span style={{ fontSize: 15, fontWeight: 600 }}>Least you need to spend</span>
+            <span className="sub">Sample deals, coming later</span>
+          </div>
+          <div className="brand-grid">
+            {deals.map((d) => (
+              <DealCard key={d.id} deal={d} />
+            ))}
+          </div>
+        </>
+      )}
+      {data && live.length + deals.length === 0 && (
+        <div className="brands__empty">
+          <div style={{ fontSize: 15, fontWeight: 600 }}>No {cat.toLowerCase()} brands yet</div>
+          <Link to="/brands/link" className="sub" style={{ fontSize: 14, textDecoration: "underline" }}>
+            Paste a product link instead
           </Link>
         </div>
       )}

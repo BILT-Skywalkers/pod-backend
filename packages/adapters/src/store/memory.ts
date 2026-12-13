@@ -1,4 +1,5 @@
 import type {
+  BrandVisit,
   BuildingStats,
   CartLine,
   DemoData,
@@ -7,7 +8,6 @@ import type {
   Pod,
   PodOrder,
   Product,
-  PriceCheck,
   PromptJob,
   Share,
 } from "../../../core/src/index.ts";
@@ -22,7 +22,7 @@ export class MemoryStore implements Store {
   private pods = new Map<string, Pod>();
   private shares = new Map<string, Share>();
   private prompts = new Map<string, PromptJob>();
-  private checks = new Map<string, PriceCheck>();
+  private visits = new Map<string, BrandVisit>();
   private quotas = new Map<string, number>();
   private orders = new Map<string, PodOrder>();
   private events = new Set<string>();
@@ -119,11 +119,11 @@ export class MemoryStore implements Store {
   async putPrompt(j: PromptJob) {
     this.prompts.set(`${j.user_id}|${j.prompt_id}`, c(j));
   }
-  async getPriceCheck(u: string) {
-    return c(this.checks.get(u) ?? null);
+  async getVisit(u: string, id: string) {
+    return c(this.visits.get(`${u}|${id}`) ?? null);
   }
-  async putPriceCheck(j: PriceCheck) {
-    this.checks.set(j.user_id, c(j));
+  async putVisit(j: BrandVisit) {
+    this.visits.set(`${j.user_id}|${j.visit_id}`, c(j));
   }
   async takeQuota(name: string, max: number) {
     const used = this.quotas.get(name) ?? 0;

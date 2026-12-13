@@ -6,26 +6,30 @@ import {
   type PaymentStatus,
 } from "../../packages/adapters/src/index.ts";
 import {
+  BRANDS,
   DEFAULT_FEES,
   STORE,
+  brandLine,
+  brandPage,
   matchPods,
   pointsEstimate,
   quoteAlone,
   quoteShare,
   sameWindow,
   searchCatalog,
-  serializeOwnPriceCheck,
+  serializeOwnVisit,
   serializeOwnPrompt,
   serializeOwnShare,
   serializePod,
   subtotalCents,
   upcomingWindows,
+  type BrandId,
+  type BrandVisit,
   type CartLine,
   type DeliveryWindow,
   type Member,
   type Pod,
   type Product,
-  type PriceCheck,
   type PromptJob,
   type Share,
   type ShareState,
@@ -48,13 +52,16 @@ const FREE_DELIVERY_CENTS = 7500;
 /** The demo is public, so cap what it can spend on Claude. */
 const PROMPTS_PER_HOUR = 40;
 const PROMPTS_PER_DAY = 300;
-const CHECKS_PER_HOUR = 12;
-const CHECKS_PER_DAY = 40;
+const VISITS_PER_HOUR = 30;
+const VISITS_PER_DAY = 120;
+/** A worker that died can't say so. After this long, stop telling the member to wait. */
+const GIVE_UP_MS = 3 * 60_000;
+const gaveUp = <J extends { stage: string; started_at: string; note: string | null }>(j: J): J =>
+  j.stage !== "done" && j.stage !== "failed" && Date.now() - Date.parse(j.started_at) > GIVE_UP_MS
+    ? { ...j, stage: "failed", watch_url: null, note: "That took too long. Try again." }
+    : j;
 /** Same placeholder as the billing address, until the lease address is available. */
 const ZIP = "10001";
-const OVER = new Set<PriceCheck["stage"]>(["done", "failed"]);
-/** Still going. One that has run this long has died, so it doesn't block the next. */
-const checking = (j: PriceCheck) => !OVER.has(j.stage) && Date.now() - Date.parse(j.started_at) < 4 * 60_000;
 const RETRY_MS = 15 * 60_000;
 const MAX_SAVING =
   DEFAULT_FEES.small_order_fee_cents + DEFAULT_FEES.delivery_fee_cents - DEFAULT_FEES.free_delivery_share_fee_cents;
@@ -76,7 +83,7 @@ export function createService(
   a: Adapters,
   closer: PodCloser | null = a.closer,
   startPrompt?: (j: PromptJob) => void | Promise<void>,
-  startCheck?: (j: PriceCheck) => void | Promise<void>,
+  startVisit?: (j: BrandVisit) => void | Promise<void>,
 ) {
   const { store, whop } = a;
   let products: Promise<Map<string, Product>> | undefined;
@@ -124,14 +131,51 @@ export function createService(
     });
   }
   async function cart(user_id: string) {
-    const lines = await cartLines(user_id);
+    const [lines, brand_lines] = await Promise.all([cartLines(user_id), brandLines(user_id)]);
     return {
       store: "Gopuff",
-      count: lines.reduce((n, l) => n + l.qty, 0),
+      count: [...lines, ...brand_lines].reduce((n, l) => n + l.qty, 0),
+      /** Groceries only, like `lines` and `alone`: brand items never hold up or join a grocery order. */
       needs_review: lines.some((l) => l.state === "review"),
       lines,
       alone: quoteAlone(subtotalCents(lines)),
+      brand_lines,
+      brands_cents: subtotalCents(brand_lines),
     };
+  }
+  /** Items from brands' sites, at the price their page showed. */
+  async function brandLines(user_id: string) {
+    return (await store.listCart(user_id)).flatMap((l) =>
+      l.brand
+        ? [
+            {
+              product_id: l.product_id,
+              store: l.brand.store,
+              store_name: BRANDS.find((b) => b.id === l.brand!.store)!.name,
+              name: l.brand.name,
+              choice: BRANDS.find((b) => b.id === l.brand!.store)!.choice,
+              option: l.brand.option?.label ?? null,
+              options: l.brand.option ? [] : l.brand.options.filter((o) => o.in_stock),
+              image_url: l.brand.image_url,
+              source_url: l.brand.source_url,
+              fetched_at: l.brand.fetched_at,
+              qty: l.qty,
+              unit_price_cents: l.unit_price_cents,
+              line_cents: l.qty * l.unit_price_cents,
+              state: l.state,
+            },
+          ]
+        : [],
+    );
+  }
+  const isBrand = (product_id: string) => product_id.includes("~");
+  async function changeBrandLine(user_id: string, product_id: string, qty: number) {
+    const old = (await store.listCart(user_id)).find((l) => l.product_id === product_id);
+    if (!old?.brand) throw new ApiError(404, "unknown_product", "That item isn't in your cart.");
+    if (qty <= 0) await store.deleteCartLine(user_id, product_id);
+    // Without a size or color it can't be confirmed yet.
+    else await store.putCartLine(user_id, { ...old, qty, state: old.brand.option ? "active" : old.state });
+    return cart(user_id);
   }
 
   async function changeLine(
@@ -500,7 +544,7 @@ export function createService(
         buy_again: BUY_AGAIN.flatMap((id) => cat.get(id) ?? []).map(publicProduct),
         cart: {
           count: c.count,
-          subtotal_cents: c.alone.subtotal_cents,
+          subtotal_cents: c.alone.subtotal_cents + c.brands_cents,
           qty: Object.fromEntries(c.lines.map((l) => [l.product_id, l.qty])),
         },
       };
@@ -512,10 +556,26 @@ export function createService(
     cart: async (user_id: string) => (await member(user_id), cart(user_id)),
     addItem: (u: string, id: string, qty: number) =>
       changeLine(u, id, (old) => ({ qty: (old?.qty ?? 0) + qty, state: "active" })),
-    setItem: (u: string, id: string, qty: number) => changeLine(u, id, () => ({ qty, state: "active" })),
+    setItem: (u: string, id: string, qty: number) =>
+      isBrand(id) ? changeBrandLine(u, id, qty) : changeLine(u, id, () => ({ qty, state: "active" })),
+    /** Picks the size or color for a brand item that was added without one. */
+    async chooseOption(user_id: string, product_id: string, option_id: string) {
+      const old = (await store.listCart(user_id)).find((l) => l.product_id === product_id);
+      const option = old?.brand?.options.find((o) => o.id === option_id && o.in_stock);
+      if (!old?.brand || !option) throw new ApiError(404, "unknown_option", "That choice isn't available.");
+      const { store: id, name, options, image_url, source_url, fetched_at } = old.brand;
+      const line = brandLine({ store: id, name, options, image_url, source_url, fetched_at }, option, {
+        state: "active",
+        added_by: old.added_by,
+        added_at: old.added_at,
+      });
+      await store.putCartLine(user_id, { ...line, qty: old.qty });
+      if (line.product_id !== product_id) await store.deleteCartLine(user_id, product_id);
+      return cart(user_id);
+    },
     /** Accepts everything an agent added. */
     async keepAll(user_id: string) {
-      const lines = (await store.listCart(user_id)).filter((l) => l.state === "review");
+      const lines = (await store.listCart(user_id)).filter((l) => l.state === "review" && (!l.brand || l.brand.option));
       await Promise.all(lines.map((l) => store.putCartLine(user_id, { ...l, state: "active" })));
       return cart(user_id);
     },
@@ -577,7 +637,10 @@ export function createService(
         prompt_id: newId("prm"),
         user_id,
         text,
+        started_at: new Date().toISOString(),
         stage: "queued",
+        agents: [],
+        watch_url: null,
         added: [],
         already: [],
         missing: [],
@@ -591,66 +654,71 @@ export function createService(
     async promptStatus(user_id: string, prompt_id: string) {
       const j = await store.getPrompt(user_id, prompt_id);
       if (!j) throw new ApiError(404, "not_found", "We couldn't find that request.");
-      return serializeOwnPrompt(j, user_id);
+      return serializeOwnPrompt(gaveUp(j), user_id);
     },
-    /** Prices the cart at a real store in a live browser. Takes about half a minute. */
-    async checkPrice(user_id: string) {
+    brands: () =>
+      BRANDS.map(({ id, name, host, category, blurb, choice, tries }) => ({
+        id,
+        name,
+        host,
+        category,
+        blurb,
+        choice,
+        tries,
+      })),
+    /** Opens a brand's own product pages in a live browser, from a description or a pasted product link. */
+    async visitBrand(user_id: string, ask: { store: BrandId; query: string } | { url: string }) {
       await member(user_id);
-      const last = await store.getPriceCheck(user_id);
-      if (last && checking(last)) {
-        if ((await this.priceCheck(user_id)).check) return serializeOwnPriceCheck(last, user_id);
-        throw new ApiError(409, "still_checking", "Still checking your earlier cart. Try again in a minute.", true);
-      }
-      const lines = (await cartLines(user_id)).slice(0, 6);
-      if (!lines.length) throw new ApiError(400, "empty_cart", "Add something to your cart first.");
+      const page = "url" in ask ? brandPage(ask.url) : null;
+      if ("url" in ask && !page)
+        throw new ApiError(
+          400,
+          "bad_link",
+          `Paste a product link from ${BRANDS.map((b) => b.host.replace("www.", "")).join(" or ")}.`,
+        );
       const hour = new Date().toISOString().slice(0, 13);
       if (
-        !(await store.takeQuota(`check#${user_id}#${hour}`, CHECKS_PER_HOUR)) ||
-        !(await store.takeQuota(`check#${hour.slice(0, 10)}`, CHECKS_PER_DAY))
+        !(await store.takeQuota(`visit#${user_id}#${hour}`, VISITS_PER_HOUR)) ||
+        !(await store.takeQuota(`visit#${hour.slice(0, 10)}`, VISITS_PER_DAY))
       )
-        throw new ApiError(429, "too_many", "That's enough price checks for now. Try again later.", true);
-      const job: PriceCheck = {
-        check_id: newId("chk"),
+        throw new ApiError(429, "too_many", "That's enough browsing for now. Try again later.", true);
+      const job: BrandVisit = {
+        visit_id: newId("vis"),
         user_id,
-        zip: ZIP,
+        store: "url" in ask ? page!.store : ask.store,
+        query: "url" in ask ? null : ask.query,
+        url: page?.url ?? null,
         started_at: new Date().toISOString(),
         stage: "queued",
-        looking_for: null,
         watch_url: null,
-        replay_url: null,
-        items: lines.map(({ product_id, name, size, qty, unit_price_cents }) => ({
-          product_id,
-          name,
-          size,
-          qty,
-          pod_price_cents: unit_price_cents,
-          found: null,
-        })),
-        store_name: null,
-        source_url: null,
-        fetched_at: null,
-        items_cents: 0,
-        delivery_cents: null,
-        minimum_cents: null,
-        total_cents: null,
+        products: [],
         note: null,
         demo: false,
       };
-      await store.putPriceCheck(job);
-      if (a.checks) await a.checks.send({ user_id, check_id: job.check_id });
-      else await startCheck?.(job);
-      return serializeOwnPriceCheck(job, user_id);
+      await store.putVisit(job);
+      if (a.visits) await a.visits.send({ user_id, visit_id: job.visit_id });
+      else await startVisit?.(job);
+      return serializeOwnVisit(job, user_id);
     },
-    /** The latest check, if it was for what's in the cart now. */
-    async priceCheck(user_id: string) {
-      const [j, lines] = await Promise.all([store.getPriceCheck(user_id), cartLines(user_id)]);
-      const key = (xs: { product_id: string; qty: number }[]) =>
-        xs
-          .map((x) => `${x.product_id}:${x.qty}`)
-          .sort()
-          .join();
-      const current = j && key(j.items) === key(lines.slice(0, 6)) && (checking(j) || OVER.has(j.stage));
-      return { check: current ? serializeOwnPriceCheck(j, user_id) : null };
+    async brandVisit(user_id: string, visit_id: string) {
+      const j = await store.getVisit(user_id, visit_id);
+      if (!j) throw new ApiError(404, "not_found", "We couldn't find that. Search again.");
+      return serializeOwnVisit(gaveUp(j), user_id);
+    },
+    /** Adds what a visit found. The name and price come from the page Pod read, never from the browser asking. */
+    async addFromBrand(user_id: string, visit_id: string, source_url: string, option_id: string) {
+      const p = (await store.getVisit(user_id, visit_id))?.products.find((x) => x.source_url === source_url);
+      if (!p) throw new ApiError(404, "not_found", "We couldn't find that. Search again.");
+      const option = p.options.find((o) => o.id === option_id);
+      if (!option?.in_stock) throw new ApiError(409, "sold_out", "That one is sold out. Pick another.");
+      const line = brandLine(p, option, {
+        state: "active",
+        added_by: "member",
+        added_at: (await now()).toISOString(),
+      });
+      const old = (await store.listCart(user_id)).find((l) => l.product_id === line.product_id);
+      await store.putCartLine(user_id, { ...line, qty: Math.min(50, (old?.qty ?? 0) + 1) });
+      return cart(user_id);
     },
     /** Totals only, for the live socket. Null if it isn't in the member's building. */
     async publicPod(user_id: string, pod_id: string) {

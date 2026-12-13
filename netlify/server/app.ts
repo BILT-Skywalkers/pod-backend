@@ -1,9 +1,9 @@
 import { createAdapters, type Adapters, type PodCloser } from "../../packages/adapters/src/index.ts";
-import { DEMO_BUILDING } from "../../packages/core/src/index.ts";
+import { BrandIdSchema, DEMO_BUILDING } from "../../packages/core/src/index.ts";
 import { Hono } from "hono";
 import { z } from "zod";
+import { runBrandVisit } from "../../workers/brands.ts";
 import { localCloser, orderRequest } from "../../workers/lifecycle.ts";
-import { runPriceCheck } from "../../workers/price-check.ts";
 import { runPrompt } from "../../workers/prompt.ts";
 import { ApiError, createService, type Service } from "./service.ts";
 import { authRoutes, whoIs } from "./auth.ts";
@@ -29,7 +29,7 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
             a,
             closer,
             (j) => void runPrompt(a, j),
-            (j) => void runPriceCheck(a, j),
+            (j) => void runBrandVisit(a, j),
           ),
         };
       },
@@ -101,8 +101,25 @@ export function createApp(load: () => Promise<Adapters> = createAdapters) {
     return c.json(await c.var.s.prompt(c.var.user, text));
   });
   app.get("/api/prompts/:id", async (c) => c.json(await c.var.s.promptStatus(c.var.user, c.req.param("id"))));
-  app.post("/api/price-check", async (c) => c.json(await c.var.s.checkPrice(c.var.user)));
-  app.get("/api/price-check", async (c) => c.json(await c.var.s.priceCheck(c.var.user)));
+  app.post("/api/cart/items/:id/option", async (c) => {
+    const { option_id } = z.object({ option_id: Id }).parse(await c.req.json());
+    return c.json(await c.var.s.chooseOption(c.var.user, c.req.param("id"), option_id));
+  });
+  app.get("/api/brands", (c) => c.json({ brands: c.var.s.brands() }));
+  app.post("/api/brands/visits", async (c) => {
+    const ask = z
+      .union([
+        z.strictObject({ url: z.string().min(1).max(500) }),
+        z.strictObject({ store: BrandIdSchema, query: z.string().trim().min(1).max(120) }),
+      ])
+      .parse(await c.req.json());
+    return c.json(await c.var.s.visitBrand(c.var.user, ask));
+  });
+  app.get("/api/brands/visits/:id", async (c) => c.json(await c.var.s.brandVisit(c.var.user, c.req.param("id"))));
+  app.post("/api/brands/visits/:id/add", async (c) => {
+    const b = z.object({ source_url: z.string().max(500), option_id: Id }).parse(await c.req.json());
+    return c.json(await c.var.s.addFromBrand(c.var.user, c.req.param("id"), b.source_url, b.option_id));
+  });
   app.get("/api/pods/mine", async (c) => c.json(await c.var.s.myPods(c.var.user)));
   app.get("/api/orders/:pod_id", async (c) => c.json(await c.var.s.order(c.var.user, c.req.param("pod_id"))));
   /**

@@ -1,7 +1,4 @@
-/*
- * Brands preview. Groceries, carts, card holds and savings come from the API;
- * brand deals have no backend yet, so these are samples and the screens say so.
- */
+/* Sample building deals: what pooling a brand order could look like. The screen labels them as samples. */
 import type { ArtKey } from "../components/Art.tsx";
 
 /* ---------- Brand deals ---------- */
@@ -25,17 +22,6 @@ export type BrandDeal = {
 export const BRAND_CATEGORIES: ("All" | BrandCategory)[] = ["All", "Fashion", "Beauty", "Going out", "Tech"];
 
 export const BRAND_DEALS: BrandDeal[] = [
-  {
-    id: "zara",
-    name: "Zara",
-    category: "Fashion",
-    offer: "Free shipping on $50+",
-    kind: "spend",
-    building: 0,
-    goal: 50,
-    art: "knit",
-    tint: "#F8E6E3",
-  },
   {
     id: "sephora",
     name: "Sephora",
@@ -107,28 +93,124 @@ export const BRAND_DEALS: BrandDeal[] = [
   },
 ];
 
-/* ---------- Zara bag (brand flow demo) ---------- */
-export const ZARA = {
-  name: "Zara",
-  domain: "zara.com",
-  productUrl: "zara.com",
-  cartUrl: "zara.com/us/en/shop/cart",
-  shareLink: "zara.com/us/en/shop/cart?share=7Q2K",
-  offer: "Free shipping on $50+",
-  goal: 5000,
-  shippingAlone: 495,
-  closes: "Tomorrow, 9 PM",
-  closesSentence: "closes tomorrow at 9 PM",
-  item: {
-    name: "Ribbed knit sweater",
-    color: "Ecru",
-    size: "M",
-    qty: 1,
-    price: 3590,
-  },
+/* ---------- Partner shops ---------- */
+/*
+ * Sample local partners for the Shops tab. Bilt Checkout takes one store today, so these can't be ordered yet:
+ * the screens say so, and picks stay on this device. Prices are integer cents; resident prices round half up.
+ */
+export type ShopItem = { id: string; name: string; price_cents: number; art: ArtKey; tint: string };
+export type PartnerShop = {
+  id: string;
+  category: string;
+  name: string;
+  off_pct: number;
+  art: ArtKey;
+  tint: string;
+  distance: string;
+  drop: string;
+  items: ShopItem[];
 };
 
-export const zaraQuote = () => {
-  const bag = ZARA.item.price * ZARA.item.qty;
-  return { bag, left: Math.max(0, ZARA.goal - bag), pct: (bag / ZARA.goal) * 100 };
-};
+export const residentCents = (shop: PartnerShop, item: ShopItem) =>
+  Math.round((item.price_cents * (100 - shop.off_pct)) / 100);
+
+const BREAD = { art: "bread", tint: "#F7EDDD" } as const;
+const COFFEE = { art: "coffee", tint: "#F1E7DC" } as const;
+const MILK = { art: "milk", tint: "#E8EEFF" } as const;
+const EGGS = { art: "eggs", tint: "#F6EFE6" } as const;
+const APPLE = { art: "apple", tint: "#FFE8E3" } as const;
+const BANANA = { art: "banana", tint: "#FFF6D6" } as const;
+const BOTTLE = { art: "bottle", tint: "#E6F6EA" } as const;
+
+export const PARTNER_SHOPS: PartnerShop[] = [
+  {
+    id: "marlow-bakery",
+    category: "Bakery",
+    name: "Marlow Bakery",
+    off_pct: 15,
+    ...BREAD,
+    distance: "0.1 mi",
+    drop: "Building drop tomorrow at 8 AM. Order by 10 PM tonight.",
+    items: [
+      { id: "sourdough", name: "Sourdough loaf", price_cents: 850, ...BREAD },
+      { id: "croissants", name: "Croissants, 4 pack", price_cents: 1200, ...BREAD },
+      { id: "cinnamon-rolls", name: "Cinnamon rolls, 4 pack", price_cents: 900, ...BREAD },
+      { id: "drip-coffee", name: "Drip coffee, large", price_cents: 350, ...COFFEE },
+    ],
+  },
+  {
+    id: "green-basket",
+    category: "Grocery",
+    name: "Green Basket Market",
+    off_pct: 10,
+    ...APPLE,
+    distance: "0.3 mi",
+    drop: "Building drop tomorrow at 6 PM. Order by 2 PM tomorrow.",
+    items: [
+      { id: "honeycrisp", name: "Honeycrisp apples, 2 lb", price_cents: 599, ...APPLE },
+      { id: "bananas", name: "Bananas, 1 bunch", price_cents: 189, ...BANANA },
+      { id: "farm-eggs", name: "Farm eggs, 12 ct", price_cents: 649, ...EGGS },
+      { id: "oat-milk", name: "Oat milk, 64 oz", price_cents: 549, ...MILK },
+    ],
+  },
+  {
+    id: "ridge-coffee",
+    category: "Coffee",
+    name: "Ridge Coffee Roasters",
+    off_pct: 12,
+    ...COFFEE,
+    distance: "0.2 mi",
+    drop: "Building drop tomorrow at 7:30 AM. Order by 10 PM tonight.",
+    items: [
+      { id: "house-blend", name: "House blend beans, 12 oz", price_cents: 1600, ...COFFEE },
+      { id: "cold-brew", name: "Cold brew, 32 oz", price_cents: 1100, ...COFFEE },
+      { id: "oat-latte", name: "Oat latte, large", price_cents: 625, ...MILK },
+      { id: "almond-croissant", name: "Almond croissant", price_cents: 475, ...BREAD },
+    ],
+  },
+  {
+    id: "hollow-farm",
+    category: "Dairy",
+    name: "Hollow Farm Dairy",
+    off_pct: 10,
+    ...MILK,
+    distance: "0.4 mi",
+    drop: "Building drop Sunday at 10 AM. Order by 8 PM Saturday.",
+    items: [
+      { id: "whole-milk", name: "Whole milk, half gallon", price_cents: 579, ...MILK },
+      { id: "greek-yogurt", name: "Greek yogurt, 32 oz", price_cents: 749, ...MILK },
+      { id: "butter", name: "Cultured butter, 8 oz", price_cents: 699, ...EGGS },
+      { id: "pasture-eggs", name: "Pasture-raised eggs, 12 ct", price_cents: 799, ...EGGS },
+    ],
+  },
+  {
+    id: "hudson-deli",
+    category: "Deli",
+    name: "Hudson Corner Deli",
+    off_pct: 12,
+    ...EGGS,
+    distance: "0.1 mi",
+    drop: "Building drop tonight at 7 PM. Order by 6 PM.",
+    items: [
+      { id: "egg-sandwich", name: "Egg and cheese on a roll", price_cents: 650, ...EGGS },
+      { id: "turkey-hero", name: "Turkey and swiss hero", price_cents: 1295, ...BREAD },
+      { id: "fruit-cup", name: "Fresh fruit cup", price_cents: 550, ...APPLE },
+      { id: "iced-coffee", name: "Iced coffee, large", price_cents: 400, ...COFFEE },
+    ],
+  },
+  {
+    id: "bleecker-home",
+    category: "Household",
+    name: "Bleecker Home Goods",
+    off_pct: 8,
+    ...BOTTLE,
+    distance: "0.5 mi",
+    drop: "Building drop Saturday at noon. Order by 9 PM Friday.",
+    items: [
+      { id: "dish-soap", name: "Dish soap, 16 oz", price_cents: 449, ...BOTTLE },
+      { id: "laundry", name: "Laundry detergent, 64 loads", price_cents: 1499, ...BOTTLE },
+      { id: "paper-towels", name: "Paper towels, 6 rolls", price_cents: 1299, ...BOTTLE },
+      { id: "sponges", name: "Sponges, 6 pack", price_cents: 549, ...BOTTLE },
+    ],
+  },
+];

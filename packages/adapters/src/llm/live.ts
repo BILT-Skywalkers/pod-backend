@@ -1,25 +1,31 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import type { Product } from "../../../core/src/index.ts";
+import { BRANDS, type Product } from "../../../core/src/index.ts";
 import { PlanSchema, type LlmClient, type Plan } from "./index.ts";
 
-const PLANNER = `You turn a message to a grocery app into a short shopping list.
+const PLANNER = `You plan a shopping request for an app that sells groceries and opens a few brands' own shops. Split the request into what each can supply.
 
-- List what the person needs to buy, one generic grocery item per entry ("eggs", "sandwich bread"), without brands or sizes unless they asked for one.
+items: groceries and household goods.
+- One generic item per entry ("eggs", "sandwich bread"), without brands or sizes unless they asked for one.
 - For a meal or an occasion, list the main ingredients for the number of people, leaving out pantry basics such as salt and oil unless asked.
 - qty is the number of packages to buy, which is usually 1.
 - Set more to true only when they ask for more of something, as in "more coffee" or "another milk".
-- If the message isn't about groceries or household goods, return no items.`;
+
+brand_items: things they asked for that one of these brands sells.
+${BRANDS.map((b) => `- ${b.id}: ${b.sells}. Shoppers choose a ${b.choice.toLowerCase()}.`).join("\n")}
+- query describes one product in a few words, keeping any color, material, fit, men's or women's, or price limit they gave.
+- option is the ${BRANDS.map((b) => `${b.choice.toLowerCase()} for ${b.id}`).join(" or the ")}, or null if they didn't say. Write letter sizes as S, M, L or XL.
+- Only add what they asked for. Never suggest extras.
+
+not_sold: things they asked for that are neither. If the message isn't a shopping request, leave all three empty.`;
 
 const MATCHER = `You match shopping list items to products in one store.
 
 For each item, in order, give the product_id of the closest product a shopper would accept, or null if the store has nothing suitable. If a product marked "in cart" fits, choose it. Otherwise, when several fit, choose the most ordinary one. Copy product_ids exactly from the product list.`;
 
-const CHOOSER = `You compare grocery listings. For each numbered want, pick the option a shopper would accept as the same thing: the same kind of product, closest in size, ordinary rather than premium or multi-pack. Give its option number, or null if none is the same kind of product. Answer every want, in order.`;
-const ChooseSchema = z.object({
-  choices: z.array(z.object({ want: z.number().int(), option: z.number().int().nullable() })),
-});
+const CHOOSER = `You help a shopper pick from one shop's products. From the numbered options, give the numbers of those that fit what they want, best first, up to the limit asked for. Respect any color, material, men's or women's, or price limit they gave. Leave out anything a shopper would call the wrong kind of product. If nothing fits, give an empty list.`;
+const ShortlistSchema = z.object({ options: z.array(z.number().int()) });
 
 const MatchSchema = z.object({ matches: z.array(z.object({ item: z.string(), product_id: z.string().nullable() })) });
 
@@ -49,19 +55,21 @@ export class LiveLlm implements LlmClient {
     return r.parsed_output as z.infer<T>;
   }
   async plan(text: string): Promise<Plan> {
-    return (await this.ask(this.planner, PLANNER, text, PlanSchema)) ?? { items: [] };
+    return (await this.ask(this.planner, PLANNER, text, PlanSchema)) ?? { items: [], brand_items: [], not_sold: [] };
   }
-  async choose(asks: { want: string; options: string[] }[]) {
-    const text = asks
-      .map(
-        (a, n) => `Want ${n + 1}: ${a.want}\n${a.options.map((o, i) => `  ${i + 1}. ${o}`).join("\n") || "  (none)"}`,
-      )
-      .join("\n\n");
-    const r = await this.ask(this.fast, CHOOSER, text, ChooseSchema);
-    return asks.map((a, n) => {
-      const pick = r?.choices.find((c) => c.want === n + 1)?.option;
-      return pick && a.options[pick - 1] ? pick - 1 : null;
-    });
+  async shortlist(want: string, options: string[], max: number) {
+    if (!options.length) return [];
+    const list = options.map((o, i) => `${i + 1}. ${o}`).join("\n");
+    const r = await this.ask(
+      this.fast,
+      CHOOSER,
+      `Options:\n${list}\n\nLimit: ${max}\nThey want: ${want}`,
+      ShortlistSchema,
+    );
+    return [...new Set(r?.options ?? [])]
+      .map((n) => n - 1)
+      .filter((i) => options[i] !== undefined)
+      .slice(0, max);
   }
   async match(items: Plan["items"], products: readonly Product[], in_cart: string[]) {
     const list = products

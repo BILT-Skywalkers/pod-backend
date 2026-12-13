@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { BrandId, BrandOption, BrandProduct } from "./brands.ts";
 
 const cents = z.number().int();
 export const CategorySchema = z.enum([
@@ -37,7 +38,19 @@ export const CartLineSchema = z.object({
   added_by: z.enum(["member", "agent"]).default("member"),
   added_at: z.string(),
 });
-export type CartLine = z.infer<typeof CartLineSchema>;
+export type CartLine = z.infer<typeof CartLineSchema> & {
+  /** Set on lines from a brand's site. Groceries are looked up in the catalog instead. */
+  brand?: {
+    store: BrandId;
+    name: string;
+    /** Null until the member picks a size or color. */
+    option: BrandOption | null;
+    options: BrandOption[];
+    image_url: string;
+    source_url: string;
+    fetched_at: string;
+  };
+};
 
 export type Slot = "early_morning" | "morning" | "midday" | "evening" | "weekend";
 export interface Member {
@@ -126,42 +139,40 @@ export interface LedgerEntry {
   status: "pending" | "saved";
   demo: boolean;
 }
+export type AgentId = "planner" | "grocer" | "scout" | "checker";
+export interface AgentStep {
+  id: AgentId;
+  state: "working" | "done" | "failed";
+  note: string;
+}
 export interface PromptJob {
   prompt_id: string;
   user_id: string;
   text: string;
+  started_at: string;
   stage: "queued" | "planning" | "finding" | "checking" | "done" | "failed";
+  /** The agents that worked on this, in the order they started. */
+  agents: AgentStep[];
+  /** Live view of the brand scout's browser, while it's open. */
+  watch_url: string | null;
   added: string[];
   already: string[];
   missing: string[];
   note: string | null;
 }
-export interface PriceCheck {
-  check_id: string;
+/** One look at a brand's own pages, in a browser the member can watch. */
+export interface BrandVisit {
+  visit_id: string;
   user_id: string;
-  zip: string;
+  store: BrandId;
+  /** What they asked for, or null when they pasted a product link. */
+  query: string | null;
+  url: string | null;
   started_at: string;
-  stage: "queued" | "opening" | "searching" | "matching" | "done" | "failed";
-  looking_for: string | null;
+  stage: "queued" | "choosing" | "reading" | "done" | "failed";
   /** Live view of the browser while it works. View only. */
   watch_url: string | null;
-  replay_url: string | null;
-  items: {
-    product_id: string;
-    name: string;
-    size: string;
-    qty: number;
-    /** Ours, each, when the check started. */
-    pod_price_cents: number;
-    found: { name: string; price_cents: number; url: string } | null;
-  }[];
-  store_name: string | null;
-  source_url: string | null;
-  fetched_at: string | null;
-  items_cents: number;
-  delivery_cents: number | null;
-  minimum_cents: number | null;
-  total_cents: number | null;
+  products: BrandProduct[];
   note: string | null;
   demo: boolean;
 }

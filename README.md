@@ -25,7 +25,7 @@ To test the DynamoDB store too: start `amazon/dynamodb-local` in Docker, then ru
 | `netlify/server` | API and WebSocket, on Netlify Server |
 | `packages/core` | Money, fees, Pod matching, privacy-safe serializers, demo data. No network calls |
 | `packages/adapters` | Database and outside services: each has an interface, a mock and (as built) a live client |
-| `workers` | AWS Lambda code: closing a cart, the prompt bar, the price check |
+| `workers` | AWS Lambda code: closing a cart, the prompt bar's agents, brand visits |
 | `infra` | AWS stack (CDK) |
 | `scripts` | Seed, close a cart now, smoke test |
 | `docs` | [Architecture](docs/ARCHITECTURE.md), [build plan](docs/BUILD_PLAN.md), [product plan](docs/pod-plan.md), screens |

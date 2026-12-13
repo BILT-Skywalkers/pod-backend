@@ -10,6 +10,7 @@ import {
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import type {
+  BrandVisit,
   BuildingStats,
   CartLine,
   DemoData,
@@ -18,7 +19,6 @@ import type {
   Pod,
   PodOrder,
   Product,
-  PriceCheck,
   PromptJob,
   Share,
 } from "../../../core/src/index.ts";
@@ -35,7 +35,7 @@ const key = {
   stats: (b: string, m: string) => ({ PK: `BLDG#${b}`, SK: `STATS#${m}` }),
   product: (id: string) => ({ PK: "CATALOG", SK: `PRODUCT#${id}` }),
   prompt: (u: string, id: string) => ({ PK: `USER#${u}`, SK: `PROMPT#${id}` }),
-  price: (u: string) => ({ PK: `USER#${u}`, SK: "PRICECHECK" }),
+  visit: (u: string, id: string) => ({ PK: `USER#${u}`, SK: `VISIT#${id}` }),
   quota: (name: string) => ({ PK: `QUOTA#${name}`, SK: "QUOTA" }),
   order: (id: string) => ({ PK: `ORDER#${id}`, SK: "META" }),
   clock: { PK: "META", SK: "CLOCK" },
@@ -289,9 +289,9 @@ export class DynamoStore implements Store {
   getPrompt = (u: string, id: string) => this.get<PromptJob>(key.prompt(u, id));
   putPrompt = (j: PromptJob) =>
     this.put({ ...key.prompt(j.user_id, j.prompt_id), ...j, ttl: Math.floor(Date.now() / 1000) + 86_400 });
-  getPriceCheck = (u: string) => this.get<PriceCheck>(key.price(u));
-  putPriceCheck = (j: PriceCheck) =>
-    this.put({ ...key.price(j.user_id), ...j, ttl: Math.floor(Date.now() / 1000) + 7 * 86_400 });
+  getVisit = (u: string, id: string) => this.get<BrandVisit>(key.visit(u, id));
+  putVisit = (j: BrandVisit) =>
+    this.put({ ...key.visit(j.user_id, j.visit_id), ...j, ttl: Math.floor(Date.now() / 1000) + 86_400 });
   async takeQuota(name: string, max: number) {
     try {
       await this.conditional(() =>
@@ -356,7 +356,7 @@ export class DynamoStore implements Store {
         ...d.members.flatMap((m) => [
           this.rawQuery(`USER#${m.user_id}`, "CART#"),
           this.rawQuery(`USER#${m.user_id}`, "LEDGER#"),
-          this.rawQuery(`USER#${m.user_id}`, "PRICECHECK"),
+          this.rawQuery(`USER#${m.user_id}`, "VISIT#"),
         ]),
         ...[...ids].flatMap((id) => [this.rawQuery(`POD#${id}`, "SHARE#"), this.rawQuery(`ORDER#${id}`, "META")]),
       ])
