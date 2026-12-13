@@ -392,3 +392,43 @@ a.promo-dark {
   font-size: 13px;
   font-weight: 600;
 }
+
+/* Brands tab */
+.brand-card {
+  position: relative;
+}
+/* The tap target is larger than the circle that shows. */
+.brand-card__save {
+  all: unset;
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 8px 8px 12px 12px;
+  cursor: pointer;
+  color: #ffffff;
+}
+.brand-card__save span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.32);
+}
+.brand-card__save:focus-visible span {
+  box-shadow: 0 0 0 3px var(--pod-yellow, #ffd60a);
+}
+.brands__note {
+  margin: 0;
+  padding: 0 16px 6px;
+  font-size: 12px;
+  color: var(--pod-muted);
+}
+.scr.brands {
+  padding-bottom: 88px;
+}
+.scr.brands .brand-grid:last-child,
+.scr.brands .brands__empty {
+  padding-bottom: 12px;
+}

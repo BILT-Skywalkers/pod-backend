@@ -1,8 +1,8 @@
-/* 6 Brands tab: live brands Pod can open, then sample building deals, in the canvas's card grid */
+/* 6 Brands tab: building deals in the canvas's card grid, then the live brands Pod can open */
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Art, type ArtKey } from "../components/Art.tsx";
-import { LinkIcon } from "../components/Icon.tsx";
+import { Heart, LinkIcon } from "../components/Icon.tsx";
 import { Loading } from "../components/Status.tsx";
 import { Chip, ProgressBar, Screen, TabBar } from "../components/ui.tsx";
 import { BRAND_CATEGORIES, BRAND_DEALS, type BrandDeal } from "../lib/data.ts";
@@ -47,11 +47,38 @@ function LiveCard({ brand }: { brand: Brand }) {
   );
 }
 
+const SAVED = "pod.saved-brands";
+/** Hearted brands, kept on this device only. */
+function useSaved() {
+  const [saved, setSaved] = useState<string[]>(() => {
+    try {
+      const x: unknown = JSON.parse(localStorage.getItem(SAVED) ?? "[]");
+      return Array.isArray(x) ? x.filter((id) => typeof id === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  const toggle = (id: string) => {
+    const next = saved.includes(id) ? saved.filter((x) => x !== id) : [...saved, id];
+    setSaved(next);
+    try {
+      localStorage.setItem(SAVED, JSON.stringify(next));
+    } catch {
+      // Private browsing can refuse storage; the heart still works until the page closes.
+    }
+  };
+  return { saved, toggle };
+}
+
 /** A sample building deal: what pooling a brand order will look like. */
-function DealCard({ deal }: { deal: BrandDeal }) {
+function DealCard({ deal, saved, onSave }: { deal: BrandDeal; saved: boolean; onSave: () => void }) {
   const { need, pct, progress } = dealNumbers(deal);
   return (
-    <div className="brand-card" aria-label={`Sample deal. ${deal.name}: ${deal.offer}. ${need}. ${progress}`}>
+    <div
+      className="brand-card"
+      role="group"
+      aria-label={`Sample deal. ${deal.name}: ${deal.offer}. ${need}. ${progress}`}
+    >
       {deal.image ? (
         <img
           src={deal.image}
@@ -62,8 +89,20 @@ function DealCard({ deal }: { deal: BrandDeal }) {
       ) : (
         <div className="brand-card__img brand-card__art" style={{ background: deal.tint }}>
           <Art name={deal.art} size={64} />
-          <span className="brand-card__tag">Sample</span>
         </div>
+      )}
+      {!deal.banner && (
+        <button
+          type="button"
+          className="brand-card__save"
+          aria-label={`Save ${deal.name}`}
+          aria-pressed={saved}
+          onClick={onSave}
+        >
+          <span>
+            <Heart filled={saved} />
+          </span>
+        </button>
       )}
       <div className="brand-card__body">
         <span className="brand-card__name">{deal.name}</span>
@@ -79,6 +118,7 @@ function DealCard({ deal }: { deal: BrandDeal }) {
 export function Brands() {
   const { data, error, load } = useApi<{ brands: Brand[] }>("/brands");
   const [cat, setCat] = useState<Category>("All");
+  const { saved, toggle } = useSaved();
   const inCat = (c: string) => cat === "All" || c === cat;
   const live = (data?.brands ?? []).filter((b) => inCat(b.category));
   const deals = BRAND_DEALS.filter((d) => inCat(d.category));
@@ -98,6 +138,20 @@ export function Brands() {
           </Chip>
         ))}
       </div>
+      {deals.length > 0 && (
+        <>
+          <div className="brands__section">
+            <span style={{ fontSize: 15, fontWeight: 600 }}>Least you need to spend</span>
+            <span className="sub">Your building helps</span>
+          </div>
+          <div className="brand-grid">
+            {deals.map((d) => (
+              <DealCard key={d.id} deal={d} saved={saved.includes(d.id)} onSave={() => toggle(d.id)} />
+            ))}
+          </div>
+          <p className="brands__note">Sample deals for this demo, not offers from these brands.</p>
+        </>
+      )}
       {!data && (
         <div style={{ padding: "14px 12px 0" }}>
           <Loading error={error} retry={load} />
@@ -112,19 +166,6 @@ export function Brands() {
           <div className="brand-grid">
             {live.map((b) => (
               <LiveCard key={b.id} brand={b} />
-            ))}
-          </div>
-        </>
-      )}
-      {deals.length > 0 && (
-        <>
-          <div className="brands__section">
-            <span style={{ fontSize: 15, fontWeight: 600 }}>Least you need to spend</span>
-            <span className="sub">Sample deals, coming later</span>
-          </div>
-          <div className="brand-grid">
-            {deals.map((d) => (
-              <DealCard key={d.id} deal={d} />
             ))}
           </div>
         </>
