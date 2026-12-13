@@ -146,7 +146,11 @@ export function MakeAWhole() {
           onClick={() => setOpen(!open)}
           icon={<Plus />}
           title="Start a new cart"
-          lines={[`Open to neighbors for ${stay(m.new_cart.open_minutes)}, then ordered`]}
+          lines={[
+            m.new_cart.closes_when_full
+              ? `Ordered soon after it reaches $35.00, within ${stay(m.new_cart.open_minutes)}`
+              : `Open to neighbors for ${stay(m.new_cart.open_minutes)}, then ordered`,
+          ]}
           amount={`Up to ${usd(m.new_cart.saved_up_to_cents)}`}
         />
       )}

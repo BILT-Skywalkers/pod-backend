@@ -156,6 +156,27 @@ export class DynamoStore implements Store {
     );
   }
 
+  async closeSooner(p: Pick<Pod, "building_hash" | "pod_id">, closes_at: Date) {
+    try {
+      await this.conditional(() =>
+        this.db.send(
+          new UpdateCommand({
+            TableName: this.table,
+            Key: key.pod(p),
+            UpdateExpression: "SET closes_at = :at, gsi_closes = :at",
+            ConditionExpression: "#s = :open AND gsi_closes > :at",
+            ExpressionAttributeNames: { "#s": "status" },
+            ExpressionAttributeValues: { ":at": closes_at.toISOString(), ":open": "OPEN" },
+          }),
+        ),
+      );
+      return true;
+    } catch (e) {
+      if (e instanceof ConflictError) return false;
+      throw e;
+    }
+  }
+
   getShare = (pod_id: string, user_id: string) => this.get<Share>(key.share({ pod_id, user_id }));
   listShares = (pod_id: string) => this.query<Share>(`POD#${pod_id}`, "SHARE#");
   async createShare(s: Share) {

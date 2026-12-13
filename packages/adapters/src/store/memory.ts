@@ -74,6 +74,12 @@ export class MemoryStore implements Store {
     x.status = to;
     if (to === "LOCKED") x.run_id = run_id;
   }
+  async closeSooner(p: Pick<Pod, "building_hash" | "pod_id">, closes_at: Date) {
+    const x = this.pods.get(this.pk(p));
+    if (!x || x.status !== "OPEN" || Date.parse(x.closes_at) <= closes_at.getTime()) return false;
+    x.closes_at = closes_at.toISOString();
+    return true;
+  }
 
   async getShare(pod_id: string, user_id: string) {
     return c(this.shares.get(this.sk({ pod_id, user_id })) ?? null);

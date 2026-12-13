@@ -329,9 +329,25 @@ export function createService(
       new_cart: {
         choices: starting.map(choice),
         open_minutes: a.cfg.CART_WINDOW_MINUTES,
+        closes_when_full: a.cfg.CART_CLOSE_AFTER_MINIMUM_SECONDS > 0,
         saved_up_to_cents: MAX_SAVING,
       },
     };
+  }
+
+  /** Demo setting: a cart started for the next delivery closes seconds after it reaches the minimum. */
+  async function closeOnceFull(pod: Pod) {
+    const ms = a.cfg.CART_CLOSE_AFTER_MINIMUM_SECONDS * 1000;
+    if (!ms || !closer || !isNext(pod) || pod.total_cents < pod.minimum_cents) return;
+    if (!(await store.closeSooner(pod, new Date((await now()).getTime() + ms)))) return;
+    // Too soon for an AWS schedule, so this server starts the close. The schedule set when it opened is the backup.
+    setTimeout(
+      () =>
+        void closer
+          .closeNow({ ...keyOf(pod), force: false })
+          .catch((e) => console.error("close failed", pod.pod_id, e)),
+      ms + 1_000,
+    );
   }
 
   /** Runs when Whop confirms a hold: directly on the mock, from the webhook when live. */
@@ -363,6 +379,8 @@ export function createService(
         demo: s.demo,
       });
     await Promise.all(s.lines.map((l) => store.deleteCartLine(s.user_id, l.product_id)));
+    // The hold already went through, so a problem here must not look like a failed payment. The window still ends.
+    if (pod) await closeOnceFull(pod).catch((e) => console.error("early close failed", s.pod_id, e));
     // An order on its own has nobody to wait for. If this fails, the pod's schedule still closes it.
     if (pod?.kind === "alone")
       await closer?.closeNow({ ...keyOf(pod), force: true }).catch((e) => console.error("close failed", s.pod_id, e));

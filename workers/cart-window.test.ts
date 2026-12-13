@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { outcome } from "../apps/web/src/components/Notices.tsx";
 import { createService, type Service } from "../netlify/server/service.ts";
 import { createAdapters, loadConfig, type Adapters, type CloseInput } from "../packages/adapters/src/index.ts";
@@ -11,6 +11,7 @@ let s: Service;
 let minutes: number;
 let scheduled: { pod_id: string; at: Date }[];
 
+afterEach(() => void vi.useRealTimers());
 beforeEach(async () => {
   a = await createAdapters(loadConfig({ CART_WINDOW_MINUTES: "120" }));
   minutes = 0;
@@ -149,4 +150,32 @@ it("never moves a neighbor's cart: another time is another cart", async () => {
   const same = await s.schedule("n3", "2026-12-14T18:30");
   expect(same.pod.pod_id).toBe(pod.pod_id);
   expect(await a.store.getPod(HASH, pod.pod_id)).toEqual({ ...before, total_cents: 1200 });
+});
+
+it("for a demo, closes 10 seconds after reaching $35, but not a cart planned for later", async () => {
+  for (const [u, cents] of [
+    ["n1", 500],
+    ["n2", 3100],
+    ["n3", 4000],
+  ] as const)
+    await neighbor(u, cents);
+  a.cfg.CART_CLOSE_AFTER_MINIMUM_SECONDS = 10;
+  vi.useFakeTimers({ toFake: ["setTimeout", "Date"], now: Date.now() });
+  const closed: CloseInput[] = [];
+  s = createService(a, { schedule: async () => {}, closeNow: async (i) => void closed.push(i) });
+  const { pod } = await start("n1");
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(closed).toHaveLength(0);
+
+  expect(await join("n2")).toMatchObject({ pod: { status: "OPEN", total_cents: 3600 }, closes_in_s: 10 });
+  await vi.advanceTimersByTimeAsync(9_000);
+  expect(closed).toHaveLength(0);
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(closed).toEqual([{ building_hash: HASH, pod_id: pod.pod_id, force: false }]);
+  expect((await close(pod.pod_id)).at(-1)).toBe("release:done");
+  expect((await s.order("n1", pod.pod_id)).pod.status).toBe("CONFIRMED");
+
+  await s.schedule("n3", "2026-12-14T18:30");
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(closed).toHaveLength(1);
 });
