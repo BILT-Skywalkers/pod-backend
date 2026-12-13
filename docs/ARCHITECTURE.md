@@ -24,6 +24,7 @@ The browser talks only to Netlify and to Whop's card form. It never holds a serv
 | Prompt, brand visit | `USER#id` | `PROMPT#id`, `VISIT#id` |
 | Savings entry | `USER#id` | `LEDGER#time` |
 | Properties sharing a name | `PROPERTY#hash(name)` | `LIST` |
+| Buildings with sample carts | `SAMPLES` | `BLDG#building_hash` |
 | Webhook receipt | `EVT#event_id` | `EVT` |
 | Building savings total | `BLDG#building_hash` | `STATS#month` |
 | Product | `CATALOG` | `PRODUCT#id` |
@@ -42,7 +43,7 @@ The browser talks only to Netlify and to Whop's card form. It never holds a serv
 
 ## One order, end to end
 
-1. Sign in with Bilt. The building address is hashed, and that hash decides which pods a member can see.
+1. Sign in with Bilt. The building is hashed, and that hash decides which pods a member can see. On the live site each sign-in instead creates a sample resident with their own building and carts. A random cookie identifies them; only its hash is stored.
 2. Items go into a private cart, by tapping Add or through the prompt bar. Agent-added items wait for review.
 3. The matcher scores open pods in plain code. No AI is involved.
 4. Make a whole creates the share. Whop's form collects the card, and the server calls `POST /payments` with `capture: false`, which places a hold.
@@ -52,7 +53,7 @@ The browser talks only to Netlify and to Whop's card form. It never holds a serv
 
 ## Brands and the prompt bar's agents
 
-**Brands.** The server saves a visit and queues it. `ScrapeWorker` picks up to three product pages (Claude Haiku chooses from the pages the brand lists), opens them in a String browser, and reads name, price, photo, sizes and stock from the page's own structured data. The member watches through String's view-only link. Copies of what was read go to S3 under `pages/`. Adding to the cart uses the saved visit, never a price sent by the browser.
+**Brands.** The server saves a visit and queues it. `ScrapeWorker` asks Claude Haiku to choose from the product pages the brand lists: up to three for a search, or six for a first look at the brand, which other members then share for six hours. It opens them in a String browser, and reads name, price, photo, sizes and stock from the page's own structured data. Each product is saved as soon as it is read, so the member sees items appear one by one. The browser itself is never shown. Copies of what was read go to S3 under `pages/`. Adding to the cart uses the saved visit, never a price sent by the browser.
 
 **Prompt bar.** `PromptWorker` runs four agents. The Planner (Claude Sonnet) splits the message. The Grocer (Haiku, our catalog) and the Brand scout (String browser) work at the same time. The Checker validates the result and puts it in the cart for review. None of them can pay or order.
 

@@ -35,6 +35,8 @@ export const ConfigSchema = z.object({
   /** Bilt's hackathon client only accepts this exact address, so local dev serves the app on port 45454. */
   BILT_REDIRECT_URI: z.string().default("http://localhost:45454/callback"),
   /** Separate from BILT_MODE so sign-in and checkout can be switched on one at a time. */
+  /** "on" puts sample neighbors' carts in a real Bilt building that has none, so there is something to join. */
+  SAMPLE_NEIGHBORS: z.enum(["on", "off"]).default("off"),
   BILT_CHECKOUT_MODE: mode,
   BILT_CHECKOUT_BASE_URL: z.string().default("https://staging.partnerapi.biltrewards.com/partner/checkout/v1"),
   BILT_CHECKOUT_TOKEN_URL: z

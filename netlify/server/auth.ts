@@ -7,11 +7,21 @@ import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from
 import type { Context, Hono } from "hono";
 import { z } from "zod";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { ConflictError, NoHomeError, type Adapters, type Lease } from "../../packages/adapters/src/index.ts";
-import { DEMO_USER_ID, matchProperty, type Member } from "../../packages/core/src/index.ts";
+import {
+  ConflictError,
+  NoHomeError,
+  type Adapters,
+  type Lease,
+  type PodCloser,
+} from "../../packages/adapters/src/index.ts";
+import { openSampleCarts } from "./neighbors.ts";
+import { DEMO_BUILDING, DEMO_USER_ID, matchProperty, type Member } from "../../packages/core/src/index.ts";
 
 const SESSION = "pod_session";
 const FLOW = "pod_bilt_flow";
+/** The public demo's visitors. A random key, and only its hash is the user ID, so an ID alone can't sign anyone in. */
+const GUEST = "pod_guest";
+const GUESTS_PER_DAY = 1_000;
 /** Browser-session cookie: closing the browser locks Pod again. Also expires after UNLOCK_HOURS. */
 const UNLOCK = "pod_unlock";
 const UNLOCK_HOURS = 12;
@@ -98,14 +108,23 @@ function pass(a: Adapters, header: string | null | undefined, name: string) {
   return user && session && Number(exp) > Date.now() ? { user, session } : null;
 }
 
+/** Without Bilt sign-in, the public site gives each visitor their own new account. Local mocks keep one resident. */
+const hasGuests = (a: Adapters) => a.cfg.BILT_MODE !== "live" && a.cfg.DATA_MODE === "live";
+const guestId = (key: string) => `guest-${createHash("sha256").update(key).digest("hex").slice(0, 24)}`;
+
 /**
  * The caller and whether Pod is locked for them. Locked: signed in with Bilt and has a passcode, but hasn't entered
- * it in this browser session. Mock mode is always the sample resident, never locked, and ignores leftover cookies.
+ * it in this browser session. Without Bilt sign-in nobody is locked, and leftover Bilt cookies are ignored.
  */
 export async function whoIs(
   a: Adapters,
   header: string | null | undefined,
 ): Promise<{ user: string; locked: boolean; member: Member | null }> {
+  if (hasGuests(a)) {
+    const key = cookieOf(header, GUEST);
+    const member = key ? await a.store.getMember(guestId(key)) : null;
+    return { user: member?.user_id ?? "", locked: false, member };
+  }
   if (a.cfg.BILT_MODE !== "live") return { user: DEMO_USER_ID, locked: false, member: null };
   const signedIn = pass(a, header, SESSION);
   const m = signedIn && (await a.store.getMember(signedIn.user));
@@ -118,7 +137,7 @@ export async function whoIs(
 
 const secure = (c: Context) => (c.req.header("x-forwarded-proto") ?? new URL(c.req.url).protocol).startsWith("https");
 
-export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters }>) {
+export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters; closer: PodCloser }>) {
   const setUnlock = (c: Context, a: Adapters, user: string, session: string) =>
     setCookie(
       c,
@@ -134,6 +153,7 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters }>)
   const signOut = (c: Context) => {
     deleteCookie(c, SESSION, { path: "/" });
     deleteCookie(c, UNLOCK, { path: "/" });
+    deleteCookie(c, GUEST, { path: "/" });
   };
 
   app.get("/api/auth/me", async (c) => {
@@ -204,7 +224,37 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters }>)
 
   /** "Continue" on the sign-in screen lands here. Mock mode skips straight to the demo building. */
   app.get("/api/auth/bilt/start", async (c) => {
-    const { a } = await deps();
+    const { a, closer } = await deps();
+    if (hasGuests(a)) {
+      if (!(await a.store.takeQuota(`guests#${new Date().toISOString().slice(0, 10)}`, GUESTS_PER_DAY)))
+        return c.redirect("/sign-in?error=busy");
+      // Every sign-in starts over, as someone using Pod for the first time.
+      const key = b64url(randomBytes(24));
+      const user_id = guestId(key);
+      const me: Member = {
+        user_id,
+        name: "Demo Member",
+        unit: "Apt 12F",
+        building_hash: `bldg_${user_id}`,
+        building_name: DEMO_BUILDING.name,
+        dropoff: "Package room, lobby",
+        accepted_slots: ALL_SLOTS,
+        preferred_slot: "evening",
+        card: null,
+        demo: true,
+      };
+      await a.store.putMember(me);
+      await openSampleCarts(a, closer, me);
+      setCookie(c, GUEST, key, {
+        httpOnly: true,
+        sameSite: "Lax",
+        secure: secure(c),
+        path: "/",
+        maxAge: SESSION_DAYS * 86_400,
+      });
+      c.header("Cache-Control", "no-store");
+      return c.redirect("/sign-in/finding");
+    }
     if (a.bilt.mode === "mock") return c.redirect("/sign-in/finding");
     const verifier = b64url(randomBytes(32));
     const state = b64url(randomBytes(16));
@@ -230,7 +280,7 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters }>)
 
   /** Bilt sends the member back here (in local dev through Vite's /callback on port 45454). */
   app.get("/api/auth/bilt/callback", async (c) => {
-    const { a } = await deps();
+    const { a, closer } = await deps();
     const fail = (why: string) => {
       deleteCookie(c, FLOW, { path: "/" });
       return c.redirect(`/sign-in?error=${why}`);
@@ -278,7 +328,7 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters }>)
     if (!building_hash) return fail("which_building");
     const session = newId(); // signing in again ends older sessions
     const name = who.name ?? ([who.given_name, who.family_name].filter(Boolean).join(" ") || "Bilt member");
-    await a.store.putMember({
+    const me: Member = {
       user_id,
       name,
       unit: lease.unit,
@@ -291,7 +341,9 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters }>)
       ...((who.email ?? old?.email) && { email: who.email ?? old?.email }),
       session_id: session,
       demo: false,
-    });
+    };
+    await a.store.putMember(me);
+    await openSampleCarts(a, closer, me).catch((e) => console.error("sample carts failed:", (e as Error).message));
 
     deleteCookie(c, FLOW, { path: "/" });
     setUnlock(c, a, user_id, session);

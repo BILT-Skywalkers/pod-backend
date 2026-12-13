@@ -114,6 +114,8 @@ export class MemoryStore implements Store {
   async unclaimEvent(id: string) {
     this.events.delete(id);
   }
+  /** Nothing to remember: a restart resets this store. */
+  async addSampleBuilding() {}
   async getProperties(name_ref: string) {
     return c(this.properties.get(name_ref) ?? { known: [], version: 0 });
   }

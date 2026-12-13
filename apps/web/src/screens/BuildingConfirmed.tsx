@@ -38,6 +38,7 @@ export function BuildingConfirmed() {
       </div>
       <div className="sub" style={{ marginTop: 10, fontSize: 13 }}>
         You'll see carts from this building only. Moved? It updates when your lease does.
+        {home.sample_neighbors && " The neighbors' carts are demo data."}
       </div>
 
       <h2 className="section-label permission-heading" style={{ marginTop: 26 }}>

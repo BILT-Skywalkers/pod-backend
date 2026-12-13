@@ -85,6 +85,7 @@ export function Savings() {
       <h2 className="section-label" style={{ margin: "16px 0 0" }}>
         Recent
       </h2>
+      {!s.recent.length && <p className="sub">Your first shared cart will show up here.</p>}
       {s.recent.map((r) => (
         <div key={r.at} className="recent-row">
           <div className="recent-row__icon">

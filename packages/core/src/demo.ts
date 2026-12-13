@@ -26,7 +26,12 @@ const price = (id: string) => {
   if (!p) throw new Error(`seed product missing: ${id}`);
   return p;
 };
+export interface BuildingRef {
+  hash: string;
+  name: string;
+}
 const pod = (
+  b: BuildingRef,
   p: Pick<
     Pod,
     | "pod_id"
@@ -41,8 +46,10 @@ const pod = (
   >,
 ): Pod => ({
   ...p,
-  building_hash: DEMO_BUILDING.hash,
-  building_name: DEMO_BUILDING.name,
+  // Pod IDs are unique across buildings.
+  pod_id: b.hash === DEMO_BUILDING.hash ? p.pod_id : `${p.pod_id}_${b.hash.slice(-8)}`,
+  building_hash: b.hash,
+  building_name: b.name,
   store: STORE,
   total_cents: 0,
   minimum_cents: DEFAULT_FEES.small_order_minimum_cents,
@@ -97,8 +104,23 @@ const led = (
   demo: true,
 });
 
-export function demoData() {
-  const tonight = pod({
+const nyDay = (d: Date) => d.toLocaleDateString("en-US", { timeZone: "America/New_York" });
+/** Moves a sample cart to the next day (or week) it can still be joined, so a later visitor has carts too. */
+function moveUp(p: Pod, at: Date, days: number) {
+  let by = 0;
+  while (Date.parse(p.closes_at) + by * 86_400_000 - at.getTime() < 30 * 60_000) by += days;
+  if (!by) return;
+  const move = (iso: string) => new Date(Date.parse(iso) + by * 86_400_000).toISOString();
+  p.window_start = move(p.window_start);
+  p.window_end = move(p.window_end);
+  p.closes_at = move(p.closes_at);
+  if (p.slot === "evening" && nyDay(new Date(p.closes_at)) !== nyDay(at))
+    p.label = p.window_label = p.label.replace("Tonight", "Tomorrow");
+}
+
+/** Sample neighbors' open carts, for the demo building or another one. */
+export function neighborCarts(b: BuildingRef = DEMO_BUILDING, at = new Date(DEMO_NOW)) {
+  const tonight = pod(b, {
     pod_id: "pod_42",
     label: "Tonight, 8 to 9 PM",
     window_label: "Tonight, 8 to 9 PM",
@@ -109,7 +131,7 @@ export function demoData() {
     created_at: "2026-12-12T11:00:00-05:00",
     free_delivery_at_cents: 7500,
   });
-  const sunday = pod({
+  const sunday = pod(b, {
     pod_id: "pod_43",
     label: "Sunday restock",
     window_label: "Sun 10 AM to 12 PM",
@@ -121,7 +143,7 @@ export function demoData() {
     free_delivery_at_cents: 7500,
   });
   // Open in the building, but outside the demo member's accepted windows, so it counts without being offered.
-  const early = pod({
+  const early = pod(b, {
     pod_id: "pod_44",
     label: "Monday early bird",
     window_label: "Mon 6 to 7 AM",
@@ -187,9 +209,16 @@ export function demoData() {
   trueUp(1, 1800);
   trueUp(3, 6420);
   const pods = [tonight, sunday, early];
+  moveUp(tonight, at, 1);
+  moveUp(sunday, at, 7);
+  moveUp(early, at, 7);
   for (const p of pods)
     p.total_cents = shares.filter((s) => s.pod_id === p.pod_id).reduce((a, s) => a + s.subtotal_cents, 0);
+  return { pods, shares };
+}
 
+export function demoData() {
+  const { pods, shares } = neighborCarts();
   const members = [
     member(DEMO_USER_ID, "Demo Member", "Apt 12F", { brand: "visa", last4: "4417" }),
     ...["n1", "n2", "n3", "n4", "n5"].map((n, i) =>

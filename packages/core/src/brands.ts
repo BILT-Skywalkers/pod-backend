@@ -38,6 +38,9 @@ export type BrandId = (typeof BRANDS)[number]["id"];
 export const BrandIdSchema = z.enum(["buck-mason", "bellroy"]);
 export const brand = (id: BrandId) => BRANDS.find((b) => b.id === id)!;
 
+/** Where the last first look at a brand is kept, so the next member who opens it sees items at once. */
+export const shelf = (store: BrandId) => ({ user_id: "shelf", visit_id: store });
+
 export interface BrandOption {
   id: string;
   label: string;

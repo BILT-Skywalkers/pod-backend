@@ -3,7 +3,6 @@ import { api, type Prompt } from "../lib/api.ts";
 import { usePrompt } from "../lib/live.ts";
 import { Link } from "react-router-dom";
 import { ChevronRight } from "./Icon.tsx";
-import { LiveView } from "./LiveView.tsx";
 import { PodLogo } from "./PodLogo.tsx";
 
 const AGENT: Record<Prompt["agents"][number]["id"], string> = {
@@ -71,7 +70,6 @@ export function PromptBar({ onDone }: { onDone: () => void }) {
           ))}
         </ol>
       )}
-      {p?.watch_url && <LiveView url={p.watch_url} name="the brand's site" />}
       <div aria-live="polite">
         {((busy && !p?.agents.length) || said || problem) && (
           <p className={`prompt__note ${problem || p?.stage === "failed" ? "is-problem" : ""}`}>

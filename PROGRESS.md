@@ -15,18 +15,26 @@
 - **Phase 7, prompt bar (Dec 12):** "taco night for 4" goes through SQS to a Lambda, where Claude plans and matches it to the catalog in about 6 seconds. Items land in the cart for review. Limits: 40 prompts an hour per member, 300 a day in all.
 - **Closing on its own (Dec 12):** with a sandbox hold placed on the live site, AWS fired the workflow about 40 seconds after the deadline; the card was charged and the order confirmed in 12 more.
 - **Live totals:** `/ws` sends cart totals and the member's own prompt progress, nothing else. Screens fall back to polling.
-- **Brands, live (Dec 12):** Buck Mason and Bellroy. Say what you want or paste a product link, watch Pod open the real page, pick a size or color, add it to your one cart. Replaced the store price comparison.
+- **Brands, live (Dec 12):** Buck Mason and Bellroy. Say what you want or paste a product link, see the items, pick a size or color, add it to your one cart. Replaced the store price comparison.
 - **Prompt bar is four agents (Dec 12):** Planner, Grocer, Brand scout, Checker, shown working. One message can mix groceries and brand items.
 - **New frontend (Dec 12):** the `pod-frontend` design now runs on the real API: sign-in, Shop, Cart, Make a whole, order, Orders, Savings and Brands. Every product has a photo. Screens use real paths (`/shop`, `/cart/whole`, `/orders/:pod_id`).
 - **Shops tab and Brands redesign (Dec 12):** the tab bar has five tabs, with Shops between Home and Brands, as on the design canvas. Shops lists six sample local partners by category, each with a storefront, resident prices and a building drop time. Brands has a link button, category chips, live brands under "Shop live", and sample deals under "Least you need to spend". Buck Mason and Bellroy are cards marked Live. The link button opens "Add a link": paste a Buck Mason or Bellroy product link and Pod opens it in the live browser.
 
 - **Brands tab matches design 6 (Dec 12):** deals first with brand images and hearts (saved on the device), then the live brands. The deals are samples, and one line under them says so. Logos come from Wikimedia Commons; the Sephora and Uniqlo banners are cropped from the design. They are those companies' trademarks, so get permission before using this beyond the hackathon.
 
+- **The member's real Bilt building, with carts to join (Dec 12):** `npm run dev:demo` runs everything live on the laptop. The first Bilt sign-in in a building puts sample neighbors' carts there (`SAMPLE_NEIGHBORS=on`), marked as demo data. The seed resets them too. Video script: `docs/DEMO_SCRIPT.md`.
+- **Wallet search fixed (Dec 12):** the prompt bar's own example failed because Bellroy calls its wallet "Slim Sleeve". The ranking step now also sees the product page's name.
+
+- **Every visitor to the live site is new (Dec 12):** signing in there creates a separate account with an empty cart, $0 saved and its own sample neighbors' carts. Before, everyone shared one sample account whose cart started with four items. Carts are dated from the moment of sign-in, so there is always one to join. Local mocks (`npm run dev`) keep the one resident from `docs/screens.png`.
+- **Brands show items, not the browser (Dec 12):** opening a brand shows "Getting items…" and then items as they are read, about 5 s to the first. The first look is shared for six hours. String still does the reading, but nothing in the app shows its live view now, so show it to the String judges from String's own dashboard or the video's narration.
+- **Brand storefronts (Dec 12):** Buck Mason and Bellroy open with their own banner, a search box, a two-column product grid and a sheet to pick a size or color. The six sample deals link to those companies' sites.
+- **Agents checked (Dec 12):** six different requests run against real Claude and String, all handled correctly. A mixed grocery and brand request takes about 10 s.
+
 ## Before a demo
 0. Turn off Netlify's badge once: Project configuration > General > Powered by Netlify badge. On a phone it covers half of the bottom buttons.
 1. `DATA_MODE=live npm run seed` resets the carts and restarts the demo clock at 5:00 PM. "Tonight" closes two hours later, for real: the workflow runs by itself.
-2. `npm run smoke` checks the live site without changing anything, and wakes the server (it sleeps after 5 idle minutes).
-3. `npm run close -- pod_42` closes Tonight now instead of waiting. Add `--order-fails` to show everyone being refunded.
+2. `npm run smoke` checks the live site as a new visitor, and wakes the server (it sleeps after 5 idle minutes).
+3. `npm run close -- <address of your order page>` closes your cart now instead of waiting. Add `--order-fails` to show everyone being refunded.
 
 - **Sign in with Bilt (Dec 12):** `BILT_MODE=live` runs OAuth with PKCE against Bilt's hackathon client, reads the lease with `list_my_leases` (falling back to `get_all_units`), and hashes the building with `BUILDING_HASH_PEPPER`. Pod keeps no Bilt tokens; a signed, HttpOnly `pod_session` cookie (5 days) names the member. Checked with a real Bilt account: lease "Interfaces 1 Test Property", unit 100-A.
 
@@ -39,8 +47,8 @@
 - **Passcode for returning members (Dec 12):** after Bilt sign-in a member sets a 6-digit Pod passcode (stored as an scrypt hash). While the 5-day Bilt session lasts, opening Pod asks only for the passcode; the server enforces it (`locked` on every API call until `POST /api/auth/unlock`, per browser session, 12 h max). Five wrong tries sign out and clear it; Bilt sign-in sets a new one. Signing out, locking out or signing in again ends every older cookie. Any screen that gets `signed_out` goes to sign-in, and `locked` goes to the passcode screen.
 
 ## Known gaps
-- **Demo-only screens, labeled in the app:** in mock mode the passcode isn't checked, the building deals under Brands are samples, and the partner shops under Shops are samples. Partner picks stay on the device: Bilt Checkout takes one store, so they can't join the building cart yet. With `BILT_MODE=mock` (the default, and the deployed site) everyone is still the sample resident.
-- **Live Bilt sign-in is local-only:** Bilt's hackathon client returns only to `http://localhost:45454/callback`, so it runs under `npm run dev`, not on Netlify. A member signed in with Bilt lands in their real building, which starts with no open carts (the seeded carts belong to Riverside Lofts).
+- **Demo-only screens, labeled in the app:** in mock mode the passcode isn't checked, the building deals under Brands are samples, and the partner shops under Shops are samples. Partner picks stay on the device: Bilt Checkout takes one store, so they can't join the building cart yet. With `BILT_MODE=mock`, local mocks have one sample resident and the live site makes a new one per sign-in.
+- **Live Bilt sign-in is local-only:** Bilt's hackathon client returns only to `http://localhost:45454/callback`, so it runs under `npm run dev`, not on Netlify. Bilt refuses the live site's address (checked Dec 12: "Invalid parameter: redirect_uri"), so ask Bilt to allow `https://pod-building-carts.netlify.app/api/auth/bilt/callback` on the `hackathon-connector` client.
 - **Grocery prices are demo prices.** Brand prices are real, read from the brand's page when the member asked.
 - **Pod can't order brand items.** They stay in the cart with a link to buy on the brand's site, and are never part of the card hold.
 - Two holds can't be placed for one share, but if a request to Whop fails twice with no answer, a stray hold could exist. The webhook should void any hold with no matching share.

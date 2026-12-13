@@ -159,25 +159,21 @@ export interface PromptJob {
   stage: "queued" | "planning" | "finding" | "checking" | "done" | "failed";
   /** The agents that worked on this, in the order they started. */
   agents: AgentStep[];
-  /** Live view of the brand scout's browser, while it's open. */
-  watch_url: string | null;
   added: string[];
   already: string[];
   missing: string[];
   note: string | null;
 }
-/** One look at a brand's own pages, in a browser the member can watch. */
+/** One look at a brand's own pages. Products appear one by one while it reads. */
 export interface BrandVisit {
   visit_id: string;
   user_id: string;
   store: BrandId;
-  /** What they asked for, or null when they pasted a product link. */
+  /** What they asked for. Null with no url either means they're just browsing the brand. */
   query: string | null;
   url: string | null;
   started_at: string;
   stage: "queued" | "choosing" | "reading" | "done" | "failed";
-  /** Live view of the browser while it works. View only. */
-  watch_url: string | null;
   products: BrandProduct[];
   note: string | null;
   demo: boolean;

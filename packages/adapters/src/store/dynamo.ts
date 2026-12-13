@@ -10,6 +10,7 @@ import {
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import type {
+  BuildingRef,
   BrandVisit,
   BuildingStats,
   CartLine,
@@ -39,6 +40,7 @@ const key = {
   quota: (name: string) => ({ PK: `QUOTA#${name}`, SK: "QUOTA" }),
   order: (id: string) => ({ PK: `ORDER#${id}`, SK: "META" }),
   properties: (name_ref: string) => ({ PK: `PROPERTY#${name_ref}`, SK: "LIST" }),
+  sample: (hash: string) => ({ PK: "SAMPLES", SK: `BLDG#${hash}` }),
   clock: { PK: "META", SK: "CLOCK" },
 };
 const strip = <T>(i: Item | undefined): T | null => {
@@ -363,6 +365,26 @@ export class DynamoStore implements Store {
         pending = r.UnprocessedItems?.[this.table] as Item[] | undefined;
       }
     }
+  }
+  addSampleBuilding = (b: BuildingRef) => this.put({ ...key.sample(b.hash), ...b });
+  sampleBuildings = () => this.query<BuildingRef>("SAMPLES", "BLDG#");
+  /** Back to the starting carts. Also empties the cart and savings of members who had joined one there. */
+  async resetBuilding(hash: string, d: Pick<DemoData, "pods" | "shares">) {
+    const pods = await this.rawQuery(`BLDG#${hash}`, "POD#");
+    const shares = (await Promise.all(pods.map((p) => this.rawQuery(`POD#${p.pod_id}`, "SHARE#")))).flat();
+    const users = [...new Set(shares.filter((s) => !s.demo).map((s) => s.user_id as string))];
+    const rest = await Promise.all([
+      ...pods.map((p) => this.rawQuery(`ORDER#${p.pod_id}`, "META")),
+      ...users.flatMap((u) => [this.rawQuery(`USER#${u}`, "CART#"), this.rawQuery(`USER#${u}`, "LEDGER#")]),
+    ]);
+    await this.batch(
+      [...pods, ...shares, ...rest.flat()].map(({ PK, SK }) => ({ DeleteRequest: { Key: { PK, SK } } })),
+    );
+    await this.batch(
+      [...d.pods.map(podItem), ...d.shares.map((s) => ({ ...key.share(s), ...s }))].map((Item) => ({
+        PutRequest: { Item },
+      })),
+    );
   }
   async seed(d: DemoData, offset_ms: number) {
     // Every cart in the demo building goes, including ones opened while demoing.

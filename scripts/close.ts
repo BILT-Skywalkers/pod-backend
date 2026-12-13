@@ -1,17 +1,22 @@
-/** Closes a building cart now instead of at its deadline. Usage: npm run close -- pod_42 [--order-fails] */
+/**
+ * Closes a building cart now instead of at its deadline. Usage: npm run close -- pod_42 [--order-fails]
+ * In a real building, pass the cart's ID or the whole address of its order page.
+ */
 import { closerFromConfig, dynamoFromConfig, loadConfig } from "@pod/adapters";
 import { DEMO_BUILDING } from "@pod/core";
-const [pod_id = "pod_42", flag] = process.argv.slice(2);
+const [cart = "pod_42", flag] = process.argv.slice(2);
+const pod_id = cart.split(/[?#]/)[0]!.split("/").at(-1)!;
 const cfg = loadConfig({ ...process.env, DATA_MODE: "live" });
 const closer = closerFromConfig(cfg);
 if (!closer) throw new Error("Set POD_STATE_MACHINE_ARN and SCHEDULER_ROLE_ARN in .env first");
 const store = dynamoFromConfig(cfg);
-const look = () => store.getPod(DEMO_BUILDING.hash, pod_id);
+const building_hash = (await store.listShares(pod_id))[0]?.building_hash ?? DEMO_BUILDING.hash;
+const look = () => store.getPod(building_hash, pod_id);
 let pod = await look();
 if (pod?.status !== "OPEN")
   throw new Error(pod ? `${pod_id} is already ${pod.status}. Reseed first.` : `No cart ${pod_id}`);
 await closer.closeNow({
-  building_hash: DEMO_BUILDING.hash,
+  building_hash,
   pod_id,
   force: true,
   ...(flag === "--order-fails" && { drill: "order_fails" as const }),
