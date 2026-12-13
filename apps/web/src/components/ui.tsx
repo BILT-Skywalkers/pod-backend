@@ -4,7 +4,7 @@
  */
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { ChevronLeft, ChevronRight, TabBrands, TabHome, TabOrders, TabSavings } from "./Icon.tsx";
+import { ChevronLeft, ChevronRight, TabBrands, TabHome, TabOrders, TabSavings, TabShops } from "./Icon.tsx";
 import { PodLogo } from "./PodLogo.tsx";
 
 /* ---------- Buttons ---------- */
@@ -235,6 +235,7 @@ export function Chip({ active, onClick, children }: { active: boolean; onClick: 
 /* ---------- Tab bar ---------- */
 const TABS = [
   { to: "/shop", label: "Home", Icon: TabHome },
+  { to: "/shops", label: "Shops", Icon: TabShops },
   { to: "/brands", label: "Brands", Icon: TabBrands },
   { to: "/savings", label: "Savings", Icon: TabSavings },
   { to: "/orders", label: "Orders", Icon: TabOrders },

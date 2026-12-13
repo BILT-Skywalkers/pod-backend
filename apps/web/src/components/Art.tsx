@@ -18,7 +18,8 @@ export type ArtKey =
   | "sneaker"
   | "knit"
   | "wave"
-  | "ticket";
+  | "ticket"
+  | "wallet";
 
 const S = { stroke: "#111", strokeWidth: 1.6 } as const;
 
@@ -104,6 +105,13 @@ const ART: Record<ArtKey, ReactNode> = {
     <>
       <circle cx="27" cy="14" r="5" fill="#FFB547" {...S} />
       <path d="M5 26c4-4 7-4 10 0s6 4 10 0 7-4 10 0v7H5z" fill="#3FA7D6" {...S} strokeLinejoin="round" />
+    </>
+  ),
+  wallet: (
+    <>
+      <rect x="7" y="12" width="26" height="18" rx="3" fill="#B8774A" {...S} />
+      <path d="M7 17h26" {...S} fill="none" />
+      <rect x="24" y="19" width="9" height="6" rx="1.5" fill="#E9C9A6" {...S} />
     </>
   ),
   ticket: (

@@ -274,27 +274,6 @@ a.promo-dark {
     animation: none;
   }
 }
-.live-brands {
-  padding: 10px 16px 0;
-  display: grid;
-  gap: 10px;
-}
-.live-brand {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 2px 12px;
-  padding: 16px;
-  background: var(--pod-paper);
-  text-decoration: none;
-}
-.live-brand__name {
-  font-size: 17px;
-  font-weight: 600;
-}
-.live-brand svg {
-  grid-area: 1 / 2 / 3 / 3;
-}
 .brand-lead {
   margin: 10px 0 14px;
   font-size: 15px;
