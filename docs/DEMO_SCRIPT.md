@@ -16,7 +16,7 @@ Record on the laptop, where Pod signs in with a real Bilt account and shows the 
 5. Set a Pod passcode in Rhea's window and stop at Home. Leave yours on **Welcome home**.
 6. Have both test cards ready to paste. Once Rhea's order is in, you have 15 minutes to join. Your order takes the cart past $35, and it closes one minute later.
 
-**Another take:** run step 1 again, reload both windows, and empty any items left in either cart. You stay signed in.
+**Another take:** run step 1 again, reload both windows, and empty any items left in either cart. You stay signed in. To start from sign-in again, tap your address at the top of Home, then **Sign out**, in both windows.
 
 ## The script
 

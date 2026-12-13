@@ -7,7 +7,7 @@ import { PodLogo } from "../components/PodLogo.tsx";
 import { Photo, tint } from "../components/Product.tsx";
 import { AiShopper } from "../components/PromptBar.tsx";
 import { Loading, Notice } from "../components/Status.tsx";
-import { Screen, TabBar } from "../components/ui.tsx";
+import { Button, Screen, TabBar } from "../components/ui.tsx";
 import { api, type Cart, type Home, type Product } from "../lib/api.ts";
 import { usd } from "../lib/format.ts";
 import { useApi } from "../lib/useApi.ts";
@@ -98,6 +98,19 @@ export function Shop() {
       </div>
     );
   };
+  const signOut = () =>
+    api("/auth/logout", "POST").then(
+      () => {
+        // Nothing this person saved in the browser carries over to the next one.
+        localStorage.clear();
+        sessionStorage.clear();
+        window.location.replace("/sign-in");
+      },
+      (e: Error) => {
+        setAddress(false);
+        setProblem(e.message);
+      },
+    );
   /** Shows the whole store, or goes back from a search. */
   const seeAll = () => {
     setAll(!searching);
@@ -129,7 +142,15 @@ export function Shop() {
           )}
           <TabBar />
           {address && (
-            <InfoSheet title="Your address" onClose={() => setAddress(false)}>
+            <InfoSheet
+              title="Your address"
+              onClose={() => setAddress(false)}
+              action={
+                <Button variant="outline" onClick={() => void signOut()}>
+                  Sign out
+                </Button>
+              }
+            >
               <p>
                 {home.building}, {home.unit}.{" "}
                 {home.demo_account ? "This is the sample building." : "It comes from your Bilt lease."} Pod only shows

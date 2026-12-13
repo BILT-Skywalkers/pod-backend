@@ -34,7 +34,8 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
   const data = await r.json().catch(() => null);
   // Signed out or locked anywhere in the app: go to the way back in, instead of a dead "Try again".
   const code = data?.error?.code;
-  if (r.status === 401 && !shown.path.startsWith("/sign-in")) {
+  const signingIn = shown.path.startsWith("/sign-in") && shown.path !== "/sign-in/building";
+  if (r.status === 401 && !signingIn) {
     if (code === "signed_out") location.replace("/sign-in?error=signed_out");
     if (code === "locked") location.replace("/sign-in/unlock");
   }
