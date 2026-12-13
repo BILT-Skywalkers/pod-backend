@@ -34,6 +34,20 @@ The Grocer and the Brand scout work at the same time. None of the agents can pay
 - The neighbors' carts, the building deals on the Brands tab, and the partners on the Shops tab. Each brand deal links to that company's own site.
 - Pod can't order brand items. They stay in your cart with a link to buy them on the brand's site.
 
+### Limitations
+
+These depend on what Bilt offers today (checked December 2026):
+
+- **No holds.** Bilt Checkout charges as soon as someone pays. Whop can hold a card until the cart closes, so Whop is how members pay in Pod.
+- **Refunds aren't enabled for our Bilt Checkout client** (`403 PARTNER_OPERATION_NOT_ENABLED`). Pay with Bilt is built and takes payments on Bilt's staging site, but it stays off on the live site: if a cart didn't fill, Pod couldn't return the money.
+- **Line items take fixed fields only.** Bilt Checkout accepts an ID, title, type, quantity, unit price, amount and currency, and rejects anything extra. An item can't say which neighbor or bag it belongs to, so Pod keeps the packing list itself.
+- **Nothing can be added to rent.** We found no way for an app to put a charge on a member's rent.
+- **Sign-in returns to `localhost` only.** Bilt hasn't allowed our live address yet, so the live site uses sample residents.
+
+### What's next
+
+**Pay with your rent.** A member would reserve their share now and pay it with their next rent payment. It would be opt-in: Pod never looks at rent or payment history today, and would ask before checking. This needs Bilt to support adding a charge to rent.
+
 Grocery photos come from the [Amazon Reviews 2023](https://amazon-reviews-2023.github.io) research dataset and [TheMealDB](https://www.themealdb.com). Brand logos and photos come from the brands' own sites and Wikimedia Commons. All belong to their owners and are here for the demo only.
 
 ## Run it

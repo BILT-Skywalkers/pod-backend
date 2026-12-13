@@ -32,7 +32,7 @@ Record on the laptop, where Pod signs in with a real Bilt account and shows the 
 | **1:50** | Back to Home. In the prompt bar: `Taco night for 4 and a slim wallet`. *Cut the wait, about 10 seconds, but keep the four agents on screen.* | "I can also just say what I need. Four Claude agents split the work. One plans, one matches groceries, one goes to a real brand's site, and one checks everything." |
 | **2:15** | Tap **Review in cart**. Show the **Tap to keep** marks. | "Nothing gets bought for me. It all waits here until I say yes." |
 | **2:25** | **Brands** tab. Scroll to **Shop now**, open **Buck Mason**. Items appear one by one. Tap one, pick a size, tap **Add to cart**. *Cut the wait, about 5 seconds to the first item.* | "I can shop brands too. Behind this page, a String browser is reading Buck Mason's own site, so these are today's prices and sizes, and they go in the same cart. The deals above are samples of where this goes next: a building reaching a brand's free shipping together." |
-| **2:45** | Back to Home. | "Pod runs on Netlify Server, with AWS closing every cart, Claude doing the planning, String reading the brands, and Whop holding the money. Your neighbors already live here. Now their groceries can come together. That's Pod." |
+| **2:45** | Back to Home. | "Pod runs on Netlify Server, with AWS closing every cart, Claude doing the planning, String reading the brands, and Whop holding the money. Next, with Bilt, you could pay your share with your rent. Your neighbors already live here. Now their groceries can come together. That's Pod." |
 
 **Test card:** `4242 4242 4242 4242`, any future date, any 3-digit code, any email.
 
@@ -48,3 +48,4 @@ Record on the laptop, where Pod signs in with a real Bilt account and shows the 
 - That Pod places a real order with a store.
 - That the brand deals are real, or that those brands are partners.
 - That payments are live. They're in Whop's sandbox.
+- That you can pay with rent today. It's an idea that needs Bilt.
