@@ -100,7 +100,7 @@ export function MakeAWhole() {
             )}
           </div>
           <div className="best-match__pay">
-            <span className="muted">You pay</span>
+            <span className="muted">You pay{b.you_tax_cents > 0 ? `, incl. ${usd(b.you_tax_cents)} tax` : ""}</span>
             <span>
               <strong>{usd(b.you_pay_cents)}</strong> <s className="muted">{usd(m.alone.total_cents)}</s>
             </span>

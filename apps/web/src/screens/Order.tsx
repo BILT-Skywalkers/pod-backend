@@ -142,6 +142,9 @@ export function Order() {
             {card}
           </DetailRow>
         )}
+        {live && !waiting && share.tax_cents > 0 && (
+          <DetailRow label="Sales tax (included)">{usd(share.tax_cents)}</DetailRow>
+        )}
         {live && !waiting && share.saved_cents > 0 && (
           <DetailRow label="You saved">
             <span style={{ color: "#14804A", fontWeight: 600 }}>{usd(share.saved_cents)}</span>

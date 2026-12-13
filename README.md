@@ -15,7 +15,8 @@ Built for eeg/hack.
 - **Closing a cart.** An AWS Step Functions workflow locks the cart at its deadline, charges every hold, places one order and confirms. If the order fails twice, everyone gets their money back.
 - **Ask for anything.** "Taco night for 4 and a slim wallet" goes to four agents (below). Everything they add waits in the cart for you to keep.
 - **Brands.** Buck Mason and Bellroy each have a storefront with items, prices, sizes and stock read from their own sites through a String browser. Items appear as they are read. You can also search, or paste a product link.
-- **Savings and Orders.** What you saved, fee by fee, and where each order is.
+- **Savings and Orders.** What you saved, fee by fee, and each step of an order as it happens.
+- **Sales tax.** Each person pays tax only on their own taxable items, such as household goods and soda, plus that share of their fees. Groceries are exempt.
 
 ### The four agents
 
@@ -36,11 +37,12 @@ The Grocer and the Brand scout work at the same time. None of the agents can pay
 
 ### Limitations
 
-These depend on what Bilt offers today (checked December 2026):
+Most of these depend on what Bilt offers today (checked December 2026):
 
 - **No holds.** Bilt Checkout charges as soon as someone pays. Whop can hold a card until the cart closes, so Whop is how members pay in Pod.
 - **Refunds aren't enabled for our Bilt Checkout client** (`403 PARTNER_OPERATION_NOT_ENABLED`). Pay with Bilt is built and takes payments on Bilt's staging site, but it stays off on the live site: if a cart didn't fill, Pod couldn't return the money.
 - **Line items take fixed fields only.** Bilt Checkout accepts an ID, title, type, quantity, unit price, amount and currency, and rejects anything extra. An item can't say which neighbor or bag it belongs to, so Pod keeps the packing list itself.
+- **Sales tax is an estimate.** It uses New York City's 8.875% for every building, because the lease we tested came without an address.
 - **Nothing can be added to rent.** We found no way for an app to put a charge on a member's rent.
 - **Sign-in returns to `localhost` only.** Bilt hasn't allowed our live address yet, so the live site uses sample residents.
 
