@@ -79,6 +79,8 @@ export async function createAdapters(cfg: Config = loadConfig()) {
       : new MockWhop();
   if (cfg.BILT_MODE === "live" && (!cfg.SESSION_SECRET || !cfg.BUILDING_HASH_PEPPER))
     throw new Error("BILT_MODE=live needs SESSION_SECRET and BUILDING_HASH_PEPPER");
+  if (cfg.BILT_MODE !== "live" && cfg.SAMPLE_RESIDENTS === "on" && !cfg.SESSION_SECRET)
+    throw new Error("SAMPLE_RESIDENTS=on needs SESSION_SECRET");
   const bilt: BiltMember = cfg.BILT_MODE === "live" ? new LiveBiltMember(cfg.BILT_MCP_URL) : new MockBiltMember();
   const llm: LlmClient =
     cfg.LLM_MODE === "live"

@@ -37,6 +37,8 @@ export const ConfigSchema = z.object({
   /** Separate from BILT_MODE so sign-in and checkout can be switched on one at a time. */
   /** "on" puts sample neighbors' carts in a real Bilt building that has none, so there is something to join. */
   SAMPLE_NEIGHBORS: z.enum(["on", "off"]).default("off"),
+  /** "on" (local testing, with BILT_MODE=mock): sign in as one of two sample residents of the same building. */
+  SAMPLE_RESIDENTS: z.enum(["on", "off"]).default("off"),
   BILT_CHECKOUT_MODE: mode,
   /** Delivery ZIP for sales tax when the Bilt lease has no address (the real one had none). */
   POD_DEFAULT_ZIP: z.string().default("11201"),

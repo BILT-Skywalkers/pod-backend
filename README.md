@@ -68,6 +68,7 @@ Needs Node 24 or later. No keys are needed: every integration starts on a mock.
 npm install
 cp .env.example .env
 npm run dev        # open http://localhost:45454 (not 8888)
+npm run dev:two    # no Bilt needed: sign in as User 1 or User 2, sample neighbors in the same building
 npm run dev:demo   # everything live, with your own Bilt sign-in (video script: docs/DEMO_SCRIPT.md)
 npm test
 ```

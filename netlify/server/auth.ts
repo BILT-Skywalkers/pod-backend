@@ -110,6 +110,24 @@ function pass(a: Adapters, header: string | null | undefined, name: string) {
 
 /** Without Bilt sign-in, the public site gives each visitor their own new account. Local mocks keep one resident. */
 const hasGuests = (a: Adapters) => a.cfg.BILT_MODE !== "live" && a.cfg.DATA_MODE === "live";
+/** Two people who can share carts without Bilt: `npm run dev:two`. Unlike guests, they keep their saved card and orders. */
+const hasResidents = (a: Adapters) => a.cfg.BILT_MODE !== "live" && a.cfg.SAMPLE_RESIDENTS === "on";
+const RESIDENT = "pod_resident";
+const RESIDENTS: Record<string, { name: string; unit: string }> = {
+  "1": { name: "Sample User 1", unit: "Apt 12F" },
+  "2": { name: "Sample User 2", unit: "Apt 4B" },
+};
+const RESIDENTS_BUILDING = { hash: "bldg_two_residents", name: DEMO_BUILDING.name };
+const choosePage = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Choose a sample resident</title>
+<style>body{font:17px -apple-system,system-ui,sans-serif;max-width:360px;margin:0 auto;padding:48px 24px;color:#111}
+h1{font-size:30px;margin:0 0 8px}p{color:#666;margin:0 0 28px}
+a{display:block;background:#ffd60a;color:#111;text-decoration:none;font-weight:600;padding:18px;border-radius:12px;margin:0 0 12px}
+small{display:block;font-weight:400;font-size:15px}</style></head><body><h1>Who are you?</h1>
+<p>Both are sample residents of ${RESIDENTS_BUILDING.name}, so they can share carts.</p>
+${Object.entries(RESIDENTS)
+  .map(([n, r]) => `<a href="/api/auth/bilt/start?as=${n}">User ${n}<small>${r.unit}</small></a>`)
+  .join("\n")}</body></html>`;
 const guestId = (key: string) => `guest-${createHash("sha256").update(key).digest("hex").slice(0, 24)}`;
 
 /**
@@ -120,6 +138,11 @@ export async function whoIs(
   a: Adapters,
   header: string | null | undefined,
 ): Promise<{ user: string; locked: boolean; member: Member | null }> {
+  if (hasResidents(a)) {
+    const user = unsign(a.cfg.SESSION_SECRET!, RESIDENT, cookieOf(header, RESIDENT));
+    const member = user ? await a.store.getMember(user) : null;
+    return { user: member?.user_id ?? "", locked: false, member };
+  }
   if (hasGuests(a)) {
     const key = cookieOf(header, GUEST);
     const member = key ? await a.store.getMember(guestId(key)) : null;
@@ -154,6 +177,7 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters; cl
     deleteCookie(c, SESSION, { path: "/" });
     deleteCookie(c, UNLOCK, { path: "/" });
     deleteCookie(c, GUEST, { path: "/" });
+    deleteCookie(c, RESIDENT, { path: "/" });
   };
 
   app.get("/api/auth/me", async (c) => {
@@ -225,6 +249,35 @@ export function authRoutes(app: Hono<any>, deps: () => Promise<{ a: Adapters; cl
   /** "Continue" on the sign-in screen lands here. Mock mode skips straight to the demo building. */
   app.get("/api/auth/bilt/start", async (c) => {
     const { a, closer } = await deps();
+    if (hasResidents(a)) {
+      c.header("Cache-Control", "no-store");
+      const n = c.req.query("as") ?? "";
+      const who = Object.hasOwn(RESIDENTS, n) ? RESIDENTS[n] : undefined;
+      if (!who) return c.html(choosePage);
+      const user_id = `sample-resident-${n}`;
+      const me: Member = (await a.store.getMember(user_id)) ?? {
+        user_id,
+        ...who,
+        building_hash: RESIDENTS_BUILDING.hash,
+        building_name: RESIDENTS_BUILDING.name,
+        dropoff: "Package room, lobby",
+        accepted_slots: ALL_SLOTS,
+        preferred_slot: "evening",
+        card: null,
+        demo: true,
+      };
+      await a.store.putMember(me);
+      // Off by default, so the only carts are the ones these two start.
+      if (a.cfg.SAMPLE_NEIGHBORS === "on") await openSampleCarts(a, closer, me);
+      setCookie(c, RESIDENT, sign(a.cfg.SESSION_SECRET!, RESIDENT, user_id), {
+        httpOnly: true,
+        sameSite: "Lax",
+        secure: secure(c),
+        path: "/",
+        maxAge: SESSION_DAYS * 86_400,
+      });
+      return c.redirect("/sign-in/finding");
+    }
     if (hasGuests(a)) {
       if (!(await a.store.takeQuota(`guests#${new Date().toISOString().slice(0, 10)}`, GUESTS_PER_DAY)))
         return c.redirect("/sign-in?error=busy");

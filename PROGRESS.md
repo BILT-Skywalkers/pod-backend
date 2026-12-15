@@ -22,6 +22,8 @@
 
 - **Brands tab matches design 6 (Dec 12):** deals first with brand images and hearts (saved on the device), then the live brands. The deals are samples, and one line under them says so. Logos come from Wikimedia Commons; the Sephora and Uniqlo banners are cropped from the design. They are those companies' trademarks, so get permission before using this beyond the hackathon.
 
+- **Two sample residents (Dec 15):** Bilt removed the `hackathon-connector` sign-in client after the hackathon ("Client not found"), so `npm run dev:demo` can't sign anyone in. `npm run dev:two` lets you sign in as User 1 or User 2, two sample residents of the same building who keep their saved card and orders. Never set `SAMPLE_RESIDENTS` on the public site. Run end to end with the Whop sandbox and the AWS workflow: User 2 joined User 1's cart, both cards were charged and the order was confirmed.
+
 - **The member's real Bilt building, with carts to join (Dec 12):** `npm run dev:demo` runs everything live on the laptop. A real Bilt building starts with no carts, so two neighbors in it can fill one together (tested end to end on mocks). The seed clears it between takes. `SAMPLE_NEIGHBORS=on` adds sample carts at sign-in for a one-person demo. Video script: `docs/DEMO_SCRIPT.md`.
 - **Wallet search fixed (Dec 12):** the prompt bar's own example failed because Bellroy calls its wallet "Slim Sleeve". The ranking step now also sees the product page's name.
 

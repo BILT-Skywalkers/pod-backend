@@ -509,3 +509,59 @@ describe("a visitor to the public demo", () => {
     }
   });
 });
+
+describe("two sample residents, for testing without Bilt", () => {
+  beforeEach(async () => {
+    adapters = await createAdapters(loadConfig({ SAMPLE_RESIDENTS: "on", SESSION_SECRET: "test-secret" }));
+    adapters.cfg = { ...adapters.cfg, DATA_MODE: "live" };
+    app = createApp(async () => adapters);
+  });
+  const enter = async (n: string) => {
+    const r = await app.request(`/api/auth/bilt/start?as=${n}`);
+    expect(r.headers.get("location")).toBe("/sign-in/finding");
+    const cookie = cookiesOf(r);
+    return async (path: string, body?: object) => {
+      const x = await app.request(path, {
+        method: body ? "POST" : "GET",
+        headers: { cookie, "content-type": "application/json" },
+        ...(body && { body: JSON.stringify(body) }),
+      });
+      return x.json();
+    };
+  };
+  it("asks who you are, and nobody is signed in until they choose", async () => {
+    for (const q of ["", "?as=3", "?as=constructor"]) {
+      const r = await app.request(`/api/auth/bilt/start${q}`);
+      expect(r.status).toBe(200);
+      expect(r.headers.get("set-cookie")).toBeNull();
+      expect(await r.text()).toMatch(/User 1[\s\S]*User 2/);
+    }
+    for (const cookie of ["", "pod_resident=sample-resident-1", "pod_resident=sample-resident-1.x"])
+      expect((await app.request("/api/home", { headers: { cookie } })).status).toBe(401);
+  });
+  it("puts both in one building, where one joins the other's cart", async () => {
+    const [one, two] = [await enter("1"), await enter("2")];
+    expect(await one("/api/home")).toMatchObject({ open_carts: 0, demo_account: true });
+    await one("/api/cart/items", { product_id: "coffee-beans", qty: 2 });
+    expect((await two("/api/cart")).count).toBe(0);
+    const window = (await one("/api/cart/matches")).new_cart.choices[0].id;
+    const { pod } = await one("/api/cart/schedule", { window });
+    await two("/api/cart/items", { product_id: "coffee-beans", qty: 2 });
+    expect((await two("/api/cart/matches")).best_match.pod_id).toBe(pod.pod_id);
+    expect((await two("/api/cart/make-whole", { pod_id: pod.pod_id })).share.state).toBe("HELD");
+    const seen = await one(`/api/orders/${pod.pod_id}`);
+    expect(seen.pod.total_cents).toBe(3996);
+    expect(JSON.stringify(seen)).not.toMatch(/Sample User 2|sample-resident-2|Apt 4B/);
+  });
+  it("keeps a resident's cart when they sign in again", async () => {
+    await (
+      await enter("1")
+    )("/api/cart/items", { product_id: "coffee-beans", qty: 2 });
+    expect((await (await enter("1"))("/api/cart")).count).toBe(2);
+  });
+  it("is off unless switched on", async () => {
+    adapters.cfg = { ...adapters.cfg, SAMPLE_RESIDENTS: "off" };
+    const r = await app.request("/api/auth/bilt/start?as=1");
+    expect(r.headers.get("set-cookie")).toContain("pod_guest=");
+  });
+});
